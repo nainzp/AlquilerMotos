@@ -1,0 +1,9 @@
+# Documentos binarios: nunca convertir fines de línea
+*.pdf  binary
+*.pptx binary
+*.docx binary
+*.xlsx binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
