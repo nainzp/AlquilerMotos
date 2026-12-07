@@ -1,0 +1,20 @@
+packages:
+  - apps/*
+  - packages/*
+  - db
+  - e2e
+  - carga
+
+# Node 22.12 o superior (require de módulos ESM sin bandera).
+engineStrict: true
+
+# Scripts de instalación permitidos. Los demás no se ejecutan.
+# - @swc/core: compila los decoradores de NestJS en las pruebas.
+# - argon2: hash de contraseñas (RNF-13); usa binarios precompilados.
+# - cpu-features, ssh2 y protobufjs llegan con Testcontainers y no hacen falta.
+allowBuilds:
+  '@swc/core': true
+  argon2: true
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

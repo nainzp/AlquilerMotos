@@ -1,0 +1,38 @@
+{
+  "name": "malibu-sky",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de gestión de alquiler de motos acuáticas de Malibú Sky: PWA y API.",
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "build:paquetes": "pnpm --filter \"./packages/*\" build",
+    "dev": "pnpm build:paquetes && pnpm --parallel --filter @malibu/dominio --filter @malibu/contratos --filter @malibu/api --filter @malibu/web dev",
+    "lint": "eslint . && prettier --check .",
+    "formato": "prettier --write .",
+    "tipos": "pnpm -r --if-present tipos",
+    "test": "vitest run --coverage",
+    "verificar": "pnpm lint && pnpm tipos && pnpm test",
+    "db:migrar": "pnpm --filter @malibu/db migrar",
+    "db:semillas": "pnpm --filter @malibu/db semillas",
+    "e2e": "pnpm --filter @malibu/e2e test",
+    "carga": "pnpm --filter @malibu/carga carga",
+    "lighthouse": "pnpm dlx @lhci/cli autorun"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.70.0",
+    "vitest": "^5.1.2"
+  }
+}

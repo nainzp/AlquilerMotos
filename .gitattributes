@@ -1,3 +1,6 @@
+# Texto: siempre LF en el repositorio y en la copia de trabajo (Prettier exige endOfLine lf)
+* text=auto eol=lf
+
 # Documentos binarios: nunca convertir fines de línea
 *.pdf  binary
 *.pptx binary

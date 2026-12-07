@@ -1,0 +1,8 @@
+#!/bin/sh
+# Compuerta de cambio (constitución, «Flujo de trabajo y compuertas de calidad»):
+# ningún commit entra sin pasar lint, tipos y pruebas (incluidas las de base de datos).
+echo "pre-commit: pnpm verificar (lint, tipos y pruebas)..."
+if ! pnpm verificar; then
+  echo "pre-commit: pnpm verificar falló; el commit se canceló." >&2
+  exit 1
+fi

@@ -1,0 +1,45 @@
+{
+  "name": "@malibu/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PWA de Malibú Sky: experiencias de playa (sin conexión), oficina y dueño.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tipos": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@date-fns/tz": "^1.5.0",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@malibu/contratos": "workspace:*",
+    "@malibu/dominio": "workspace:*",
+    "@tanstack/react-query": "^5.108.6",
+    "decimal.js": "^10.6.0",
+    "dexie": "^4.4.7",
+    "material-symbols": "^0.50.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.0.0",
+    "recharts": "^3.11.3",
+    "socket.io-client": "^4.8.4",
+    "uuid": "^14.0.3",
+    "workbox-precaching": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/forms": "^0.5.11",
+    "@types/react": "^18.0.0",
+    "@types/react-dom": "^18.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1"
+  }
+}

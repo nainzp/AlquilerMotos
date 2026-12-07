@@ -1,0 +1,15 @@
+{
+  "name": "@malibu/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pruebas de extremo a extremo con Playwright: flujos A, B y C, sin conexión, permisos y alto contraste.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "navegadores": "playwright install chromium firefox webkit",
+    "tipos": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}

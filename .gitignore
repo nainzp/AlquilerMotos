@@ -1,4 +1,4 @@
-﻿# Credenciales y configuración local de agentes
+# Credenciales y configuración local de agentes
 .claude/
 
 # Sistema y editores
@@ -7,10 +7,26 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Dependencias y salidas de construcción (para cuando exista código)
+# Dependencias y salidas de construcción
 node_modules/
 dist/
 build/
+dev-dist/
+*.log
+*.tsbuildinfo
+
+# Variables de entorno: nunca al repositorio (principio VI)...
 .env
 .env.*
-*.log
+# ...salvo el ejemplo sin secretos (T009)
+!.env.ejemplo
+
+# Pruebas
+coverage/
+playwright-report/
+test-results/
+
+# Contraseñas de prueba generadas por las semillas de desarrollo (T021)
+db/semillas/dev/credenciales.local.txt
+
+# Nota: apps/api/src/bd/tipos.ts (kysely-codegen) SÍ se versiona.

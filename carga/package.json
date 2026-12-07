@@ -1,0 +1,9 @@
+{
+  "name": "@malibu/carga",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pruebas de carga con k6 (RNF-01, RNF-02, RNF-07). Requiere k6 instalado en el equipo.",
+  "scripts": {
+    "carga": "k6 run escenarios.js"
+  }
+}

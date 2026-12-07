@@ -1,0 +1,22 @@
+# Generados y dependencias
+node_modules/
+dist/
+build/
+coverage/
+dev-dist/
+playwright-report/
+test-results/
+pnpm-lock.yaml
+apps/api/src/bd/tipos.ts
+
+# Documentación del proyecto: se edita a mano, no se reformatea
+docs/
+specs/
+.specify/
+.claude/
+acuaticas-propuesta-cliente/
+acuaticas-sistema-gestion/
+CLAUDE.md
+*.md
+db/migraciones/
+db/semillas/**/*.sql
