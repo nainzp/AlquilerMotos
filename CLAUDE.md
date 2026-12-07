@@ -1,0 +1,220 @@
+# Sistema de gestión de alquiler de motos acuáticas
+
+Propuesta y diseño de un sistema de información que reemplaza la **planilla diaria en papel** de un negocio de alquiler de motos acuáticas (playa, Colombia). Autor: Nain Zuñiga. Todo el material está en español y las cifras están en pesos colombianos (COP).
+
+> Este contexto se reconstruyó el 2026-12-06 a partir de los archivos importados desde claude.ai (dos presentaciones y los PDF de `docs/`). **No** incluye el historial de la conversación original: si algo no está escrito aquí, preguntar al usuario en lugar de suponerlo.
+
+## Estado
+
+- Etapa: **propuesta y diseño**. No hay código ni stack montado. Hay repositorio git (rama `main`, sin commits todavía) y Spec Kit 1.0.7 inicializado (`.specify/`, skills `/speckit-*` en `.claude/skills/`, que está en `.gitignore`).
+- Plan vigente: **la propuesta comercial de 3 semanas** (ver "Alcance comercial").
+- Cliente: **Malibú Sky** (alquiler de embarcaciones). Las diapositivas todavía dicen `[Nombre del cliente]`.
+- Las ocho preguntas de validación ya tienen respuesta del cliente (`docs/Respuestas cuestionario Malibu Sky.pdf`, 6-dic-2026). De las dudas de interpretación, el cliente respondió A–H el 7-dic-2026 (y corrigió B ese mismo día); quedan I–L, listadas al final.
+- Antes de construir hace falta una reunión con el cliente para definir requisitos y recibir insumos (logos, formatos, etc.).
+
+## Estructura de la carpeta
+
+| Ruta | Qué es |
+|---|---|
+| `docs/Propuesta Sistema de Alquiler Motos Acuaticas V1.pdf` | **Versión más reciente** de la propuesta comercial al cliente (12 láminas). Es la que manda sobre las otras si difieren. |
+| `docs/SRS_Sistema_Alquiler_Motos_Acuaticas.md` | **Especificación de requerimientos (SRS) v1.3, 7-dic-2026.** Documento base para diseño y desarrollo: RF-001 a RF-065, reglas RN-01 a RN-24, DDL PostgreSQL, pantallas, RNF y pruebas CP-01 a CP-25. Incorpora las respuestas A–H y la corrección de B, y en la v1.3 las decisiones D-2 (al reabrir, los servicios «liquidado» vuelven a «finalizado») y D-10 (la secretaria no anula cobros sin autorización del administrador). Manda sobre las presentaciones. |
+| `specs/001-gestion-alquiler-motos/` | **Plan de implementación de Spec Kit** (7-dic-2026), derivado del SRS v1.3: `spec.md`, `plan.md`, `research.md` (decisiones técnicas y vacíos D-1 a D-10 del SRS), `data-model.md`, `contracts/` y `quickstart.md`. Siguiente paso: `/speckit-tasks`. |
+| `docs/Respuestas cuestionario Malibu Sky.pdf` | Respuestas del cliente a las ocho preguntas (6-dic-2026). **Fuente de verdad de las reglas de cálculo**: manda sobre las presentaciones y la propuesta. |
+| `docs/FORMATO DE PLANILLAS DIARIAS 2026.pdf.pdf` | La planilla de papel actual: fuente de verdad de los campos que el sistema debe cubrir. |
+| `docs/Propuesta para el cliente – Motos Acuáticas.pptx` | Versión PowerPoint de la propuesta al cliente. |
+| `docs/Sistema de Gestión de Alquiler de Motos Acuáticas.pptx` | Versión PowerPoint de la propuesta técnica. |
+| `acuaticas-propuesta-cliente/` | Presentación corta para el cliente (12 diapositivas HTML + `deck.json`), exportada de un artefacto Slides de claude.ai. |
+| `acuaticas-sistema-gestion/` | Presentación técnica de diseño (17 diapositivas HTML + `deck.json`), exportada de un artefacto Slides de claude.ai. |
+
+Los HTML de `slides/` son solo el contenido; el visor de Slides no se copió, así que para verlos como presentación hay que abrirlos en claude.ai. El orden de las diapositivas está en `deck.json` (`order`). Las dos presentaciones usan una paleta marino/turquesa con acento coral.
+
+**Las presentaciones y la propuesta V1 tienen un ejemplo de liquidación desactualizado**: aplican el 20 % del motorista sobre el neto antes de restar costos ($160.000 sobre $800.000). La regla del cliente lo aplica después de restar gasolina, gastos de playa, planillera y almuerzo (ver "Motor de liquidación"). Afecta `cuentas.html`, `liquidacion.html`, la lámina 7 del PDF V1 y los `.pptx`. No usar ese ejemplo como referencia.
+
+## Qué hay que reemplazar: la planilla diaria
+
+Una sola hoja mezcla tres procesos:
+
+1. **Liquidación por moto**: minutos, valor venta, ingreso empresa (20 %), neto, galones, costo gasolina, otros gastos de playa, planillera, almuerzo, motorista (20 %), ingreso dueño.
+2. **Control de tiempo**: por moto, salida, llegada, tiempo total; además la tabla funcionario, comisión, ahorro y firma, que es el **pago de los motoristas**: funcionario = motorista, comisión = su 20 %, ahorro = su aporte voluntario diario, firma = la de cada motorista (respuesta E). El control del tiempo lo lleva la **planillera**, con supervisión de los motoristas (no es el vendedor).
+3. **Resumen y caja**: efectivo, almuerzo, Davivienda, Nequi, Daviplata, Bancolombia, datáfono; resumen final (ingreso dueño, ingreso empresa 20 %, diferencia gasolina, diferencia motocarro, dron, ahorro empleados, 10 % mantenimiento); novedades; firmas de jefe de playa, secretaria y administrador. **«Diferencia motocarro» no se contempla** en el sistema (respuesta del cliente).
+
+Flota de la planilla: **ESCORPION II, MELISSA I, MISS NATALY II, DEREK, CELI**. La planilla escribe algunos nombres de forma distinta ("MIS NATALY" / "MISS NATALY II", "DEREK I" / "DEREK"): el sistema debe tener un **catálogo único de motos y dueños**.
+
+## Roles (siete, más el dueño como consulta)
+
+Administrador, Secretaria/Caja, Jefe de playa, Motorista, Planillero(a), Vendedor y Dueño de moto. El cliente aclaró que el «funcionario» de la planilla es el **motorista** y que la «comisión» es el 20 % del motorista: **no hay comisión de vendedor**. El rol de vendedor queda en el sistema como perfil opcional para registrar ventas, sin pago en la liquidación. Además existe un **operador del dron**, particular y externo, del que la empresa recibe el 20 %. Grupos de uso en la propuesta al cliente: administración (módulo web), equipo de playa (app móvil) y dueños (reporte diario).
+
+Regla de oro: **quien opera registra, quien supervisa aprueba, y nadie edita un registro cerrado sin dejar rastro**. Cada usuario ve solo lo suyo. La matriz de permisos por módulo que rige es la del SRS (sección 3.3, v1.3). Es **fija por rol**: no se configura por usuario ni desde la aplicación, y cambiarla exige una versión nueva del sistema (SRS 3.4-6; principio VI de la constitución). La de la presentación técnica (`acuaticas-sistema-gestion/slides/permisos.html`) es solo material de diseño y la presentaba como configurable por el administrador; eso ya no aplica.
+
+## Flujo de un día (9 pasos)
+
+- **Apertura**: 1) el jefe de playa abre el día (flota, gasolina inicial, motoristas).
+- **Operación** (pasos 2 a 6, se repiten por servicio): 2) vender, 3) cobrar (uno o varios medios), 4) salida (arranca el cronómetro), 5) llegada (tiempo real y novedad), 6) tanquear (galones y costo).
+- **Cierre**: 7) caja concilia cada medio de pago, 8) liquidación automática a dueños y personal, 9) firmas digitales del jefe de playa y del administrador.
+
+Estados de un servicio: Vendido → Pagado → En el agua → Finalizado → Liquidado. Desvíos: **Anulado** (solo con autorización del administrador y motivo) y **Con novedad** (exceso de tiempo, daño o incidente, ajusta el valor con soporte). Un servicio liquidado queda **bloqueado** y solo se corrige con un ajuste auditado.
+
+## Motor de liquidación (corazón del sistema)
+
+Reglas confirmadas por el cliente (`docs/Respuestas cuestionario Malibu Sky.pdf` y respuestas A–F del 7-dic-2026).
+
+**Tarifas (dos bloques fijos; respuesta A)**
+
+| Concepto | Tarifa |
+|---|---|
+| Bloque de 15 minutos | $120.000 (equivale a 15 × $8.000) |
+| Bloque de 60 minutos | $400.000 (el único descuento) |
+| Todo otro minuto, contratado al vender o de exceso al regresar | $8.000 |
+
+Ejemplos: 30 min = $240.000; 90 min = bloque de 60 + 30 min × $8.000 = $640.000. En el sistema, un servicio es un bloque más «minutos adicionales» contratados, más el exceso.
+
+**Fórmulas por moto** (los costos se cargan a cada moto, respuesta F)
+
+```
+Ingreso empresa      = Valor de venta × 20 %
+Neto valor de venta  = Valor de venta − Ingreso empresa
+Gasolina             = Galones tanqueados × $17.500 (precio fijo)
+Base de cálculo      = Neto − Gasolina − Otros gastos de playa − Planillera − Almuerzo
+Motorista (comisión) = Base de cálculo × 20 %
+Mantenimiento 10 %   = Motorista × 10 %                (lo asume el motorista)
+Pago neto motorista  = Motorista − Mantenimiento
+Ingreso dueño        = Base de cálculo − Motorista
+```
+
+La gasolina se descuenta **antes** de repartir: reduce a la vez el ingreso del dueño y la base del motorista. El **fondo de mantenimiento** se descuenta del pago del motorista y se acumula día a día como rubro independiente para pagar el mantenimiento de las motos (respuesta B, corregida). Si los costos superan el neto (base negativa), la pérdida la asume el **ingreso del dueño** y el motorista recibe $0 (respuesta H).
+
+**Ejemplo del cliente** (una salida de 60 minutos, costos supuestos):
+
+```
+Valor de venta (60 min)          400.000
+- Empresa 20 %                   -80.000   -> neto 320.000
+- Gasolina 30.000 + playa 10.000
+  + planillera 35.000 + almuerzo 15.000   -90.000   -> base 230.000
+- Motorista 20 % de la base      -46.000
+= Ingreso dueño                  184.000
+
+  Motorista: 46.000 − mantenimiento 10 % (4.600, al fondo) = recibe 41.400
+```
+
+**Diferencia de gasolina** (respuesta D): la gasolina se cobra a las motos a $17.500 el galón todos los días, pero el precio real cambia. `Diferencia = galones × ($17.500 − precio real del día)`. Es un **ingreso de la empresa** que se acumula.
+
+**Pago a la planillera** (fijo, según los minutos de **cada moto**, pagado al final de la jornada; respuesta C):
+
+| Duración | Pago |
+|---|---|
+| 1 a 180 minutos | $35.000 |
+| 181 a 240 minutos | $50.000 |
+| Cada hora siguiente | +$15.000 |
+
+**Otros conceptos**
+- **Dron**: lo opera un particular; a la empresa le corresponde el **20 % de lo cobrado** a los clientes por ese servicio. Es un ingreso de la empresa, aparte de las motos.
+- **Ahorro de empleados**: es un **aporte voluntario diario** de cada motorista. La empresa **no** lo descuenta; el sistema lo anota en la tabla de motoristas (con la firma de cada uno) y lo suma en el resumen final.
+- **Diferencia motocarro**: no se contempla.
+- **Pagos**: diarios, por transferencia a dueños y motoristas, desde el lunes 7-dic-2026.
+- **Facturación electrónica DIAN**: no se requiere al inicio.
+
+Todos los porcentajes, tarifas y pagos son **parámetros** para poder cambiar reglas sin reprogramar.
+
+**Cierre de caja**: se compara lo recaudado por medio de pago contra lo vendido. Diferencia $0 → pasa a firma; si no, novedad obligatoria con soporte y responsable. Al aprobar, el día queda bloqueado, se genera el PDF del cierre y cada dueño recibe su liquidación.
+
+## Módulos
+
+MVP (8): Flota y dueños, Tarifas y reglas, Ventas, Control de tiempo, Combustible, Caja y pagos, Gastos y novedades, Liquidaciones. Fase 2: Mantenimiento (horas de uso y fondo del 10 %) y Reportes y tablero. Transversal: usuarios, roles, auditoría de cambios y copias de seguridad.
+
+Funciones clave de la app de playa: cronómetro por moto con alerta, tanqueo con galones y foto del recibo, novedades con foto, **funcionamiento sin señal con sincronización posterior**.
+
+## Modelo de datos (12 entidades)
+
+Dueño, Moto, Tanqueo, Mantenimiento, Empleado, Servicio, Jornada, Gasto/Novedad, Liquidación, Pago, Cierre de caja, Parámetros. El **Servicio** es la transacción central (pertenece a una moto, una jornada y un empleado; recibe uno o varios pagos). La **Jornada** agrupa lo del día y tiene un único cierre de caja. Toda entidad guarda quién la creó y cuándo.
+
+## Arquitectura sugerida
+
+**Decisión (SRS v1.0, 7-dic-2026): una sola aplicación web responsive instalable (PWA)** con dos experiencias: playa (móvil, *mobile-first*, sin conexión) y oficina (escritorio), más una consulta de solo lectura para dueños. La «app móvil» y el «módulo web» de la propuesta comercial son esas dos vistas; el alcance comercial no cambia.
+
+Stack de referencia del SRS: React 18 + TypeScript + Vite, Tailwind CSS 3 (`@tailwindcss/forms`), PWA con Workbox e IndexedDB; Node.js 22 + NestJS + Socket.IO; PostgreSQL 16+; PDF en servidor y Excel con ExcelJS; archivos en almacenamiento S3-compatible privado.
+
+Sistema de diseño (SRS, sección 7): Inter + `font-mono tabular-nums` para cifras, Material Symbols Outlined, fondo `#F8FAFC`, primario `#0071BB`, cian `#00B7D9`, cielo `#9FD7E5`, éxito `#69B75E`, alerta `#FEC800` / `#A28034`, peligro `#F7003C`. Los colores de estado no se usan como texto sobre blanco (se usan `emerald-700`, `amber-700`, `rose-600/700`). Reemplaza la paleta marino/turquesa de las presentaciones.
+
+## Alcance comercial (propuesta al cliente, V1)
+
+- Valor total: **$1.850.000 COP** (app móvil + módulo web). Pago: anticipo **$850.000** al iniciar y saldo **$1.000.000** al entregar.
+- Incluye: hosting por un año, capacitación al equipo, soporte y garantía por **dos meses** (corrección de errores y mejoras). **No** incluye nuevas funcionalidades (se cotizan aparte).
+- Cronograma de **3 semanas**: S1 diseño y configuración (pantallas revisadas, motos, dueños, tarifas y usuarios cargados); S2 app móvil (alquileres, cobros, cronómetro, gasolina, novedades); S3 módulo web, cierre y cuentas por moto, publicación y capacitación. Entrega parcial o informe de avance cada semana.
+- Siguientes pasos: aprobación de la propuesta, pago del anticipo, inicio del desarrollo.
+
+**Decisión del usuario (2026-12-06): rige la propuesta de 3 semanas.** Alcance, precio y plazo son los de la propuesta comercial V1.
+
+La propuesta técnica (`acuaticas-sistema-gestion`) plantea una hoja de ruta más amplia, de 22 semanas en 4 fases (Validación, MVP, Control, Crecimiento). Se usa **solo como material de diseño** (flujo, roles, permisos, reglas de liquidación, modelo de datos, arquitectura), no como plan ni como alcance. Lo que quedó fuera del alcance de las 3 semanas, salvo nueva cotización:
+- Mantenimiento por horas de uso y fondo del 10 % como módulo, portal para dueños, pagos al personal, reportes históricos y tablero avanzado (fase 2).
+- Reservas en línea, pagos con QR o pasarela, facturación electrónica e integración contable (fase 3). La facturación electrónica ante la DIAN se descartó para el inicio (pregunta 8).
+
+En la entrega, los dueños reciben su reporte diario y existen reportes en PDF y Excel (resumen diario), como dice la propuesta comercial. Ante la duda de si algo entra, aplicar la regla de la propuesta: nuevas funcionalidades se cotizan aparte.
+
+## Preguntas de validación con el negocio
+
+### Respondidas por el cliente (Malibú Sky, 6-dic-2026)
+
+Detalle completo en `docs/Respuestas cuestionario Malibu Sky.pdf` y en "Motor de liquidación".
+
+| # | Pregunta | Respuesta |
+|---|---|---|
+| 1 | ¿El 20 % del motorista es sobre la venta o sobre el neto? | Sobre la **base de cálculo**: neto menos gasolina, otros gastos de playa, planillera y almuerzo. |
+| 2 | ¿Tarifa por minuto, por bloques o por paquete? | **Por bloques**: 15 min $120.000, 60 min $400.000; minuto adicional $8.000. Reemplaza la respuesta anterior («por minuto o fracción»). |
+| 3 | ¿Qué son «Dron» y «Diferencia motocarro»? | Dron: operador particular; la empresa recibe el 20 % de lo cobrado. Diferencia motocarro: no se contempla. |
+| 4 | ¿A quién se descuentan el 10 % de mantenimiento y el ahorro? | El 10 % se calcula sobre el monto del motorista y se le descuenta a él (respuesta B, corregida). El ahorro es voluntario y no lo descuenta la empresa. |
+| 5 | ¿Quién asume la gasolina? | Se descuenta antes de repartir: la asumen el dueño y el motorista, en proporción a su parte. |
+| 6 | ¿El «funcionario» es el vendedor? ¿Su comisión? | No. El tiempo lo controla la planillera, con pago fijo por duración (tabla en "Motor de liquidación"). |
+| 7 | ¿Pago diario o semanal? | **Diario**, por transferencia, desde el 7-dic-2026. |
+| 8 | ¿Facturación electrónica DIAN desde el inicio? | **No.** |
+
+### Dudas de interpretación
+
+Las respuestas al cuestionario dejaron estos puntos abiertos. El cliente respondió A–F el 7-dic-2026. Mientras un punto no se aclare, mantener el cálculo parametrizable y no inventar la regla. Dejar la respuesta debajo de cada punto cuando se tenga.
+
+**A. ¿Hay otros bloques de tarifa además de 15 y 60 minutos (por ejemplo 30 o 45)?** ¿Cómo se cobra un servicio de 90 minutos: 60 + 15 + 15, o 60 + 30 minutos adicionales a $8.000?
+- Respuesta (7-dic-2026): no. Solo se ofrecen los dos bloques fijos; después, cada minuto vale $8.000. El único descuento es el de 60 minutos a $400.000; todo otro minuto vale $8.000. (90 min = 400.000 + 30 × 8.000 = $640.000.)
+
+**B. ¿El 10 % de mantenimiento se le descuenta al motorista de su pago?** Es decir, en el ejemplo, ¿el motorista recibe $46.000 o $41.400? ¿A quién va ese 10 %?
+- Respuesta (7-dic-2026, corregida): el 10 % lo asumen los motoristas: se les descuenta del pago total del motorista (20 %). Se acumula día a día como un rubro independiente, para pagar después el mantenimiento de las motos. (El motorista recibe $41.400; el dueño, $184.000.) Una primera respuesta lo descontaba al ingreso del dueño; quedó sin efecto.
+
+**C. ¿El pago de la planillera es por servicio o por moto en el día?** La tabla va de 1 a 240 minutos, lo que sugiere el tiempo total de la moto en la jornada, pero el ejemplo lo aplica a una sola salida de 60 minutos. ¿Cómo se cuenta una hora siguiente incompleta?
+- Respuesta (7-dic-2026): se le paga por moto al final de la jornada. (La hora incompleta no se respondió: pasa a J.)
+
+**D. ¿Qué es la «Diferencia gasolina» del resumen final y cómo se calcula?** La respuesta 5 explica quién asume la gasolina, pero no la diferencia (¿compra frente a consumo?).
+- Respuesta (7-dic-2026): el galón se factura a las motos a $17.500 todos los días, de manera fija («Costo gasolina»). Como el precio real cambia cada día, al final se resta el valor real pagado: diferencia = precio fijo ($17.500) − precio real del día. Es un ingreso de la empresa y se va acumulando.
+
+**E. ¿Existe el rol de vendedor y cobra comisión?** ¿Qué es entonces la tabla «Funcionario / Comisión / Ahorro / Firma» de la planilla: el pago de cada motorista?
+- Respuesta (7-dic-2026): funcionario = los motoristas; comisión = el pago del motorista (20 %); ahorro = el aporte voluntario diario; firma = la de cada motorista.
+
+**F. ¿Los costos (gasolina, playa, planillera, almuerzo) se asignan por salida o por moto en el día?** El ejemplo es por salida, pero la planilla liquida por moto en el día.
+- Respuesta (7-dic-2026): los costos se cargan de manera individual a cada moto.
+
+**G. ¿El dinero del dron entra a la caja de la empresa o lo cobra el operador directamente?**
+- Respuesta (7-dic-2026): sí, entra a la caja.
+
+**H. Si los costos superan el neto (base de cálculo negativa), ¿quién asume la pérdida?**
+- Respuesta (7-dic-2026): la asume el ingreso del dueño.
+
+Dudas que dejan abiertas las respuestas A–H (pendientes):
+
+**I. Un servicio de 120 minutos o más, ¿se cobra como el bloque de 60 más minutos a $8.000 ($880.000) o como dos bloques de 60 ($800.000)?**
+- Respuesta: _pendiente_ (por defecto, la lectura literal de A: $880.000)
+
+**J. Planillera: ¿cómo se cuenta una hora siguiente incompleta (por ejemplo, 250 minutos)? ¿Se cuentan los minutos cobrados o los minutos reales en el agua?**
+- Respuesta: _pendiente_ (por defecto, la hora incompleta cuenta completa y se usan los minutos cobrados)
+
+**K. El fondo de mantenimiento, ¿se lleva por moto (cada moto usa lo que se descontó a sus motoristas) o es una bolsa común de la flota?**
+- Respuesta: _pendiente_ (por defecto, por moto, con el total visible)
+
+**L. El ahorro voluntario, ¿lo recibe la empresa (se descuenta de la transferencia del motorista y lo guarda) o solo se anota lo que cada motorista consigna por su cuenta?**
+- Respuesta: _pendiente_ (por defecto, solo se anota, según la respuesta 4)
+
+En el SRS estos puntos son P-A a P-L (sección 2.8). Cada pendiente tiene un comportamiento por defecto parametrizable para no bloquear la construcción.
+
+Al resolver un punto: anotar la respuesta y actualizar "Motor de liquidación", la sección 2.8 y las reglas RN del SRS, y el modelo de datos si cambia alguna regla.
+
+## Convenciones de trabajo
+
+- Responder y documentar en español.
+- Las cifras de las pantallas de ejemplo (ventas del día, etc.) son ilustrativas, no datos reales.
+- No inventar reglas de negocio: cuando falte un dato, marcarlo como pendiente de confirmar con el cliente.

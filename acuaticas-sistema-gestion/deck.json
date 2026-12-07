@@ -1,0 +1,21 @@
+{
+  "v": 4,
+  "createdOnFiles": {"v": 1, "at": "2026-11-10T16:05:00Z"},
+  "lists": "css",
+  "title": "Sistema de Gestión de Alquiler de Motos Acuáticas",
+  "cover": "cover",
+  "order": ["cover", "planilla", "cambio", "roles", "permisos", "flujo", "estados", "liquidacion", "cierre", "resumen", "modulos", "playa", "dashboard", "datos", "arquitectura", "fases", "preguntas"],
+  "sections": {
+    "s1": {"description": "Punto de partida: qué contiene la planilla diaria y qué limita hoy la operación", "start": "cover"},
+    "s2": {"description": "Quién usa el sistema y qué puede hacer cada rol", "start": "roles"},
+    "s3": {"description": "Cómo funciona la operación diaria, la liquidación y el cierre", "start": "flujo"},
+    "s4": {"description": "Qué módulos y pantallas tendrá el sistema", "start": "modulos"},
+    "s5": {"description": "Cómo se construye: datos, arquitectura y fases", "start": "datos"},
+    "s6": {"description": "Decisiones de negocio por validar antes de construir", "start": "preguntas"}
+  },
+  "faces": {
+    "space-grotesk": {"family": "Space Grotesk", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap"},
+    "inter": {"family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap"}
+  },
+  "designSystems": []
+}

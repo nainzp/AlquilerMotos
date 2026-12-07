@@ -1,0 +1,16 @@
+﻿# Credenciales y configuración local de agentes
+.claude/
+
+# Sistema y editores
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Dependencias y salidas de construcción (para cuando exista código)
+node_modules/
+dist/
+build/
+.env
+.env.*
+*.log
