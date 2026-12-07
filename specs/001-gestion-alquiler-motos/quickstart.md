@@ -7,7 +7,7 @@ Escenarios ejecutables que prueban que el Sistema funciona de punta a punta. Los
 ## 1. Requisitos previos
 
 - Node.js 22 LTS y `pnpm` 9 o superior (`corepack enable`).
-- Docker Desktop (PostgreSQL 16 y MinIO para desarrollo; Testcontainers en las pruebas).
+- Docker Desktop (PostgreSQL 16 y SeaweedFS como almacenamiento S3 de desarrollo; Testcontainers en las pruebas).
 - `dbmate` (lo instala el contenedor de migraciones; no hace falta en el equipo).
 - Navegadores de Playwright: `pnpm exec playwright install chromium webkit`.
 - Para RNF: k6 y Lighthouse CI (solo en la validación de entrega).
@@ -23,7 +23,7 @@ Copy-Item infra/.env.ejemplo .env
 ```
 
 ```powershell
-docker compose -f infra/docker-compose.yml up -d postgres minio
+docker compose -f infra/docker-compose.yml up -d postgres seaweedfs
 ```
 
 ```powershell

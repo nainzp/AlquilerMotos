@@ -24,7 +24,7 @@ El alcance, el precio y el plazo son los de la **propuesta comercial V1: 3 seman
 - Compartidas: `decimal.js` (aritmética exacta), `@date-fns/tz` (zona `America/Bogota`), `uuid` (UUID v7 generados en el dispositivo).
 - Migraciones: `dbmate` con archivos SQL planos (el DDL del SRS se conserva tal cual).
 
-**Almacenamiento**: PostgreSQL 16+ (esquemas `alquiler` y `auditoria`, `TIMESTAMPTZ` en UTC, `NUMERIC(14,2)`); almacenamiento de objetos S3-compatible privado para fotos, soportes y PDF (MinIO en desarrollo); IndexedDB en el dispositivo para la cola sin conexión.
+**Almacenamiento**: PostgreSQL 16+ (esquemas `alquiler` y `auditoria`, `TIMESTAMPTZ` en UTC, `NUMERIC(14,2)`); almacenamiento de objetos S3-compatible privado para fotos, soportes y PDF (SeaweedFS en desarrollo); IndexedDB en el dispositivo para la cola sin conexión.
 
 **Pruebas**: Vitest (dominio, API y web; cobertura de ramas del 100 % en `packages/dominio`), Supertest (API), Testcontainers con PostgreSQL efímero (restricciones, triggers y API), Playwright con Chromium y WebKit (flujos A, B y C, emulación de red y de dispositivo), axe-core, Lighthouse CI, k6 y OWASP ZAP *baseline*.
 
@@ -136,7 +136,7 @@ db/
 e2e/                              # Playwright: flujos A, B y C, sin conexión, permisos, alto contraste
 carga/                            # k6 (RNF-01, RNF-02)
 infra/
-├── docker-compose.yml            # proxy, api, postgres, minio (desarrollo)
+├── docker-compose.yml            # proxy, api, postgres, seaweedfs (desarrollo)
 ├── Caddyfile                     # TLS, HSTS, CSP y cabeceras
 └── respaldo/                     # pg_dump diario y WAL continuo (sección 6.6)
 ```

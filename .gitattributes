@@ -1,6 +1,10 @@
 # Texto: siempre LF en el repositorio y en la copia de trabajo (Prettier exige endOfLine lf)
 * text=auto eol=lf
 
+# Scripts de Windows: cmd.exe necesita CRLF (con LF fallan las etiquetas y los saltos)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
 # Documentos binarios: nunca convertir fines de línea
 *.pdf  binary
 *.pptx binary

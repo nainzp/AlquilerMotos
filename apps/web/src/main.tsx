@@ -1,22 +1,42 @@
+import '@fontsource-variable/inter';
+import 'material-symbols/outlined.css';
+import './comun/estilos.css';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './comun/estilos.css';
+import { BrowserRouter } from 'react-router-dom';
+import { ErrorApi } from './comun/api/cliente.js';
+import { ProveedorToasts } from './comun/componentes/Toast.js';
+import { altoContrasteGuardado, aplicarAltoContraste } from './comun/conexion.js';
+import { ProveedorSesion } from './comun/sesion/ContextoSesion.js';
+import { Rutas } from './rutas.js';
 
-/** Punto de entrada. El enrutamiento por experiencia (playa, oficina, dueño) llega en T058. */
-function Aplicacion() {
-  return (
-    <main className="mx-auto max-w-md p-6">
-      <h1 className="text-2xl font-semibold text-primario">Malibú Sky</h1>
-      <p className="mt-2 text-slate-600">Gestión de alquileres</p>
-    </main>
-  );
-}
+aplicarAltoContraste(altoContrasteGuardado());
+
+const consultas = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      // Los errores de negocio (4xx) no se reintentan.
+      retry: (intentos, error) =>
+        !(error instanceof ErrorApi && error.estado < 500) && intentos < 2,
+    },
+  },
+});
 
 const raiz = document.getElementById('raiz');
 if (raiz) {
   createRoot(raiz).render(
     <StrictMode>
-      <Aplicacion />
+      <QueryClientProvider client={consultas}>
+        <BrowserRouter>
+          <ProveedorToasts>
+            <ProveedorSesion>
+              <Rutas />
+            </ProveedorSesion>
+          </ProveedorToasts>
+        </BrowserRouter>
+      </QueryClientProvider>
     </StrictMode>,
   );
 }

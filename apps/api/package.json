@@ -10,7 +10,7 @@
     "start": "node dist/main.js",
     "tipos": "tsc --noEmit",
     "test": "vitest run",
-    "bd:tipos": "kysely-codegen --dialect postgres --env-file ../../.env --url env(DATABASE_URL_MIGRACIONES) --out-file src/bd/tipos.ts"
+    "bd:tipos": "kysely-codegen --dialect postgres --env-file ../../.env --url \"env(DATABASE_URL_MIGRACIONES)\" --include-pattern \"(alquiler|auditoria).*\" --default-schema alquiler --out-file src/bd/tipos.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1185.0",
@@ -42,6 +42,7 @@
     "prom-client": "^15.1.3",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.1.0",
+    "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -54,7 +55,9 @@
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "kysely-codegen": "^0.20.0",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
+    "testcontainers": "^12.2.2",
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.2"
   }

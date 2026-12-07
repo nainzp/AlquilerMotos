@@ -5,15 +5,17 @@
   "description": "Esquema de PostgreSQL de Malibú Sky: migraciones SQL (dbmate), semillas y pruebas con Testcontainers.",
   "type": "module",
   "scripts": {
-    "migrar": "dbmate --env-file ../.env --env DATABASE_URL_MIGRACIONES --migrations-dir ./migraciones --no-dump-schema up",
+    "migrar": "dbmate --env-file ../.env --env DATABASE_URL_MIGRACIONES --migrations-dir ./migraciones --no-dump-schema up && node --env-file=../.env scripts/claves-roles.mjs",
     "migrar:estado": "dbmate --env-file ../.env --env DATABASE_URL_MIGRACIONES --migrations-dir ./migraciones status",
     "semillas": "node --env-file=../.env semillas/aplicar.mjs",
     "tipos": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "semillas:dev": "node --experimental-strip-types --no-warnings --env-file=../.env semillas/dev/sembrar-dev.ts"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.2",
     "@types/pg": "^8.23.1",
+    "argon2": "^0.45.2",
     "dbmate": "^2.38.2",
     "pg": "^8.23.1",
     "vitest": "^5.1.2"

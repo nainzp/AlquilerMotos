@@ -1,5 +1,77 @@
-import { Module } from '@nestjs/common';
+// T047 · Módulo raíz: configuración, registros, límites, base, guardas e interceptores globales.
+import { randomUUID } from 'node:crypto';
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
+import { BdModule } from './bd/bd.module.js';
+import { UnidadDeTrabajoInterceptor } from './bd/unidad-trabajo.js';
+import { FiltroErrores } from './comun/errores.js';
+import { HoraServidorInterceptor } from './comun/hora-servidor.interceptor.js';
+import { opcionesLimites } from './comun/limites.js';
+import { PermisosGuard } from './comun/permisos.guard.js';
+import { CONFIG, type Configuracion } from './config.js';
+import { ConfigModule } from './config.module.js';
+import { InfraModule, type OpcionesInfra } from './infra/infra.module.js';
+import { ArchivosModule } from './modulos/archivos/archivos.module.js';
+import { ConfiguracionModule } from './modulos/configuracion/configuracion.module.js';
+import { NotificacionesModule } from './modulos/notificaciones/notificaciones.module.js';
+import { AuthModule } from './modulos/auth/auth.module.js';
+import { AutenticacionGuard } from './modulos/auth/autenticacion.guard.js';
+import { SaludModule } from './modulos/salud/salud.module.js';
+import { TiempoRealModule } from './tiempo-real/tiempo-real.module.js';
+import { TrabajosModule } from './trabajos/trabajos.module.js';
 
-/** Módulo raíz. Los módulos de negocio se registran desde la fase 2 (plan.md, «Estructura»). */
+/** Nada de contraseñas, tokens ni *cookies* en los registros (R-18). */
+export const RUTAS_CENSURADAS = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'res.headers["set-cookie"]',
+];
+
 @Module({})
-export class AppModule {}
+export class AppModule {
+  static con(config: Configuracion, opciones: OpcionesInfra = {}): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        ConfigModule.con(config),
+        LoggerModule.forRootAsync({
+          inject: [CONFIG],
+          useFactory: (c: Configuracion) => ({
+            pinoHttp: {
+              level: c.LOG_NIVEL,
+              redact: { paths: RUTAS_CENSURADAS, remove: true },
+              genReqId: (req, res) => {
+                const recibido = req.headers['x-request-id'];
+                const id =
+                  typeof recibido === 'string' && recibido.length <= 64 ? recibido : randomUUID();
+                res.setHeader('X-Request-Id', id);
+                return id;
+              },
+            },
+          }),
+        }),
+        ThrottlerModule.forRootAsync({ inject: [CONFIG], useFactory: opcionesLimites }),
+        BdModule,
+        InfraModule.con(opciones),
+        TrabajosModule,
+        TiempoRealModule,
+        AuthModule,
+        SaludModule,
+        ArchivosModule,
+        ConfiguracionModule,
+        NotificacionesModule,
+      ],
+      providers: [
+        { provide: APP_FILTER, useClass: FiltroErrores },
+        // Orden: autenticación → permisos → límites (el límite general se cuenta por usuario).
+        { provide: APP_GUARD, useClass: AutenticacionGuard },
+        { provide: APP_GUARD, useClass: PermisosGuard },
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        { provide: APP_INTERCEPTOR, useClass: HoraServidorInterceptor },
+        { provide: APP_INTERCEPTOR, useClass: UnidadDeTrabajoInterceptor },
+      ],
+    };
+  }
+}

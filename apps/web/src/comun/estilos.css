@@ -1,3 +1,96 @@
+/* T054 · Sistema de diseño (SRS 7.1). Inter variable y Material Symbols se autoalojan (main.tsx). */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    @apply bg-fondo text-slate-700 antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  h1,
+  h2,
+  h3 {
+    @apply text-slate-900;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-cian ring-offset-2;
+  }
+}
+
+@layer components {
+  /* Cifras, montos, tiempos y contadores. */
+  .cifra {
+    @apply font-mono tabular-nums;
+  }
+  .superficie {
+    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+  }
+  .icono {
+    font-family: 'Material Symbols Outlined';
+    font-weight: normal;
+    font-style: normal;
+    font-size: 20px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    direction: ltr;
+    font-variation-settings:
+      'FILL' 0,
+      'wght' 400,
+      'GRAD' 0,
+      'opsz' 24;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/*
+ * Alto contraste (SRS 7.3, interruptor en «Más», recordado por dispositivo): fondo blanco puro, texto
+ * slate-900, bordes de 2 px y estados con fondo sólido y texto de contraste ≥ 7:1.
+ */
+html.alto-contraste,
+html.alto-contraste body {
+  background: #ffffff;
+  color: #0f172a;
+}
+html.alto-contraste .superficie,
+html.alto-contraste [data-contraste='borde'] {
+  border-width: 2px;
+  border-color: #0f172a;
+  box-shadow: none;
+}
+html.alto-contraste [data-tono='exito'] {
+  background: #065f46;
+  color: #ffffff;
+}
+html.alto-contraste [data-tono='alerta'] {
+  background: #fde047;
+  color: #000000;
+}
+html.alto-contraste [data-tono='peligro'] {
+  background: #9f1239;
+  color: #ffffff;
+}
+html.alto-contraste [data-tono='info'] {
+  background: #0c4a6e;
+  color: #ffffff;
+}
+html.alto-contraste [data-tono='neutro'],
+html.alto-contraste [data-tono='especial'] {
+  background: #1e293b;
+  color: #ffffff;
+}
+html.alto-contraste .text-slate-400,
+html.alto-contraste .text-slate-500 {
+  color: #334155;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping,
+  .animate-pulse,
+  .animate-spin {
+    animation: none;
+  }
+}

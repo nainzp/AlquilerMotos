@@ -1,0 +1,335 @@
+// T039 · Liquidación de la jornada completa (RN-10, RN-12, RN-15, RN-23, RN-24).
+import DecimalBase from 'decimal.js';
+import { type EntradaDecimal, Decimal, aMonto, aTexto, sumar } from './decimal.js';
+import { liquidarDron } from './dron.js';
+import { EntradaInvalida } from './errores.js';
+import { diferenciaGasolina } from './gasolina.js';
+import { huella } from './hash.js';
+import { liquidarMoto, type SalidaMoto, type ServicioLiquidacion } from './liquidacion-moto.js';
+import type { ParametrosJornada } from './parametros.js';
+
+export type TipoBeneficiario =
+  | 'empresa'
+  | 'diferencia_gasolina'
+  | 'costos_operacion'
+  | 'dueno'
+  | 'motorista'
+  | 'planillero'
+  | 'operador_dron'
+  | 'fondo_mantenimiento';
+
+export type EstadoTransferencia = 'pendiente' | 'transferido' | 'retenido' | 'no_aplica';
+
+/** Línea de liquidacion_beneficiario (RN-23). */
+export interface LineaBeneficiario {
+  tipo: TipoBeneficiario;
+  duenoId?: string;
+  empleadoId?: string;
+  /** Moto del fondo de mantenimiento. */
+  motoId?: string;
+  operadorNombre?: string;
+  valor: string;
+  estadoTransferencia: EstadoTransferencia;
+  motivoRetencion?: string;
+  /** valor(N) − valor(N−1) en una reliquidación (RN-19); 0 en la primera versión. */
+  deltaVersionAnterior: string;
+}
+
+export interface EntradaMotoJornada {
+  motoId: string;
+  duenoId: string;
+  servicios: readonly ServicioLiquidacion[];
+  galones: EntradaDecimal;
+  otrosPlaya: EntradaDecimal;
+  almuerzo: EntradaDecimal;
+}
+
+export interface EntradaDron {
+  operadorNombre: string;
+  valorProducido: EntradaDecimal;
+  recaudoEnCaja: boolean;
+  /** Porcentaje copiado en el registro; si falta, el del snapshot. */
+  pctEmpresa?: EntradaDecimal;
+}
+
+export interface EntradaJornada {
+  motos: readonly EntradaMotoJornada[];
+  drones: readonly EntradaDron[];
+  /** Precio real del galón confirmado para la jornada (RF-025). */
+  precioRealGalon: EntradaDecimal;
+  /** Planillera de la jornada (jornada.planillero_id). */
+  planilleroId: string | null;
+  /** Aporte voluntario de cada motorista (RN-24): se anota, no se descuenta. */
+  ahorros: readonly { motoristaId: string; valor: EntradaDecimal }[];
+  snapshot: ParametrosJornada;
+  /** Arqueo, si ya se hizo: Σ esperado, Σ contado y Σ egresos de caja de todos los medios. */
+  caja?: { esperado: EntradaDecimal; contado: EntradaDecimal; egresos: EntradaDecimal };
+}
+
+/** Fila de la tabla de motoristas que reemplaza «Funcionario / Comisión / Ahorro / Firma» (RN-24). */
+export interface FilaMotorista {
+  motoristaId: string;
+  comision: string;
+  mantenimiento: string;
+  neto: string;
+  ahorro: string;
+}
+
+/** RN-15. Los conceptos de caja son `null` mientras no haya arqueo. */
+export interface ResumenFinal {
+  totalVendido: string;
+  producidoDron: string;
+  ingresoDuenos: string;
+  ingresoEmpresaMotos: string;
+  ingresoEmpresaDron: string;
+  diferenciaGasolina: string;
+  comisionMotoristas: string;
+  fondoMantenimiento: string;
+  pagoNetoMotoristas: string;
+  ahorroEmpleados: string;
+  pagoPlanillera: string;
+  costosOperacion: string;
+  novedadesConAjuste: string;
+  descuadreCaja: string | null;
+  totalRecaudado: string | null;
+  /** Total vendido + dron en caja − egresos + descuadre = total recaudado. */
+  controlCaja: boolean | null;
+}
+
+export interface SalidaJornada {
+  porMoto: SalidaMoto[];
+  motoristas: FilaMotorista[];
+  beneficiarios: LineaBeneficiario[];
+  resumenFinal: ResumenFinal;
+  hashCalculo: string;
+}
+
+const MOTIVO_RETENCION = 'Base de cálculo negativa: saldo a cargo del dueño (RN-22)';
+
+/** Acumula valores por clave conservando el orden de aparición. */
+class Acumulador {
+  private readonly valores = new Map<string, DecimalBase>();
+
+  sumar(clave: string, valor: DecimalBase): void {
+    this.valores.set(clave, (this.valores.get(clave) ?? new Decimal(0)).plus(valor));
+  }
+
+  entradas(): [string, DecimalBase][] {
+    return [...this.valores];
+  }
+}
+
+export function liquidarJornada(e: EntradaJornada): SalidaJornada {
+  const p = e.snapshot.parametros;
+  const tramos = e.snapshot.tramos_planillera;
+
+  const porMoto = e.motos.map((m) =>
+    liquidarMoto({
+      motoId: m.motoId,
+      servicios: m.servicios,
+      galones: m.galones,
+      otrosPlaya: m.otrosPlaya,
+      almuerzo: m.almuerzo,
+      params: {
+        pctEmpresa: e.snapshot.porcentaje_empresa_por_moto[m.motoId] ?? p['empresa.porcentaje'],
+        pctMotorista: p['motorista.porcentaje'],
+        pctMantenimiento: p['mantenimiento.porcentaje'],
+        precioFijoGalon: p['gasolina.precio_fijo_galon'],
+        baseNegativa: p['liquidacion.base_negativa'],
+        tramos,
+        valorHoraAdicional: p['planillera.valor_hora_adicional'],
+        redondeoHora: p['planillera.redondeo_hora'],
+      },
+    }),
+  );
+  const drones = e.drones.map((d) => ({
+    ...d,
+    ...liquidarDron({
+      valorProducido: d.valorProducido,
+      pctEmpresa: d.pctEmpresa ?? p['dron.porcentaje_empresa'],
+    }),
+  }));
+
+  const total = (f: (m: SalidaMoto) => string) => sumar(porMoto.map((m) => new Decimal(f(m))));
+  const totalVendido = total((m) => m.valorVenta);
+  const empresaMotos = total((m) => m.ingresoEmpresa);
+  const sumaGasolina = total((m) => m.gasolina);
+  const otrosYAlmuerzo = total((m) => m.otrosPlaya).plus(total((m) => m.almuerzo));
+  const planillera = total((m) => m.planillera);
+  const comision = total((m) => m.motorista);
+  const fondo = total((m) => m.mantenimiento);
+  const netoMotoristas = total((m) => m.motoristaNeto);
+  const duenos = total((m) => m.ingresoDueno);
+  const producidoDron = sumar(drones.map((d) => aMonto(d.valorProducido)));
+  const empresaDron = sumar(drones.map((d) => new Decimal(d.empresa)));
+
+  const gasolina = diferenciaGasolina({
+    sumaGasolinaMotos: sumaGasolina,
+    galonesTotales: total((m) => m.galones),
+    precioRealGalon: e.precioRealGalon,
+  });
+  const costosOperacion = new Decimal(gasolina.costoReal).plus(otrosYAlmuerzo);
+
+  // Líneas de beneficiario (RN-23). Las de la empresa no se transfieren; las demás, solo si no son $0.
+  const beneficiarios: LineaBeneficiario[] = [];
+  const linea = (
+    l: Omit<LineaBeneficiario, 'valor' | 'deltaVersionAnterior'>,
+    valor: DecimalBase,
+  ) => beneficiarios.push({ ...l, valor: aTexto(valor), deltaVersionAnterior: '0.00' });
+  const lineaSiNoCero = (
+    l: Omit<LineaBeneficiario, 'valor' | 'deltaVersionAnterior'>,
+    valor: DecimalBase,
+  ) => {
+    if (!valor.isZero()) linea(l, valor);
+  };
+
+  linea({ tipo: 'empresa', estadoTransferencia: 'no_aplica' }, empresaMotos.plus(empresaDron));
+  linea(
+    { tipo: 'diferencia_gasolina', estadoTransferencia: 'no_aplica' },
+    new Decimal(gasolina.diferencia),
+  );
+  linea({ tipo: 'costos_operacion', estadoTransferencia: 'no_aplica' }, costosOperacion);
+
+  const porDueno = new Acumulador();
+  e.motos.forEach((m, i) => porDueno.sumar(m.duenoId, new Decimal(porMoto[i]!.ingresoDueno)));
+  for (const [duenoId, valor] of porDueno.entradas()) {
+    lineaSiNoCero(
+      valor.isNegative()
+        ? {
+            tipo: 'dueno',
+            duenoId,
+            estadoTransferencia: 'retenido',
+            motivoRetencion: MOTIVO_RETENCION,
+          }
+        : { tipo: 'dueno', duenoId, estadoTransferencia: 'pendiente' },
+      valor,
+    );
+  }
+
+  const comisiones = new Acumulador();
+  const mantenimientos = new Acumulador();
+  const netos = new Acumulador();
+  for (const parte of porMoto.flatMap((m) => m.porMotorista)) {
+    comisiones.sumar(parte.motoristaId, new Decimal(parte.motorista));
+    mantenimientos.sumar(parte.motoristaId, new Decimal(parte.mantenimiento));
+    netos.sumar(parte.motoristaId, new Decimal(parte.motoristaNeto));
+  }
+  for (const [empleadoId, valor] of netos.entradas()) {
+    lineaSiNoCero({ tipo: 'motorista', empleadoId, estadoTransferencia: 'pendiente' }, valor);
+  }
+  for (const m of porMoto) {
+    lineaSiNoCero(
+      { tipo: 'fondo_mantenimiento', motoId: m.motoId, estadoTransferencia: 'no_aplica' },
+      new Decimal(m.mantenimiento),
+    );
+  }
+  if (!planillera.isZero()) {
+    if (!e.planilleroId) {
+      throw new EntradaInvalida(
+        'planilleroId',
+        'hay pago de planillera y la jornada no tiene planillera',
+      );
+    }
+    linea(
+      { tipo: 'planillero', empleadoId: e.planilleroId, estadoTransferencia: 'pendiente' },
+      planillera,
+    );
+  }
+  // Si el dron no entra a la caja, el operador ya tiene su parte: la línea no se transfiere (RN-10).
+  const operadores = new Acumulador();
+  for (const d of drones)
+    operadores.sumar(`${d.recaudoEnCaja}|${d.operadorNombre}`, new Decimal(d.operador));
+  for (const [clave, valor] of operadores.entradas()) {
+    const [enCaja, operadorNombre] = [
+      clave.startsWith('true|'),
+      clave.slice(clave.indexOf('|') + 1),
+    ];
+    linea(
+      {
+        tipo: 'operador_dron',
+        operadorNombre,
+        estadoTransferencia: enCaja ? 'pendiente' : 'no_aplica',
+      },
+      valor,
+    );
+  }
+
+  // Tabla de motoristas (RN-24): todos los que manejaron y los que solo anotaron ahorro.
+  const ahorros = new Acumulador();
+  e.ahorros.forEach((a, i) => {
+    const valor = aMonto(a.valor, `ahorros[${i}].valor`);
+    if (!valor.isInteger())
+      throw new EntradaInvalida(`ahorros[${i}].valor`, 'el ahorro va en pesos enteros');
+    ahorros.sumar(a.motoristaId, valor);
+  });
+  const valorDe = (acc: Acumulador, id: string) =>
+    acc.entradas().find(([k]) => k === id)?.[1] ?? new Decimal(0);
+  const ids = [...new Set([...comisiones.entradas(), ...ahorros.entradas()].map(([id]) => id))];
+  const motoristas: FilaMotorista[] = ids.map((id) => ({
+    motoristaId: id,
+    comision: aTexto(valorDe(comisiones, id)),
+    mantenimiento: aTexto(valorDe(mantenimientos, id)),
+    neto: aTexto(valorDe(netos, id)),
+    ahorro: aTexto(valorDe(ahorros, id)),
+  }));
+  const ahorroTotal = sumar(ahorros.entradas().map(([, v]) => v));
+
+  const ajustes = sumar(
+    e.motos.flatMap((m) =>
+      m.servicios.map((s, i) => aMonto(s.valorAjuste ?? '0', `servicios[${i}].valorAjuste`)),
+    ),
+  );
+
+  let caja: Pick<ResumenFinal, 'descuadreCaja' | 'totalRecaudado' | 'controlCaja'> = {
+    descuadreCaja: null,
+    totalRecaudado: null,
+    controlCaja: null,
+  };
+  if (e.caja) {
+    const contado = aMonto(e.caja.contado, 'caja.contado');
+    const descuadre = contado.minus(aMonto(e.caja.esperado, 'caja.esperado'));
+    const dronEnCaja = sumar(
+      drones.filter((d) => d.recaudoEnCaja).map((d) => aMonto(d.valorProducido)),
+    );
+    const control = totalVendido
+      .plus(dronEnCaja)
+      .minus(aMonto(e.caja.egresos, 'caja.egresos'))
+      .plus(descuadre);
+    caja = {
+      descuadreCaja: aTexto(descuadre),
+      totalRecaudado: aTexto(contado),
+      controlCaja: control.eq(contado),
+    };
+  }
+
+  const resumenFinal: ResumenFinal = {
+    totalVendido: aTexto(totalVendido),
+    producidoDron: aTexto(producidoDron),
+    ingresoDuenos: aTexto(duenos),
+    ingresoEmpresaMotos: aTexto(empresaMotos),
+    ingresoEmpresaDron: aTexto(empresaDron),
+    diferenciaGasolina: gasolina.diferencia,
+    comisionMotoristas: aTexto(comision),
+    fondoMantenimiento: aTexto(fondo),
+    pagoNetoMotoristas: aTexto(netoMotoristas),
+    ahorroEmpleados: aTexto(ahorroTotal),
+    pagoPlanillera: aTexto(planillera),
+    costosOperacion: aTexto(costosOperacion),
+    novedadesConAjuste: aTexto(ajustes),
+    ...caja,
+  };
+
+  return {
+    porMoto,
+    motoristas,
+    beneficiarios,
+    resumenFinal,
+    hashCalculo: huella({
+      fecha: e.snapshot.fecha,
+      porMoto,
+      motoristas,
+      beneficiarios,
+      resumenFinal,
+    }),
+  };
+}

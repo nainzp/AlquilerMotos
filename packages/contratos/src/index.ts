@@ -1,7 +1,6 @@
-/**
- * @malibu/contratos — esquemas Zod compartidos por la API y la PWA.
- *
- * Los montos viajan como texto decimal, nunca como número (R-05).
- * Los esquemas se agregan desde la fase 2 (T026 y T027) y en cada historia.
- */
-export {};
+// @malibu/contratos · Esquemas Zod compartidos por la API y la PWA (contracts/api-rest.md).
+export * from './comunes.js';
+export * from './snapshot.js';
+export * from './auth.js';
+export * from './archivos.js';
+export * from './eventos.js';

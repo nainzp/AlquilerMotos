@@ -1,0 +1,173 @@
+// T057 · Envoltura de fetch para la API: token de acceso en memoria, renovación automática ante un 401
+// (una sola renovación en vuelo), errores tipados con el formato { codigo, mensaje, detalles } y
+// registro de `X-Servidor-En` para el reloj corregido (R-15).
+import { reloj as relojGlobal, type Reloj } from '../../offline/reloj.js';
+
+export const PREFIJO = '/api/v1';
+const CLAVE_DISPOSITIVO = 'malibu.dispositivo_id';
+
+export interface DetalleError {
+  campo: string;
+  mensaje: string;
+}
+
+export class ErrorApi extends Error {
+  constructor(
+    readonly estado: number,
+    readonly codigo: string,
+    mensaje: string,
+    readonly detalles: DetalleError[] = [],
+  ) {
+    super(mensaje);
+    this.name = 'ErrorApi';
+  }
+}
+
+export interface OpcionesSolicitud<T> {
+  cuerpo?: unknown;
+  /** Esquema Zod de la respuesta: si se da, la respuesta se valida antes de devolverla. */
+  esquema?: { parse: (valor: unknown) => T };
+  cabeceras?: Record<string, string>;
+  /** Por defecto se reintenta una vez tras renovar el token si la respuesta es 401. */
+  renovarSi401?: boolean;
+}
+
+export interface OpcionesCliente {
+  base?: string;
+  fetch?: typeof fetch;
+  reloj?: Reloj;
+  dispositivoId?: () => string | null;
+}
+
+/** Identificador persistente del dispositivo (cabecera `X-Dispositivo-Id`, auditoría R-10). */
+export function idDispositivo(): string | null {
+  try {
+    const almacen = globalThis.localStorage;
+    let id = almacen.getItem(CLAVE_DISPOSITIVO);
+    if (!id) {
+      id = crypto.randomUUID();
+      almacen.setItem(CLAVE_DISPOSITIVO, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+export class ClienteApi {
+  private token: string | null = null;
+  private renovacion: Promise<boolean> | null = null;
+  private readonly base: string;
+  private readonly fetch: typeof fetch;
+  private readonly reloj: Reloj;
+  private readonly dispositivoId: () => string | null;
+  /** Se llama cuando la sesión ya no se puede renovar (la interfaz vuelve al ingreso). */
+  alPerderSesion: (() => void) | null = null;
+
+  constructor(opciones: OpcionesCliente = {}) {
+    this.base = opciones.base ?? PREFIJO;
+    this.fetch = opciones.fetch ?? ((...args) => globalThis.fetch(...args));
+    this.reloj = opciones.reloj ?? relojGlobal;
+    this.dispositivoId = opciones.dispositivoId ?? idDispositivo;
+  }
+
+  get tokenAcceso(): string | null {
+    return this.token;
+  }
+
+  fijarToken(token: string | null): void {
+    this.token = token;
+  }
+
+  private async enviar(
+    metodo: string,
+    ruta: string,
+    opciones: OpcionesSolicitud<unknown>,
+  ): Promise<Response> {
+    const cabeceras: Record<string, string> = { Accept: 'application/json', ...opciones.cabeceras };
+    if (opciones.cuerpo !== undefined) cabeceras['Content-Type'] = 'application/json';
+    if (this.token) cabeceras.Authorization = `Bearer ${this.token}`;
+    const dispositivo = this.dispositivoId();
+    if (dispositivo) cabeceras['X-Dispositivo-Id'] = dispositivo;
+    const enviado = Date.now();
+    const respuesta = await this.fetch(`${this.base}${ruta}`, {
+      method: metodo,
+      headers: cabeceras,
+      body: opciones.cuerpo === undefined ? null : JSON.stringify(opciones.cuerpo),
+      credentials: 'same-origin',
+    });
+    const servidorEn = respuesta.headers.get('X-Servidor-En');
+    if (servidorEn) this.reloj.registrarMuestra(enviado, Date.now(), servidorEn);
+    return respuesta;
+  }
+
+  private static async error(respuesta: Response): Promise<ErrorApi> {
+    try {
+      const cuerpo = (await respuesta.json()) as {
+        codigo?: string;
+        mensaje?: string;
+        detalles?: DetalleError[];
+      };
+      return new ErrorApi(
+        respuesta.status,
+        cuerpo.codigo ?? 'ERROR_HTTP',
+        cuerpo.mensaje ?? 'Ocurrió un error',
+        cuerpo.detalles ?? [],
+      );
+    } catch {
+      return new ErrorApi(respuesta.status, 'ERROR_HTTP', 'Ocurrió un error');
+    }
+  }
+
+  /** Renueva el token con la cookie HttpOnly; varias llamadas simultáneas comparten una renovación. */
+  renovar(): Promise<boolean> {
+    this.renovacion ??= (async () => {
+      try {
+        const r = await this.enviar('POST', '/auth/renovar', { renovarSi401: false });
+        if (!r.ok) {
+          this.token = null;
+          return false;
+        }
+        const cuerpo = (await r.json()) as { token_acceso: string };
+        this.token = cuerpo.token_acceso;
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.renovacion = null;
+      }
+    })();
+    return this.renovacion;
+  }
+
+  async solicitar<T>(
+    metodo: string,
+    ruta: string,
+    opciones: OpcionesSolicitud<T> = {},
+  ): Promise<T> {
+    let respuesta = await this.enviar(metodo, ruta, opciones);
+    if (respuesta.status === 401 && opciones.renovarSi401 !== false && this.token !== null) {
+      if (await this.renovar()) respuesta = await this.enviar(metodo, ruta, opciones);
+      else this.alPerderSesion?.();
+    }
+    if (!respuesta.ok) throw await ClienteApi.error(respuesta);
+    if (respuesta.status === 204) return undefined as T;
+    const cuerpo: unknown = await respuesta.json();
+    return opciones.esquema ? opciones.esquema.parse(cuerpo) : (cuerpo as T);
+  }
+
+  get<T>(ruta: string, opciones?: OpcionesSolicitud<T>): Promise<T> {
+    return this.solicitar('GET', ruta, opciones);
+  }
+
+  post<T>(ruta: string, cuerpo?: unknown, opciones: OpcionesSolicitud<T> = {}): Promise<T> {
+    return this.solicitar('POST', ruta, { ...opciones, cuerpo });
+  }
+
+  patch<T>(ruta: string, cuerpo?: unknown, opciones: OpcionesSolicitud<T> = {}): Promise<T> {
+    return this.solicitar('PATCH', ruta, { ...opciones, cuerpo });
+  }
+}
+
+/** Cliente único de la aplicación. */
+export const api = new ClienteApi();

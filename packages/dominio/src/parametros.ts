@@ -1,0 +1,30 @@
+// Snapshot de parámetros de la jornada (data-model.md §6, RN-21). El esquema Zod equivalente está en
+// @malibu/contratos (snapshot.ts); aquí solo el tipo, para que el motor no dependa de otro paquete.
+
+export interface ParametrosJornada {
+  fecha: string;
+  parametros: {
+    'empresa.porcentaje': string;
+    'motorista.porcentaje': string;
+    'mantenimiento.porcentaje': string;
+    'tarifa.valor_minuto': string;
+    'tarifa.repite_bloque_60': boolean;
+    'exceso.tolerancia_minutos': number;
+    'exceso.redondeo': 'arriba';
+    'gasolina.precio_fijo_galon': string;
+    'dron.porcentaje_empresa': string;
+    'dron.recaudo_en_caja': boolean;
+    'planillera.redondeo_hora': 'arriba' | 'abajo';
+    'planillera.valor_hora_adicional': string;
+    'liquidacion.base_negativa': 'cargo_dueno';
+    'caja.tolerancia': string;
+    'alerta.minutos_previos': number;
+    'salida.permite_sin_pago': boolean;
+    'dueno.ve_preliminar': boolean;
+    'reapertura.dias_maximos': number;
+  };
+  planes: { id: number; nombre: string; minutos: number; valor: string }[];
+  tramos_planillera: { desde: number; hasta: number; valor: string }[];
+  /** Porcentaje propio de la empresa por moto (RF-002), congelado al abrir la jornada. */
+  porcentaje_empresa_por_moto: Record<string, string>;
+}

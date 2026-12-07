@@ -24,6 +24,9 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,woff2,svg,png}'],
+        // La fuente completa de Material Symbols pesa ~4 MB y debe quedar en la precarga para la playa sin
+        // señal. Pendiente: recortarla a los íconos que usa la PWA.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
       devOptions: { enabled: false },
     }),

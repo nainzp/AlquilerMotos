@@ -1,8 +1,14 @@
-/**
- * @malibu/dominio — motor de tarifas y liquidación de Malibú Sky.
- *
- * Sin base de datos, red ni reloj del sistema (principio IV). Lo usan la API, como cálculo
- * autoritativo, y la PWA, para mostrar valores en vivo también sin conexión.
- * Las funciones se agregan en la fase 2 (T024, T025 y T034 a T040).
- */
-export {};
+// @malibu/dominio · Motor de tarifas y liquidación (principio IV): puro, sin E/S, decimal exacto.
+// Lo usan la API (cálculo autoritativo) y la PWA (valores en vivo, también sin conexión).
+export * from './errores.js';
+export * from './decimal.js';
+export * from './hash.js';
+export * from './tarifas.js';
+export * from './gasolina.js';
+export * from './dron.js';
+export * from './planillera.js';
+export * from './reparto-motoristas.js';
+export * from './liquidacion-moto.js';
+export * from './liquidacion-jornada.js';
+export * from './delta.js';
+export type * from './parametros.js';

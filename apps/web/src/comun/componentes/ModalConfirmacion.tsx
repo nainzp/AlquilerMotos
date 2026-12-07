@@ -1,0 +1,88 @@
+// T055 · Modal de confirmación (SRS 7.1): capa con desenfoque, título, resumen de la acción y su efecto,
+// campo de motivo cuando aplica (mínimo 10 caracteres) y Cancelar / Confirmar.
+import { useEffect, useId, useRef, useState } from 'react';
+import { Boton, type VarianteBoton } from './Boton.js';
+
+export interface PropsModalConfirmacion {
+  abierto: boolean;
+  titulo: string;
+  resumen: string;
+  textoConfirmar?: string;
+  variante?: VarianteBoton;
+  pedirMotivo?: boolean;
+  cargando?: boolean;
+  alConfirmar: (motivo: string | null) => void;
+  alCancelar: () => void;
+}
+
+export const MOTIVO_MINIMO = 10;
+
+export function ModalConfirmacion({
+  abierto,
+  titulo,
+  resumen,
+  textoConfirmar = 'Confirmar',
+  variante = 'primario',
+  pedirMotivo,
+  cargando,
+  alConfirmar,
+  alCancelar,
+}: PropsModalConfirmacion) {
+  const [motivo, setMotivo] = useState('');
+  const idTitulo = useId();
+  const dialogo = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    setMotivo('');
+    dialogo.current?.focus();
+    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && alCancelar();
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [abierto, alCancelar]);
+
+  if (!abierto) return null;
+  const motivoValido = !pedirMotivo || motivo.trim().length >= MOTIVO_MINIMO;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 backdrop-blur-sm sm:items-center">
+      <div
+        ref={dialogo}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={idTitulo}
+        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl outline-none"
+      >
+        <h2 id={idTitulo} className="text-lg font-semibold">
+          {titulo}
+        </h2>
+        <p className="mt-2 text-sm text-slate-600">{resumen}</p>
+        {pedirMotivo ? (
+          <label className="mt-4 block text-sm">
+            <span className="font-medium text-slate-700">Motivo</span>
+            <textarea
+              className="mt-1 w-full rounded-lg border-slate-300 text-sm"
+              rows={3}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+            />
+            <span className="text-xs text-slate-500">Mínimo {MOTIVO_MINIMO} caracteres.</span>
+          </label>
+        ) : null}
+        <div className="mt-6 flex justify-end gap-2">
+          <Boton variante="secundario" onClick={alCancelar}>
+            Cancelar
+          </Boton>
+          <Boton
+            variante={variante}
+            disabled={!motivoValido}
+            cargando={cargando}
+            onClick={() => alConfirmar(pedirMotivo ? motivo.trim() : null)}
+          >
+            {textoConfirmar}
+          </Boton>
+        </div>
+      </div>
+    </div>
+  );
+}

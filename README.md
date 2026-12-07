@@ -9,15 +9,26 @@ Una sola aplicación web instalable (PWA) con tres experiencias, playa (sin cone
 ## Requisitos
 
 - Node.js 22.12 o superior y pnpm 11 (`corepack enable`).
-- Docker, para PostgreSQL y MinIO en desarrollo y para las pruebas de base de datos.
+- Docker, para PostgreSQL y SeaweedFS (almacenamiento S3) en desarrollo y para las pruebas de integración.
 - k6, solo para las pruebas de carga.
 
 ## Puesta en marcha
 
+En Windows, lo más simple es dar doble clic a **`ejecutar.bat`** en la raíz. El script:
+
+- abre Docker Desktop si está cerrado;
+- la primera vez instala dependencias, crea el `.env` y carga los catálogos y los datos de prueba (las contraseñas quedan en `db/semillas/dev/credenciales.local.txt`);
+- levanta PostgreSQL y SeaweedFS, aplica las migraciones pendientes e inicia la API y la web;
+- abre el navegador en `http://localhost:5173` cuando todo responde.
+
+Si ya estaba en marcha, solo abre el navegador. Para detener la API y la web, cierre la ventana o pulse Ctrl+C; los contenedores siguen activos hasta `docker compose -f infra/docker-compose.yml stop`.
+
+A mano:
+
 ```powershell
 pnpm install
 Copy-Item infra/.env.ejemplo .env
-docker compose -f infra/docker-compose.yml up -d postgres minio minio-bucket
+docker compose -f infra/docker-compose.yml up -d postgres seaweedfs
 pnpm db:migrar
 pnpm db:semillas
 pnpm dev
