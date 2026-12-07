@@ -6,6 +6,8 @@ export interface ParametrosJornada {
   parametros: {
     'empresa.porcentaje': string;
     'motorista.porcentaje': string;
+    /** P-L: la empresa descuenta el ahorro voluntario de la transferencia y lo guarda. */
+    'motorista.retiene_ahorro': boolean;
     'mantenimiento.porcentaje': string;
     'tarifa.valor_minuto': string;
     'tarifa.repite_bloque_60': boolean;

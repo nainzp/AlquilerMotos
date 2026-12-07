@@ -48,7 +48,7 @@ Verificación contra la **constitución v1.0.0** (`.specify/memory/constitution.
 
 | Principio o sección | Antes de la fase 0 | Después de la fase 1 |
 |---|---|---|
-| I. Reglas del cliente, nunca inventadas | Pasa: P-I a P-L se construyen con su valor por defecto y su parámetro (SRS 2.8.2). | Pasa: R-24 registra los vacíos del SRS; los dos que tocan reglas (D-2 y D-10) los confirmó el usuario y quedaron en el SRS v1.3 y en `CLAUDE.md`. |
+| I. Reglas del cliente, nunca inventadas | Pasa: P-I a P-L se construyeron con su valor por defecto y su parámetro (SRS 2.8.2); el cliente los respondió el 7-dic-2026 (SRS v1.4). | Pasa: R-24 registra los vacíos del SRS; los dos que tocan reglas (D-2 y D-10) los confirmó el usuario y quedaron en el SRS v1.3 y en `CLAUDE.md`. |
 | II. Reglas como parámetros versionados | Pasa (RD-04, RN-21). | Pasa: el motor recibe el snapshot de la jornada como entrada ([data-model.md](data-model.md) §6, [contracts/motor-liquidacion.md](contracts/motor-liquidacion.md)). |
 | III. Exactitud monetaria e identidad de cuadre | Pasa (RN-09, RN-20). | Pasa: `decimal.js` con redondeo de mitades alejándose de cero, igual que `round()` de PostgreSQL (R-05); `CHECK` de identidad; pantalla, PDF y Excel leen la misma consulta (R-17, V-10). |
 | IV. Motor de cálculo puro y probado | Pasa (RNF-18). | Pasa: `packages/dominio` sin E/S, compartido por API y PWA, con umbral de 100 % de ramas y los vectores CP como pruebas obligatorias (V-1). |

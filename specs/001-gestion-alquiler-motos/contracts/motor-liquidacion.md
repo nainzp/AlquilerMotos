@@ -66,7 +66,7 @@ diferenciaGasolina(e: { sumaGasolinaMotos: Monto; galonesTotales: Decimal;
 // RN-15, RN-23, RN-24: la jornada completa
 liquidarJornada(e: { motos: EntradaMoto[]; drones: EntradaDron[]; precioRealGalon: Monto;
   ahorros: { motoristaId: string; valor: Monto }[]; snapshot: Snapshot }): {
-  porMoto: SalidaMoto[]; motoristas: FilaMotorista[];   // tabla de F-1: comisión, mantenimiento, neto, ahorro
+  porMoto: SalidaMoto[]; motoristas: FilaMotorista[];   // tabla de F-1: comisión, mantenimiento, neto, ahorro, transferencia
   beneficiarios: LineaBeneficiario[];                    // suma = Σ V + Σ D
   resumenFinal: ResumenFinal; hashCalculo: string;
 };
@@ -83,12 +83,12 @@ verificarIdentidad(m: SalidaMoto): boolean;   // V = EMPRESA + G + O + PL + A + 
 1. Por moto: `V = EMPRESA + G + O + PL + A + MOTORISTA + DUENO` (RN-09) y `MOTORISTA = MOTOR_NETO + MANTENIM.`.
 2. Si `BASE < 0`: `MOTORISTA = 0`, `MANTENIM. = 0`, `DUENO = BASE` y la línea del dueño queda retenida (RN-22).
 3. Varios motoristas en una moto: `MOTORISTA_k = R(MOTORISTA × V_k / V)` y el residuo de redondeo va al de mayor `V_k` (RN-11); `Σ MOTORISTA_k = MOTORISTA`.
-4. Beneficiarios: `Σ líneas = Σ V + Σ D` (RN-23); `diferencia_gasolina + costos_operacion = Σ (G + O + A)`; `motorista + fondo_mantenimiento = Σ MOTORISTA`. El ahorro voluntario no genera línea (RN-24).
+4. Beneficiarios: `Σ líneas = Σ V + Σ D` (RN-23); `diferencia_gasolina + costos_operacion = Σ (G + O + A)`; `motorista + ahorro_motorista + fondo_mantenimiento = Σ MOTORISTA`. Con `motorista.retiene_ahorro` (P-L), el ahorro sale de la línea del motorista y va a una línea `ahorro_motorista` que no se transfiere; sin retención, no genera línea (RN-24).
 5. Reliquidación: `Σ deltas = Σ V(N+1) + Σ D(N+1) − (Σ V(N) + Σ D(N))`; con las mismas ventas, `Σ deltas = 0`.
 
 ## 3. Errores
 
-El motor no lanza excepciones por reglas de negocio de la operación (eso lo valida la API); solo por entradas imposibles: minutos negativos, llegada no posterior a la salida, porcentajes fuera de 0 a 100, tramos con huecos o solapes. Error `EntradaInvalida` con el campo.
+El motor no lanza excepciones por reglas de negocio de la operación (eso lo valida la API); solo por entradas imposibles: minutos negativos, llegada no posterior a la salida, porcentajes fuera de 0 a 100, tramos con huecos o solapes y, con retención, un ahorro mayor que el pago neto del motorista (no hay de dónde descontarlo; la API lo rechaza antes, RF-064). Error `EntradaInvalida` con el campo.
 
 ## 4. Vectores de prueba obligatorios
 
@@ -102,11 +102,12 @@ Valores tomados del SRS (sección 5.8 y casos CP). Todos con los parámetros ini
 | CP-03b | Igual con `redondeoHora = 'abajo'`: 241, 300, 301 | $50.000; $65.000; $65.000 |
 | CP-04 | Plan de 15 min; llegada a 15:00, 15:01, 19:10 y 14:59 tras la salida | Exceso 0, 1, 5 y 0 min → $0, $8.000, $40.000 y $0 |
 | CP-05 | Un servicio de 15 min ($120.000); 5 galones ($87.500); O $20.000; PL $35.000; A $0 | Empresa $24.000; neto $96.000; base −$46.500; motorista $0; mantenimiento $0; dueño −$46.500 retenido; identidad verdadera |
-| CP-23 | `valorContratado`: 15; 15 + 15; 60; 60 + 30; 60 + 60; 15 + 40. `calcularExceso`: plan de 15 que regresa a los 60 min | $120.000; $240.000; $400.000; $640.000; $880.000 (con `repiteBloque60 = true`: $800.000); $440.000 con `sugerirBloque60 = true`; exceso 45 → total $480.000 |
+| CP-23 | `valorContratado`: 15; 15 + 15; 60; 60 + 30; 60 + 60; 15 + 40. `calcularExceso`: plan de 15 que regresa a los 60 min | $120.000; $240.000; $400.000; $640.000; $880.000 con `repiteBloque60 = false` y $800.000 con `true`, el valor vigente (P-I); $440.000 con `sugerirBloque60 = true`; exceso 45 → total $480.000 |
 | RF-011 | 90 min contratados ($640.000) que regresan a los 92 min 30 s | Exceso 3 min; total $664.000 |
 | Ej. 3 | `liquidarJornada` del ejemplo 2 más un dron de $300.000 | Beneficiarios: empresa $194.400; diferencia de gasolina $8.000; costos de operación $157.000; dueño de ESCORPION II $270.080; motorista $60.768; fondo de ESCORPION II $6.752; planillera $35.000; operador del dron $240.000; suma $972.000 |
 | CP-18 | Reliquidación del ejemplo 2 con un tanqueo corregido de 6 a 5 galones (7 galones en total), PR $16.500 | Deltas: motorista neto +$3.150; fondo +$350; dueño +$14.000; costos de operación −$16.500; diferencia de gasolina −$1.000; suma $0 |
 | CP-20 | `liquidarDron` con $300.000 al 20 % | Empresa $60.000; operador $240.000 |
-| CP-25 | Ejemplo 2 con ahorro voluntario de $10.000 del motorista | Línea del motorista $60.768; «Ahorro empleados» $10.000 en el resumen final; sin línea de ahorro |
+| CP-25 | Ejemplo 3 con ahorro voluntario de $10.000 del motorista (retención, P-L) | Línea del motorista $50.768; línea `ahorro_motorista` $10.000; «Ahorro empleados» $10.000; transferencia en la tabla $50.768; suma de líneas $972.000. Sin retención: línea del motorista $60.768 y sin línea de ahorro |
+| P-N | Ahorro de $60.769 con neto de $60.768, o ahorro de quien no manejó en el día | `EntradaInvalida` |
 | RN-11 | Una moto con dos motoristas cuyas ventas producen un residuo de $1 al repartir | La suma de las partes es igual al motorista de la moto; el residuo va al de mayor venta |
 | RF-002 | Moto con porcentaje propio del 25 % | Empresa al 25 % para esa moto y al global para las demás |

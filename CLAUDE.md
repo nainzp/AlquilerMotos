@@ -9,7 +9,7 @@ Propuesta y diseño de un sistema de información que reemplaza la **planilla di
 - Etapa: **propuesta y diseño**. No hay código ni stack montado. Hay repositorio git (rama `main`, sin commits todavía) y Spec Kit 1.0.7 inicializado (`.specify/`, skills `/speckit-*` en `.claude/skills/`, que está en `.gitignore`).
 - Plan vigente: **la propuesta comercial de 3 semanas** (ver "Alcance comercial").
 - Cliente: **Malibú Sky** (alquiler de embarcaciones). Las diapositivas todavía dicen `[Nombre del cliente]`.
-- Las ocho preguntas de validación ya tienen respuesta del cliente (`docs/Respuestas cuestionario Malibu Sky.pdf`, 6-dic-2026). De las dudas de interpretación, el cliente respondió A–H el 7-dic-2026 (y corrigió B ese mismo día); quedan I–L, listadas al final.
+- Las ocho preguntas de validación ya tienen respuesta del cliente (`docs/Respuestas cuestionario Malibu Sky.pdf`, 6-dic-2026). De las dudas de interpretación, el cliente respondió A–H el 7-dic-2026 (y corrigió B ese mismo día) e I–L ese mismo día (`docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf`). No quedan dudas de interpretación abiertas; queda un detalle por definir, listado al final.
 - Antes de construir hace falta una reunión con el cliente para definir requisitos y recibir insumos (logos, formatos, etc.).
 
 ## Estructura de la carpeta
@@ -20,6 +20,7 @@ Propuesta y diseño de un sistema de información que reemplaza la **planilla di
 | `docs/SRS_Sistema_Alquiler_Motos_Acuaticas.md` | **Especificación de requerimientos (SRS) v1.3, 7-dic-2026.** Documento base para diseño y desarrollo: RF-001 a RF-065, reglas RN-01 a RN-24, DDL PostgreSQL, pantallas, RNF y pruebas CP-01 a CP-25. Incorpora las respuestas A–H y la corrección de B, y en la v1.3 las decisiones D-2 (al reabrir, los servicios «liquidado» vuelven a «finalizado») y D-10 (la secretaria no anula cobros sin autorización del administrador). Manda sobre las presentaciones. |
 | `specs/001-gestion-alquiler-motos/` | **Plan de implementación de Spec Kit** (7-dic-2026), derivado del SRS v1.3: `spec.md`, `plan.md`, `research.md` (decisiones técnicas y vacíos D-1 a D-10 del SRS), `data-model.md`, `contracts/` y `quickstart.md`. Siguiente paso: `/speckit-tasks`. |
 | `docs/Respuestas cuestionario Malibu Sky.pdf` | Respuestas del cliente a las ocho preguntas (6-dic-2026). **Fuente de verdad de las reglas de cálculo**: manda sobre las presentaciones y la propuesta. |
+| `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf` | Respuestas del cliente a las dudas I–L (7-dic-2026): bloques de 60 repetidos, planillera, fondo común y ahorro retenido. Misma jerarquía que el cuestionario. |
 | `docs/FORMATO DE PLANILLAS DIARIAS 2026.pdf.pdf` | La planilla de papel actual: fuente de verdad de los campos que el sistema debe cubrir. |
 | `docs/Propuesta para el cliente – Motos Acuáticas.pptx` | Versión PowerPoint de la propuesta al cliente. |
 | `docs/Sistema de Gestión de Alquiler de Motos Acuáticas.pptx` | Versión PowerPoint de la propuesta técnica. |
@@ -63,10 +64,10 @@ Reglas confirmadas por el cliente (`docs/Respuestas cuestionario Malibu Sky.pdf`
 | Concepto | Tarifa |
 |---|---|
 | Bloque de 15 minutos | $120.000 (equivale a 15 × $8.000) |
-| Bloque de 60 minutos | $400.000 (el único descuento) |
+| Bloque de 60 minutos | $400.000 (el único descuento; cada 60 minutos completos contratados son otro bloque, respuesta I) |
 | Todo otro minuto, contratado al vender o de exceso al regresar | $8.000 |
 
-Ejemplos: 30 min = $240.000; 90 min = bloque de 60 + 30 min × $8.000 = $640.000. En el sistema, un servicio es un bloque más «minutos adicionales» contratados, más el exceso.
+Ejemplos: 30 min = $240.000; 90 min = bloque de 60 + 30 min × $8.000 = $640.000; 120 min = dos bloques de 60 = $800.000; 150 min = $800.000 + 30 × $8.000 = $1.040.000. En el sistema, un servicio es un bloque más «minutos adicionales» contratados, más el exceso.
 
 **Fórmulas por moto** (los costos se cargan a cada moto, respuesta F)
 
@@ -79,9 +80,12 @@ Motorista (comisión) = Base de cálculo × 20 %
 Mantenimiento 10 %   = Motorista × 10 %                (lo asume el motorista)
 Pago neto motorista  = Motorista − Mantenimiento
 Ingreso dueño        = Base de cálculo − Motorista
+
+Por motorista en el día (respuesta L):
+Transferencia        = Pago neto motorista − Ahorro voluntario   (el ahorro lo guarda la empresa)
 ```
 
-La gasolina se descuenta **antes** de repartir: reduce a la vez el ingreso del dueño y la base del motorista. El **fondo de mantenimiento** se descuenta del pago del motorista y se acumula día a día como rubro independiente para pagar el mantenimiento de las motos (respuesta B, corregida). Si los costos superan el neto (base negativa), la pérdida la asume el **ingreso del dueño** y el motorista recibe $0 (respuesta H).
+La gasolina se descuenta **antes** de repartir: reduce a la vez el ingreso del dueño y la base del motorista. El **fondo de mantenimiento** se descuenta del pago del motorista y se acumula día a día como rubro independiente para pagar el mantenimiento de las motos (respuesta B, corregida). Es una **bolsa común de la flota**: lo que aporta cada moto queda solo como detalle (respuesta K). Si el fondo no alcanza para una reparación, la diferencia la asume el **ingreso del dueño** de la moto. Si los costos superan el neto (base negativa), la pérdida la asume el **ingreso del dueño** y el motorista recibe $0 (respuesta H).
 
 **Ejemplo del cliente** (una salida de 60 minutos, costos supuestos):
 
@@ -108,7 +112,7 @@ Valor de venta (60 min)          400.000
 
 **Otros conceptos**
 - **Dron**: lo opera un particular; a la empresa le corresponde el **20 % de lo cobrado** a los clientes por ese servicio. Es un ingreso de la empresa, aparte de las motos.
-- **Ahorro de empleados**: es un **aporte voluntario diario** de cada motorista. La empresa **no** lo descuenta; el sistema lo anota en la tabla de motoristas (con la firma de cada uno) y lo suma en el resumen final.
+- **Ahorro de empleados**: es un **aporte voluntario diario** de cada motorista. La empresa lo **retiene**: lo descuenta de la transferencia del motorista y lo guarda a su nombre (respuesta L). Se le entrega cuando lo solicite, con al menos un día de anticipación. El sistema lo anota en la tabla de motoristas (con la firma de cada uno), lo suma en el resumen final y lleva el saldo de cada motorista. Ejemplo: neto $41.400 y ahorro $10.000 → se le transfieren $31.400.
 - **Diferencia motocarro**: no se contempla.
 - **Pagos**: diarios, por transferencia a dueños y motoristas, desde el lunes 7-dic-2026.
 - **Facturación electrónica DIAN**: no se requiere al inicio.
@@ -146,6 +150,7 @@ Sistema de diseño (SRS, sección 7): Inter + `font-mono tabular-nums` para cifr
 
 La propuesta técnica (`acuaticas-sistema-gestion`) plantea una hoja de ruta más amplia, de 22 semanas en 4 fases (Validación, MVP, Control, Crecimiento). Se usa **solo como material de diseño** (flujo, roles, permisos, reglas de liquidación, modelo de datos, arquitectura), no como plan ni como alcance. Lo que quedó fuera del alcance de las 3 semanas, salvo nueva cotización:
 - Mantenimiento por horas de uso y fondo del 10 % como módulo, portal para dueños, pagos al personal, reportes históricos y tablero avanzado (fase 2).
+- Registro de solicitudes y entregas del ahorro retenido (RF-066 del SRS). **Decisión del usuario (2026-12-07): se cotiza aparte.** El sistema retiene el ahorro y muestra el saldo acumulado de cada motorista; las entregas se llevan por fuera y ese saldo no las descuenta.
 - Reservas en línea, pagos con QR o pasarela, facturación electrónica e integración contable (fase 3). La facturación electrónica ante la DIAN se descartó para el inicio (pregunta 8).
 
 En la entrega, los dueños reciben su reporte diario y existen reportes en PDF y Excel (resumen diario), como dice la propuesta comercial. Ante la duda de si algo entra, aplicar la regla de la propuesta: nuevas funcionalidades se cotizan aparte.
@@ -161,7 +166,7 @@ Detalle completo en `docs/Respuestas cuestionario Malibu Sky.pdf` y en "Motor de
 | 1 | ¿El 20 % del motorista es sobre la venta o sobre el neto? | Sobre la **base de cálculo**: neto menos gasolina, otros gastos de playa, planillera y almuerzo. |
 | 2 | ¿Tarifa por minuto, por bloques o por paquete? | **Por bloques**: 15 min $120.000, 60 min $400.000; minuto adicional $8.000. Reemplaza la respuesta anterior («por minuto o fracción»). |
 | 3 | ¿Qué son «Dron» y «Diferencia motocarro»? | Dron: operador particular; la empresa recibe el 20 % de lo cobrado. Diferencia motocarro: no se contempla. |
-| 4 | ¿A quién se descuentan el 10 % de mantenimiento y el ahorro? | El 10 % se calcula sobre el monto del motorista y se le descuenta a él (respuesta B, corregida). El ahorro es voluntario y no lo descuenta la empresa. |
+| 4 | ¿A quién se descuentan el 10 % de mantenimiento y el ahorro? | El 10 % se calcula sobre el monto del motorista y se le descuenta a él (respuesta B, corregida). El ahorro es voluntario. Después (respuesta L) el cliente decidió que la empresa lo retiene de la transferencia y lo guarda. |
 | 5 | ¿Quién asume la gasolina? | Se descuenta antes de repartir: la asumen el dueño y el motorista, en proporción a su parte. |
 | 6 | ¿El «funcionario» es el vendedor? ¿Su comisión? | No. El tiempo lo controla la planillera, con pago fijo por duración (tabla en "Motor de liquidación"). |
 | 7 | ¿Pago diario o semanal? | **Diario**, por transferencia, desde el 7-dic-2026. |
@@ -169,7 +174,7 @@ Detalle completo en `docs/Respuestas cuestionario Malibu Sky.pdf` y en "Motor de
 
 ### Dudas de interpretación
 
-Las respuestas al cuestionario dejaron estos puntos abiertos. El cliente respondió A–F el 7-dic-2026. Mientras un punto no se aclare, mantener el cálculo parametrizable y no inventar la regla. Dejar la respuesta debajo de cada punto cuando se tenga.
+Las respuestas al cuestionario dejaron estos puntos abiertos. El cliente respondió A–H e I–L el 7-dic-2026. Mientras un punto no se aclare, mantener el cálculo parametrizable y no inventar la regla. Dejar la respuesta debajo de cada punto cuando se tenga.
 
 **A. ¿Hay otros bloques de tarifa además de 15 y 60 minutos (por ejemplo 30 o 45)?** ¿Cómo se cobra un servicio de 90 minutos: 60 + 15 + 15, o 60 + 30 minutos adicionales a $8.000?
 - Respuesta (7-dic-2026): no. Solo se ofrecen los dos bloques fijos; después, cada minuto vale $8.000. El único descuento es el de 60 minutos a $400.000; todo otro minuto vale $8.000. (90 min = 400.000 + 30 × 8.000 = $640.000.)
@@ -195,21 +200,27 @@ Las respuestas al cuestionario dejaron estos puntos abiertos. El cliente respond
 **H. Si los costos superan el neto (base de cálculo negativa), ¿quién asume la pérdida?**
 - Respuesta (7-dic-2026): la asume el ingreso del dueño.
 
-Dudas que dejan abiertas las respuestas A–H (pendientes):
+Dudas que dejaron abiertas las respuestas A–H (respondidas el 7-dic-2026):
 
 **I. Un servicio de 120 minutos o más, ¿se cobra como el bloque de 60 más minutos a $8.000 ($880.000) o como dos bloques de 60 ($800.000)?**
-- Respuesta: _pendiente_ (por defecto, la lectura literal de A: $880.000)
+- Respuesta (7-dic-2026): opción B. Cada 60 minutos completos se cobran como otro bloque de $400.000 y los minutos que sobran, a $8.000 (120 min = $800.000). El exceso al regresar sigue a $8.000 el minuto. Parámetro `tarifa.repite_bloque_60 = true`.
 
 **J. Planillera: ¿cómo se cuenta una hora siguiente incompleta (por ejemplo, 250 minutos)? ¿Se cuentan los minutos cobrados o los minutos reales en el agua?**
-- Respuesta: _pendiente_ (por defecto, la hora incompleta cuenta completa y se usan los minutos cobrados)
+- Respuesta (7-dic-2026): la hora incompleta cuenta como completa (250 min = $65.000) y se cuentan los minutos cobrados, es decir, contratados más exceso cobrado. Coincide con lo que ya estaba programado.
 
 **K. El fondo de mantenimiento, ¿se lleva por moto (cada moto usa lo que se descontó a sus motoristas) o es una bolsa común de la flota?**
-- Respuesta: _pendiente_ (por defecto, por moto, con el total visible)
+- Respuesta (7-dic-2026): bolsa común para todas las motos. Si el fondo no alcanza para reparar una moto, la diferencia la asume el ingreso del dueño.
 
 **L. El ahorro voluntario, ¿lo recibe la empresa (se descuenta de la transferencia del motorista y lo guarda) o solo se anota lo que cada motorista consigna por su cuenta?**
-- Respuesta: _pendiente_ (por defecto, solo se anota, según la respuesta 4)
+- Respuesta (7-dic-2026): la empresa lo retiene: lo descuenta de la transferencia y lo guarda a nombre del motorista. Se entrega en cualquier momento, cuando el motorista lo solicite, con mínimo un día de anticipación. Parámetro `motorista.retiene_ahorro = true`.
 
-En el SRS estos puntos son P-A a P-L (sección 2.8). Cada pendiente tiene un comportamiento por defecto parametrizable para no bloquear la construcción.
+En el SRS estos puntos son P-A a P-L (sección 2.8).
+
+Detalles que siguen abiertos:
+
+- **Cobro al dueño del faltante del fondo** (respuesta K): cuándo y cómo se le descuenta (en su liquidación del día de la reparación u otro modo) y si «el dueño» es siempre el de la moto reparada. Los usos del fondo son del módulo de mantenimiento, fuera del alcance de las 3 semanas, así que no bloquea la construcción.
+
+Interpretación propia, a confirmar con el cliente: el ahorro del día no puede superar el pago neto del motorista, porque se descuenta de su transferencia.
 
 Al resolver un punto: anotar la respuesta y actualizar "Motor de liquidación", la sección 2.8 y las reglas RN del SRS, y el modelo de datos si cambia alguna regla.
 

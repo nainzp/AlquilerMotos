@@ -6,9 +6,10 @@ export const SNAPSHOT: ParametrosJornada = {
   parametros: {
     'empresa.porcentaje': '20',
     'motorista.porcentaje': '20',
+    'motorista.retiene_ahorro': true,
     'mantenimiento.porcentaje': '10',
     'tarifa.valor_minuto': '8000',
-    'tarifa.repite_bloque_60': false,
+    'tarifa.repite_bloque_60': true,
     'exceso.tolerancia_minutos': 0,
     'exceso.redondeo': 'arriba',
     'gasolina.precio_fijo_galon': '17500',

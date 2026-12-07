@@ -151,8 +151,9 @@ Requerimientos: RF-046 a RF-052.
 - Precio real de la gasolina mayor que el fijo: la diferencia es negativa y reduce el ingreso de la empresa (RN-12).
 - Varios motoristas en la misma moto en un día: reparto proporcional al valor de venta atendido, residuo al de mayor venta (RN-11, S-04).
 - Servicio de 15 minutos con 36 a 44 adicionales (51 a 59 minutos en total): el Sistema sugiere el bloque de 60 (RF-010).
-- Servicio de 120 minutos o más: por defecto $880.000; con `tarifa.repite_bloque_60 = true`, $800.000 (P-I pendiente).
-- Planillera con una hora siguiente incompleta: por defecto cuenta completa (P-J pendiente).
+- Servicio de 120 minutos o más: cada 60 minutos completos son otro bloque, $800.000 (P-I, `tarifa.repite_bloque_60 = true`).
+- Planillera con una hora siguiente incompleta: cuenta completa, sobre los minutos cobrados (P-J).
+- Motorista que registra un ahorro mayor que su pago neto del día: se rechaza, porque la empresa lo descuenta de su transferencia (P-L, P-N).
 - Reloj del dispositivo desfasado sin conexión: corrección con el último desfase y marca para revisión (RNF-23, CP-13).
 - Cambio de tarifa o porcentaje con la jornada abierta: solo rige desde la jornada siguiente (RN-21).
 - Anulación de un servicio pagado que no salió: anulación en cascada de pagos y novedad de devolución (RF-014, RN-18).
@@ -179,14 +180,16 @@ Los requerimientos funcionales son los del SRS, secciones 4.1 a 4.13 (RF-001 a R
 
 Los requerimientos no funcionales son RNF-01 a RNF-25 (sección 8 del SRS).
 
-### Puntos pendientes con el cliente
+### Respuestas del cliente a los puntos P-I a P-L (7-dic-2026)
 
-No bloquean la construcción: cada uno tiene un comportamiento por defecto parametrizable (SRS, sección 2.8.2).
+Ver SRS 2.8.1 (v1.4) y `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf`.
 
-- **P-I**: servicio de 120 minutos o más. Por defecto, bloque de 60 más minutos a $8.000 (`tarifa.repite_bloque_60 = false`).
-- **P-J**: hora incompleta de la planillera y minutos cobrados frente a reales. Por defecto, la hora incompleta cuenta completa y se usan los minutos cobrados (`planillera.redondeo_hora = 'arriba'`).
-- **P-K**: fondo de mantenimiento por moto o bolsa común. Por defecto, por moto con el total de la flota visible.
-- **P-L**: ahorro voluntario descontado o solo anotado. Por defecto, solo se anota.
+- **P-I**: cada 60 minutos completos contratados se cobran como otro bloque de $400.000 (`tarifa.repite_bloque_60 = true`).
+- **P-J**: la hora incompleta de la planillera cuenta completa y se usan los minutos cobrados (`planillera.redondeo_hora = 'arriba'`).
+- **P-K**: el fondo de mantenimiento es una bolsa común de la flota; si no alcanza para una reparación, la diferencia la asume el ingreso del dueño.
+- **P-L**: la empresa retiene el ahorro de la transferencia del motorista y se lo entrega a solicitud, con un día de anticipación (`motorista.retiene_ahorro = true`).
+
+Detalles abiertos que no bloquean (SRS 2.8.2): P-M, cómo se cobra al dueño el faltante del fondo (módulo de mantenimiento, fuera del alcance); P-N, el ahorro no puede superar el pago neto (interpretación por confirmar). El registro de solicitudes y entregas del ahorro (RF-066) queda fuera del alcance y se cotiza aparte (7-dic-2026): el sistema muestra el saldo retenido acumulado y las entregas se llevan por fuera.
 
 ### Entidades clave
 

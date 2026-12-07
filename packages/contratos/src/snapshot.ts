@@ -5,10 +5,11 @@ import { Monto, Pct, FechaLocal, Uuid } from './comunes.js';
 
 const MontoNoNegativo = Monto.refine((v) => !v.startsWith('-'), 'El monto no puede ser negativo');
 
-/** Los 18 parámetros de SRS 6.5, con montos y porcentajes como texto decimal. */
+/** Los 19 parámetros de SRS 6.5, con montos y porcentajes como texto decimal. */
 export const ParametrosVigentes = z.strictObject({
   'empresa.porcentaje': Pct,
   'motorista.porcentaje': Pct,
+  'motorista.retiene_ahorro': z.boolean(),
   'mantenimiento.porcentaje': Pct,
   'tarifa.valor_minuto': MontoNoNegativo,
   'tarifa.repite_bloque_60': z.boolean(),

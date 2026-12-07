@@ -63,7 +63,8 @@ describe('snapshot vigente', () => {
     expect(snapshot.parametros).toMatchObject({
       'empresa.porcentaje': '20',
       'tarifa.valor_minuto': '8000',
-      'tarifa.repite_bloque_60': false,
+      'tarifa.repite_bloque_60': true,
+      'motorista.retiene_ahorro': true,
       'exceso.redondeo': 'arriba',
       'alerta.minutos_previos': 3,
     });

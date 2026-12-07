@@ -4,7 +4,7 @@
 
 El SRS (v1.2, actualizado a v1.3 con D-2 y D-10) ya fija el stack de referencia (sección 2.2), las restricciones de diseño (2.6), el modelo de datos (6) y los atributos de calidad (8). Esta investigación resuelve lo que el SRS deja abierto («ajustable sin afectar los requerimientos») y registra los vacíos de diseño encontrados al leer el DDL contra los requerimientos. Cada decisión sigue el formato **Decisión / Justificación / Alternativas consideradas**.
 
-Las reglas de negocio no se deciden aquí: vienen del cliente (F-4, F-6) a través del SRS. Los puntos P-I a P-L siguen pendientes con el cliente (R-23).
+Las reglas de negocio no se deciden aquí: vienen del cliente (F-4, F-6) a través del SRS. Los puntos P-I a P-L los respondió el cliente el 7-dic-2026 (R-23).
 
 ---
 
@@ -177,9 +177,16 @@ Las reglas de negocio no se deciden aquí: vienen del cliente (F-4, F-6) a trav�
 - **Justificación**: los criterios de salida 2 a 5 del SRS dependen de estas pruebas.
 - **Alternativas**: Jest (más lento con TypeScript y ESM; Vitest sirve igual para NestJS con `unplugin-swc`); pgTAP (otro lenguaje de pruebas; Testcontainers mantiene todo en TypeScript).
 
-## R-23 · Puntos de negocio pendientes (P-I a P-L)
+## R-23 · Puntos de negocio P-I a P-L
 
-No se deciden aquí. El diseño los soporta sin rehacer el modelo, como pide el SRS 2.8.2:
+No se decidieron aquí: el diseño los soportaba sin rehacer el modelo, como pedía el SRS 2.8.2. El cliente respondió el 7-dic-2026 (`docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf`, SRS v1.4):
+
+- **P-I**: bloques de 60 repetidos → `tarifa.repite_bloque_60 = true` (solo cambia el valor del parámetro).
+- **P-J**: coincide con el valor por defecto; sin cambios.
+- **P-K**: bolsa común → la línea `fondo_mantenimiento` sigue por moto (conserva el aporte de cada una); `v_fondo_mantenimiento` pasa a un solo saldo y el detalle queda en `v_fondo_mantenimiento_aportes` (migración `20261207001100`).
+- **P-L**: la empresa retiene el ahorro → parámetro nuevo `motorista.retiene_ahorro = true`; tipo de beneficiario `ahorro_motorista` (migración `20261207001000`, sola porque PostgreSQL no deja usar un valor de enum en la misma transacción); la línea del motorista es su neto menos el ahorro; vista `v_ahorro_motorista`. El registro de solicitudes y entregas (RF-066) se cotiza aparte (decisión del 7-dic-2026): no hay tabla de entregas y la vista da el retenido acumulado.
+
+Tabla original, con los valores por defecto que se construyeron mientras tanto:
 
 | Punto | Por defecto | Cómo queda en el diseño |
 |---|---|---|
@@ -205,7 +212,7 @@ Al contrastar el DDL (6.3 a 6.5) con los requerimientos aparecen estos puntos. S
 | D-9 | RNF-23 pide marcar las horas registradas sin conexión como «hora del dispositivo» y enviarlas a revisión del jefe de playa si el desfase supera 2 minutos, pero `servicio` no guarda el origen de la hora. | Agregar a `servicio` las columnas `salida_origen` y `llegada_origen` (`servidor`, `dispositivo`, `revision`). Las de `revision` aparecen en la lista de verificación del cierre como advertencia para el jefe de playa. |
 | D-10 | La matriz 3.3 da permiso de anular (N) cobros a SEC, pero 3.4-3 y RF-014 exigen rol ADM o su autorización para anular servicios y pagos. | Rige la regla más restrictiva: ADM o autorización de ADM en el mismo dispositivo. **Confirmado (7-dic-2026)**: la matriz 3.3 del SRS v1.3 quita la N de SEC en M08 y la regla 3.4-3 lo dice de forma explícita. |
 | D-11 | La sección 9.5 del SRS pide notificaciones *push* del navegador (Web Push, opcional por usuario, prioridad Media) para JP y PLA, pero el DDL no tiene dónde guardar la suscripción de cada navegador. | Tabla `suscripcion_push` (`id`, `usuario_id`, `dispositivo_id` opcional, `endpoint` único, `p256dh`, `auth`, `creada_en`, `ultimo_envio_en`, `activa`), con `fn_auditar` y sin bloqueo por jornada. Una suscripción que responde 404 o 410 al enviar queda `activa = false`. Claves VAPID en variables de entorno (R-21). Es un ajuste técnico, no una regla de negocio. |
-| D-12 | El `CHECK` de `parametro.clave` del SRS (`^[a-z_]+\.[a-z_]+$`) rechaza `tarifa.repite_bloque_60`, uno de los 18 parámetros que siembra el propio SRS (6.5). | Admitir dígitos después del punto: `^[a-z_]+\.[a-z0-9_]+$`. Ajuste técnico encontrado al aplicar las semillas (T020). |
+| D-12 | El `CHECK` de `parametro.clave` del SRS (`^[a-z_]+\.[a-z_]+$`) rechaza `tarifa.repite_bloque_60`, uno de los parámetros que siembra el propio SRS (6.5). | Admitir dígitos después del punto: `^[a-z_]+\.[a-z0-9_]+$`. Ajuste técnico encontrado al aplicar las semillas (T020). |
 | D-13 | R-08 y CP-21 exigen revocar toda la familia de tokens de renovación cuando se reutiliza uno ya rotado, pero `sesion` no agrupa los tokens de un mismo ingreso ni marca los rotados. | `sesion.familia_id` (UUID por ingreso, heredado al rotar) y `sesion.reemplazada_en`. Reutilizar un token con `reemplazada_en` revoca la familia y registra `reutilizacion_token` en `auditoria.evento_seguridad`; la revocación se confirma antes de responder 401. |
 | D-14 | SRS 9.1 crea el archivo «en estado pendiente» al solicitar la carga, pero `archivo` no tiene estado y `app_runtime` no puede borrar filas. | `archivo.confirmado_en` (nulo = pendiente; por defecto la hora de inserción para los PDF del Sistema). Un archivo pendiente no se lee ni se vincula; si la verificación falla se borra el objeto del *bucket* y la fila queda pendiente. |
 

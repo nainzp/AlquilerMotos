@@ -1,4 +1,4 @@
-// T039 · Liquidación de la jornada completa (RN-10, RN-12, RN-15, RN-23, RN-24).
+// T039 · Liquidación de la jornada completa (RN-10, RN-12, RN-15, RN-23, RN-24, P-L).
 import DecimalBase from 'decimal.js';
 import { type EntradaDecimal, Decimal, aMonto, aTexto, sumar } from './decimal.js';
 import { liquidarDron } from './dron.js';
@@ -16,7 +16,9 @@ export type TipoBeneficiario =
   | 'motorista'
   | 'planillero'
   | 'operador_dron'
-  | 'fondo_mantenimiento';
+  | 'fondo_mantenimiento'
+  /** Ahorro voluntario que la empresa retiene a nombre del motorista (P-L). */
+  | 'ahorro_motorista';
 
 export type EstadoTransferencia = 'pendiente' | 'transferido' | 'retenido' | 'no_aplica';
 
@@ -59,7 +61,10 @@ export interface EntradaJornada {
   precioRealGalon: EntradaDecimal;
   /** Planillera de la jornada (jornada.planillero_id). */
   planilleroId: string | null;
-  /** Aporte voluntario de cada motorista (RN-24): se anota, no se descuenta. */
+  /**
+   * Aporte voluntario de cada motorista (RN-24). Con `motorista.retiene_ahorro` (P-L) se descuenta de
+   * su transferencia y la empresa lo guarda; si no, solo se anota.
+   */
   ahorros: readonly { motoristaId: string; valor: EntradaDecimal }[];
   snapshot: ParametrosJornada;
   /** Arqueo, si ya se hizo: Σ esperado, Σ contado y Σ egresos de caja de todos los medios. */
@@ -73,6 +78,8 @@ export interface FilaMotorista {
   mantenimiento: string;
   neto: string;
   ahorro: string;
+  /** Lo que se le transfiere: el neto menos el ahorro retenido (P-L), o el neto si no se retiene. */
+  transferencia: string;
 }
 
 /** RN-15. Los conceptos de caja son `null` mientras no haya arqueo. */
@@ -87,6 +94,8 @@ export interface ResumenFinal {
   fondoMantenimiento: string;
   pagoNetoMotoristas: string;
   ahorroEmpleados: string;
+  /** Σ transferencias a motoristas: el pago neto menos el ahorro retenido (P-L). */
+  transferenciaMotoristas: string;
   pagoPlanillera: string;
   costosOperacion: string;
   novedadesConAjuste: string;
@@ -214,8 +223,40 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     mantenimientos.sumar(parte.motoristaId, new Decimal(parte.mantenimiento));
     netos.sumar(parte.motoristaId, new Decimal(parte.motoristaNeto));
   }
-  for (const [empleadoId, valor] of netos.entradas()) {
-    lineaSiNoCero({ tipo: 'motorista', empleadoId, estadoTransferencia: 'pendiente' }, valor);
+  const ahorros = new Acumulador();
+  e.ahorros.forEach((a, i) => {
+    const valor = aMonto(a.valor, `ahorros[${i}].valor`);
+    if (!valor.isInteger())
+      throw new EntradaInvalida(`ahorros[${i}].valor`, 'el ahorro va en pesos enteros');
+    ahorros.sumar(a.motoristaId, valor);
+  });
+  const valorDe = (acc: Acumulador, id: string) =>
+    acc.entradas().find(([k]) => k === id)?.[1] ?? new Decimal(0);
+
+  // P-L: el ahorro retenido sale de la transferencia del motorista y queda en una línea propia que
+  // no se transfiere (se entrega cuando el motorista lo pide). Las dos suman su pago neto (RN-23).
+  const retiene = p['motorista.retiene_ahorro'];
+  const retenidoDe = (id: string) => (retiene ? valorDe(ahorros, id) : new Decimal(0));
+  if (retiene) {
+    for (const [id, ahorro] of ahorros.entradas()) {
+      if (ahorro.gt(valorDe(netos, id))) {
+        throw new EntradaInvalida(
+          'ahorros',
+          `el ahorro de ${id} supera su pago neto del día y no se le puede descontar`,
+        );
+      }
+    }
+  }
+  for (const [empleadoId, neto] of netos.entradas()) {
+    const retenido = retenidoDe(empleadoId);
+    lineaSiNoCero(
+      { tipo: 'motorista', empleadoId, estadoTransferencia: 'pendiente' },
+      neto.minus(retenido),
+    );
+    lineaSiNoCero(
+      { tipo: 'ahorro_motorista', empleadoId, estadoTransferencia: 'no_aplica' },
+      retenido,
+    );
   }
   for (const m of porMoto) {
     lineaSiNoCero(
@@ -255,15 +296,6 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
   }
 
   // Tabla de motoristas (RN-24): todos los que manejaron y los que solo anotaron ahorro.
-  const ahorros = new Acumulador();
-  e.ahorros.forEach((a, i) => {
-    const valor = aMonto(a.valor, `ahorros[${i}].valor`);
-    if (!valor.isInteger())
-      throw new EntradaInvalida(`ahorros[${i}].valor`, 'el ahorro va en pesos enteros');
-    ahorros.sumar(a.motoristaId, valor);
-  });
-  const valorDe = (acc: Acumulador, id: string) =>
-    acc.entradas().find(([k]) => k === id)?.[1] ?? new Decimal(0);
   const ids = [...new Set([...comisiones.entradas(), ...ahorros.entradas()].map(([id]) => id))];
   const motoristas: FilaMotorista[] = ids.map((id) => ({
     motoristaId: id,
@@ -271,8 +303,10 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     mantenimiento: aTexto(valorDe(mantenimientos, id)),
     neto: aTexto(valorDe(netos, id)),
     ahorro: aTexto(valorDe(ahorros, id)),
+    transferencia: aTexto(valorDe(netos, id).minus(retenidoDe(id))),
   }));
   const ahorroTotal = sumar(ahorros.entradas().map(([, v]) => v));
+  const transferenciaMotoristas = netoMotoristas.minus(retiene ? ahorroTotal : 0);
 
   const ajustes = sumar(
     e.motos.flatMap((m) =>
@@ -313,6 +347,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     fondoMantenimiento: aTexto(fondo),
     pagoNetoMotoristas: aTexto(netoMotoristas),
     ahorroEmpleados: aTexto(ahorroTotal),
+    transferenciaMotoristas: aTexto(transferenciaMotoristas),
     pagoPlanillera: aTexto(planillera),
     costosOperacion: aTexto(costosOperacion),
     novedadesConAjuste: aTexto(ajustes),

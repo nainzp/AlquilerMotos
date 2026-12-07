@@ -51,7 +51,7 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export type TipoArchivo = "comprobante_pago" | "foto_novedad" | "pdf_cierre" | "pdf_dueno" | "recibo_tanqueo" | "soporte_caja" | "soporte_gasto" | "soporte_transferencia";
 
-export type TipoBeneficiario = "costos_operacion" | "diferencia_gasolina" | "dueno" | "empresa" | "fondo_mantenimiento" | "motorista" | "operador_dron" | "planillero";
+export type TipoBeneficiario = "ahorro_motorista" | "costos_operacion" | "diferencia_gasolina" | "dueno" | "empresa" | "fondo_mantenimiento" | "motorista" | "operador_dron" | "planillero";
 
 export interface Archivo {
   clave_objeto: string;
@@ -568,6 +568,12 @@ export interface Usuario {
   usuario: string;
 }
 
+export interface VAhorroMotorista {
+  empleado_id: string | null;
+  retenido_acumulado: Numeric | null;
+  ultimo_aporte: Timestamp | null;
+}
+
 export interface VDiferenciaGasolina {
   acumulado: Numeric | null;
   diferencia: Numeric | null;
@@ -582,8 +588,13 @@ export interface VEsperadoCaja {
 }
 
 export interface VFondoMantenimiento {
-  moto_id: string | null;
   saldo_acumulado: Numeric | null;
+  ultimo_aporte: Timestamp | null;
+}
+
+export interface VFondoMantenimientoAportes {
+  aportado: Numeric | null;
+  moto_id: string | null;
   ultimo_aporte: Timestamp | null;
 }
 
@@ -630,8 +641,10 @@ export interface DB {
   tipo_novedad: TipoNovedad;
   tramo_pago_planillera: TramoPagoPlanillera;
   usuario: Usuario;
+  v_ahorro_motorista: VAhorroMotorista;
   v_diferencia_gasolina: VDiferenciaGasolina;
   v_esperado_caja: VEsperadoCaja;
   v_fondo_mantenimiento: VFondoMantenimiento;
+  v_fondo_mantenimiento_aportes: VFondoMantenimientoAportes;
   v_ventas_moto_jornada: VVentasMotoJornada;
 }

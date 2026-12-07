@@ -58,6 +58,7 @@ describe('SnapshotJornada', () => {
     parametros: {
       'empresa.porcentaje': '20',
       'motorista.porcentaje': '20',
+      'motorista.retiene_ahorro': true,
       'mantenimiento.porcentaje': '10',
       'tarifa.valor_minuto': '8000',
       'tarifa.repite_bloque_60': false,

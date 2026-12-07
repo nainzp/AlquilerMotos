@@ -129,6 +129,58 @@ describe('restricciones del esquema', () => {
     expect(error).toMatchObject({ code: '23514', constraint: 'ck_pago_origen' });
   });
 
+  it('la línea de ahorro retenido exige el motorista y suma en su saldo (P-L)', async () => {
+    const e = await crearEscenario(c);
+    const linea = (fila: Record<string, unknown>) =>
+      insertar(c, 'alquiler.liquidacion_beneficiario', {
+        jornada_id: e.jornadaId,
+        version: 1,
+        tipo: 'ahorro_motorista',
+        estado_transferencia: 'no_aplica',
+        ...fila,
+      });
+    expect(await codigoDeError(linea({ valor: 10000 }))).toMatchObject({
+      code: '23514',
+      constraint: 'ck_benef_empleado',
+    });
+    await linea({ empleado_id: e.motoristaId, valor: 10000 });
+    const { rows } = await c.query(
+      'SELECT retenido_acumulado FROM alquiler.v_ahorro_motorista WHERE empleado_id = $1',
+      [e.motoristaId],
+    );
+    expect(rows[0].retenido_acumulado).toBe('10000.00');
+  });
+
+  it('el fondo de mantenimiento es una bolsa común con el aporte de cada moto como detalle (P-K)', async () => {
+    const antes = (await c.query('SELECT saldo_acumulado FROM alquiler.v_fondo_mantenimiento'))
+      .rows[0].saldo_acumulado as string;
+    const [a, b] = [await crearEscenario(c), await crearEscenario(c)];
+    for (const [e, valor] of [
+      [a, 4600],
+      [b, 2000],
+    ] as const) {
+      await insertar(c, 'alquiler.liquidacion_beneficiario', {
+        jornada_id: e.jornadaId,
+        version: 1,
+        tipo: 'fondo_mantenimiento',
+        moto_id: e.motoId,
+        estado_transferencia: 'no_aplica',
+        valor,
+      });
+    }
+    const saldo = await c.query('SELECT saldo_acumulado FROM alquiler.v_fondo_mantenimiento');
+    expect(saldo.rows).toHaveLength(1);
+    expect(Number(saldo.rows[0].saldo_acumulado) - Number(antes)).toBe(6600);
+    const aportes = await c.query(
+      'SELECT moto_id, aportado FROM alquiler.v_fondo_mantenimiento_aportes WHERE moto_id = ANY($1)',
+      [[a.motoId, b.motoId]],
+    );
+    expect(Object.fromEntries(aportes.rows.map((r) => [r.moto_id, r.aportado]))).toEqual({
+      [a.motoId]: '4600.00',
+      [b.motoId]: '2000.00',
+    });
+  });
+
   it('admite claves de parámetro con dígitos después del punto (D-12)', async () => {
     await c.query(
       `INSERT INTO alquiler.parametro (clave, valor, vigente_desde)

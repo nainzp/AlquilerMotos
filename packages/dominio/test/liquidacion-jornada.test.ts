@@ -53,6 +53,7 @@ describe('liquidarJornada', () => {
       fondoMantenimiento: '6752.00',
       pagoNetoMotoristas: '60768.00',
       ahorroEmpleados: '0.00',
+      transferenciaMotoristas: '60768.00',
       pagoPlanillera: '35000.00',
       costosOperacion: '157000.00',
       novedadesConAjuste: '0.00',
@@ -78,14 +79,20 @@ describe('liquidarJornada', () => {
     expect(r.resumenFinal.descuadreCaja).toBeNull();
   });
 
-  it('CP-25: el ahorro voluntario va al resumen y a la tabla, sin línea propia', () => {
+  it('CP-25 (P-L): la empresa retiene el ahorro; sale de la transferencia y queda en su línea', () => {
     const r = liquidarJornada({
       ...EJEMPLO_3,
       ahorros: [{ motoristaId: 'mot-1', valor: '10000' }],
     });
     expect(r.resumenFinal.ahorroEmpleados).toBe('10000.00');
-    expect(r.beneficiarios.find((l) => l.tipo === 'motorista')?.valor).toBe('60768.00');
-    expect(r.beneficiarios).toHaveLength(8);
+    expect(r.resumenFinal.pagoNetoMotoristas).toBe('60768.00');
+    expect(r.resumenFinal.transferenciaMotoristas).toBe('50768.00');
+    expect(r.beneficiarios.filter((l) => l.empleadoId === 'mot-1').map(resumir)).toEqual([
+      ['motorista', 'mot-1', '50768.00', 'pendiente'],
+      ['ahorro_motorista', 'mot-1', '10000.00', 'no_aplica'],
+    ]);
+    // Las líneas siguen sumando lo vendido más el dron (RN-23).
+    expect(r.beneficiarios.reduce((s, l) => s + Math.round(+l.valor), 0)).toBe(972000);
     expect(r.motoristas).toEqual([
       {
         motoristaId: 'mot-1',
@@ -93,18 +100,62 @@ describe('liquidarJornada', () => {
         mantenimiento: '6752.00',
         neto: '60768.00',
         ahorro: '10000.00',
+        transferencia: '50768.00',
       },
     ]);
   });
 
-  it('un motorista que solo registra ahorro aparece en la tabla con comisión $0', () => {
-    const r = liquidarJornada({ ...EJEMPLO_2, ahorros: [{ motoristaId: 'mot-9', valor: '5000' }] });
-    expect(r.motoristas).toContainEqual({
-      motoristaId: 'mot-9',
-      comision: '0.00',
-      mantenimiento: '0.00',
-      neto: '0.00',
-      ahorro: '5000.00',
+  it('no retiene un ahorro mayor que el pago neto del motorista', () => {
+    expect(() =>
+      liquidarJornada({ ...EJEMPLO_3, ahorros: [{ motoristaId: 'mot-1', valor: '60769' }] }),
+    ).toThrow(EntradaInvalida);
+    // Igual al neto sí: la transferencia queda en $0 y no genera línea de motorista.
+    const r = liquidarJornada({
+      ...EJEMPLO_3,
+      ahorros: [{ motoristaId: 'mot-1', valor: '60768' }],
+    });
+    expect(r.beneficiarios.filter((l) => l.empleadoId === 'mot-1').map((l) => l.tipo)).toEqual([
+      'ahorro_motorista',
+    ]);
+    // Quien no manejó en el día no tiene de dónde retener.
+    expect(() =>
+      liquidarJornada({ ...EJEMPLO_2, ahorros: [{ motoristaId: 'mot-9', valor: '5000' }] }),
+    ).toThrow(EntradaInvalida);
+  });
+
+  describe('sin retención (motorista.retiene_ahorro = false)', () => {
+    const sinRetencion = {
+      ...SNAPSHOT,
+      parametros: { ...SNAPSHOT.parametros, 'motorista.retiene_ahorro': false },
+    };
+
+    it('el ahorro solo se anota: va al resumen y a la tabla, sin línea propia', () => {
+      const r = liquidarJornada({
+        ...EJEMPLO_3,
+        snapshot: sinRetencion,
+        ahorros: [{ motoristaId: 'mot-1', valor: '10000' }],
+      });
+      expect(r.resumenFinal.ahorroEmpleados).toBe('10000.00');
+      expect(r.resumenFinal.transferenciaMotoristas).toBe('60768.00');
+      expect(r.beneficiarios.find((l) => l.tipo === 'motorista')?.valor).toBe('60768.00');
+      expect(r.beneficiarios).toHaveLength(8);
+      expect(r.motoristas[0]).toMatchObject({ ahorro: '10000.00', transferencia: '60768.00' });
+    });
+
+    it('un motorista que solo registra ahorro aparece en la tabla con comisión $0', () => {
+      const r = liquidarJornada({
+        ...EJEMPLO_2,
+        snapshot: sinRetencion,
+        ahorros: [{ motoristaId: 'mot-9', valor: '5000' }],
+      });
+      expect(r.motoristas).toContainEqual({
+        motoristaId: 'mot-9',
+        comision: '0.00',
+        mantenimiento: '0.00',
+        neto: '0.00',
+        ahorro: '5000.00',
+        transferencia: '0.00',
+      });
     });
   });
 

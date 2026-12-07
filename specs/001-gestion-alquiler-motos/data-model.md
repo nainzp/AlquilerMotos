@@ -74,8 +74,8 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 | `cierre_caja_medio` | Fila del arqueo por medio | `valor_esperado`, `valor_contado`, `diferencia` (generada), `soporte_id`, `novedad_id` | Todo medio con movimiento tiene contado; soporte obligatorio para el datáfono con movimiento; novedad de descuadre si \|diferencia\| > `caja.tolerancia` (RF-040, RF-041). |
 | `firma_jornada` | Firma de una etapa del cierre | `version_liquidacion`, `etapa` (`revision_jefe`, `conciliacion`, `aprobacion`), `usuario_id`, `hash_resumen`, `vigente`, `invalidada_motivo` | Una firma vigente por jornada, versión y etapa; orden obligatorio; una persona no firma dos etapas salvo la excepción marcada del ADM (RF-043). |
 | `liquidacion_moto` | Liquidación definitiva por moto y versión | Minutos, venta, `pct_empresa`, empresa, neto, galones, gasolina, otros, planillera, almuerzo, base, motorista, mantenimiento, motorista neto, dueño, `parametros`, `hash_calculo` | `CHECK` de neto, base, dueño, motorista neto e **identidad RN-09**; inmutable salvo `vigente` (trigger); una vigente por jornada y moto (RF-033). |
-| `liquidacion_beneficiario` | Línea a pagar por beneficiario y versión | `tipo` (`empresa`, `diferencia_gasolina`, `costos_operacion`, `dueno`, `motorista`, `planillero`, `operador_dron`, `fondo_mantenimiento`), referencia al beneficiario según el tipo, `valor`, `delta_version_anterior`, `estado_transferencia`, datos de la transferencia | Coherencia tipo ↔ referencia por `CHECK`; «transferido» exige referencia, fecha y valor > 0; «retenido» exige motivo; solo cambian los datos de transferencia (trigger). La suma de las líneas es el total vendido más lo producido por el dron (RN-23). |
-| `jornada_motorista` | Fila de la tabla de motoristas de la planilla | `ahorro_voluntario` (pesos enteros ≥ 0), `firmado_en`, `firmado_por`, `hash_firma` | Única por jornada y motorista; la firma se invalida (campos en nulo) si cambian la comisión o el ahorro (RF-064, RF-065, RN-24). |
+| `liquidacion_beneficiario` | Línea a pagar por beneficiario y versión | `tipo` (`empresa`, `diferencia_gasolina`, `costos_operacion`, `dueno`, `motorista`, `planillero`, `operador_dron`, `fondo_mantenimiento`, `ahorro_motorista`), referencia al beneficiario según el tipo, `valor`, `delta_version_anterior`, `estado_transferencia`, datos de la transferencia | Coherencia tipo ↔ referencia por `CHECK`; «transferido» exige referencia, fecha y valor > 0; «retenido» exige motivo; solo cambian los datos de transferencia (trigger). La suma de las líneas es el total vendido más lo producido por el dron (RN-23). |
+| `jornada_motorista` | Fila de la tabla de motoristas de la planilla | `ahorro_voluntario` (pesos enteros ≥ 0; con retención, no mayor que el pago neto del día, P-N), `firmado_en`, `firmado_por`, `hash_firma` | Única por jornada y motorista; la firma se invalida (campos en nulo) si cambian la comisión o el ahorro (RF-064, RF-065, RN-24). |
 | `jornada_reapertura` | Reapertura auditada | `version_anterior`, `motivo` (≥ 30), `autorizado_por` | Requiere contraseña del ADM; máximo `reapertura.dias_maximos` días (RF-038). |
 
 ### 3.5 Soporte
@@ -156,7 +156,8 @@ abierta ──iniciar cierre (RF-042)──▶ en_cierre ──firma JP──▶
 | Liquidación definitiva y beneficiarios (RN-23) | Motor, en la transacción de aprobación | `liquidacion_moto`, `liquidacion_beneficiario` |
 | Esperado de caja (RN-13) | Vista `v_esperado_caja` | Se copia a `cierre_caja_medio.valor_esperado` al guardar el arqueo |
 | Diferencia de gasolina (RN-12) | Motor, con `jornada.precio_real_galon` | Línea `diferencia_gasolina`; acumulado en `v_diferencia_gasolina` |
-| Fondo de mantenimiento | Motor | Línea `fondo_mantenimiento` por moto; saldo en `v_fondo_mantenimiento` |
+| Fondo de mantenimiento (bolsa común, P-K) | Motor | Línea `fondo_mantenimiento` por moto; saldo único en `v_fondo_mantenimiento` y aporte por moto en `v_fondo_mantenimiento_aportes` |
+| Ahorro retenido (P-L) | Motor | Línea `ahorro_motorista` por motorista; saldo en `v_ahorro_motorista` (las entregas de RF-066 se cotizan aparte: si se contratan, se restarán aquí) |
 | Resumen final (RN-15) | Consulta del módulo de cierre | Se congela en el PDF del cierre y en el `hash_resumen` de las firmas |
 
 ## 6. Snapshot de parámetros de la jornada
@@ -167,8 +168,9 @@ Al abrir la jornada se guarda en `jornada.parametros_snapshot` una copia de todo
 {
   "fecha": "2026-12-07",
   "parametros": {
-    "empresa.porcentaje": "20", "motorista.porcentaje": "20", "mantenimiento.porcentaje": "10",
-    "tarifa.valor_minuto": "8000", "tarifa.repite_bloque_60": false,
+    "empresa.porcentaje": "20", "motorista.porcentaje": "20", "motorista.retiene_ahorro": true,
+    "mantenimiento.porcentaje": "10",
+    "tarifa.valor_minuto": "8000", "tarifa.repite_bloque_60": true,
     "exceso.tolerancia_minutos": 0, "exceso.redondeo": "arriba",
     "gasolina.precio_fijo_galon": "17500",
     "dron.porcentaje_empresa": "20", "dron.recaudo_en_caja": true,
@@ -189,4 +191,4 @@ Los montos y porcentajes van como texto decimal (R-05). El porcentaje propio de 
 
 ## 7. Datos iniciales
 
-Los de la sección 6.5 del SRS: seis medios de pago, cuatro tipos de gasto, seis tipos de novedad, los dos planes, los dos tramos de la planillera y los dieciocho parámetros, con vigencia desde el 7-dic-2026. Las cinco motos y sus dueños, el personal y los usuarios se cargan con los datos reales que entrega el cliente en la semana 1 (S-08); en desarrollo se usan datos ficticios.
+Los de la sección 6.5 del SRS: seis medios de pago, cuatro tipos de gasto, seis tipos de novedad, los dos planes, los dos tramos de la planillera y los diecinueve parámetros (incluido `motorista.retiene_ahorro`, SRS v1.4), con vigencia desde el 7-dic-2026. Las cinco motos y sus dueños, el personal y los usuarios se cargan con los datos reales que entrega el cliente en la semana 1 (S-08); en desarrollo se usan datos ficticios.

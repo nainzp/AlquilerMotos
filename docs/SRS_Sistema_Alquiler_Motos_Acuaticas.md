@@ -12,9 +12,9 @@
 | Cliente | Malibú Sky — alquiler de embarcaciones |
 | Autor | Nain Zuñiga, especialista en Ingeniería de Software |
 | Estándar de referencia | IEEE 830-1998 e ISO/IEC/IEEE 29148:2018 |
-| Versión | 1.3 (borrador para validación) |
+| Versión | 1.4 (borrador para validación) |
 | Fecha | 7 de diciembre de 2026 |
-| Estado | En revisión. Los puntos P-A a P-H están resueltos; quedan pendientes P-I a P-L (sección 2.8). |
+| Estado | En revisión. Los puntos P-A a P-L están resueltos (sección 2.8). Quedan dos detalles abiertos que no bloquean la construcción (2.8.2). |
 
 ### 0.1 Historial de versiones
 
@@ -24,6 +24,7 @@
 | 1.1 | 2026-12-07 | Nain Zuñiga | Incorpora las respuestas del cliente a los puntos P-A a P-F (F-6). Cambios: tarifa con dos bloques fijos más minutos adicionales; fondo de mantenimiento descontado al dueño; planillera por moto al final del día; gasolina a precio fijo de $17.500 con diferencia de gasolina como ingreso de la empresa; tabla de motoristas con comisión, ahorro voluntario y firma (RF-064, RF-065, RN-24); costos cargados a cada moto. Se recalculan los ejemplos y casos de prueba y se agregan los puntos residuales P-I a P-L. |
 | 1.2 | 2026-12-07 | Nain Zuñiga | Corrección del cliente a P-B: el 10 % de mantenimiento lo asume el motorista y se descuenta de su 20 %; el ingreso del dueño vuelve a ser base − motorista. Respuestas a P-G (el dinero del dron entra a la caja) y P-H (la pérdida la asume el ingreso del dueño). Se recalculan ejemplos y casos de prueba. |
 | 1.3 | 2026-12-07 | Nain Zuñiga | Decisiones de diseño confirmadas al planear la implementación (`specs/001-gestion-alquiler-motos/research.md`, D-2 y D-10). D-2: en la reapertura los servicios «liquidado» vuelven a «finalizado» (RN-16, RF-038 y orden de la reapertura en 6.4, que ahora cambia el estado de la jornada antes de tocar firmas, liquidaciones y servicios). D-10: la secretaria ya no anula cobros por sí sola; necesita la autorización de un administrador (matriz 3.3, M08). |
+| 1.4 | 2026-12-07 | Nain Zuñiga | Incorpora las respuestas del cliente a P-I a P-L (F-7). P-I: cada 60 minutos completos contratados se cobran como otro bloque de $400.000 (`tarifa.repite_bloque_60 = true`). P-J: se confirman la hora incompleta como completa y los minutos cobrados. P-K: el fondo de mantenimiento es una bolsa común de la flota (S-07, RF-035, vistas); si no alcanza para una reparación, la diferencia la asume el ingreso del dueño. P-L: la empresa retiene el ahorro voluntario de la transferencia del motorista y lo entrega a solicitud, con un día de anticipación (parámetro `motorista.retiene_ahorro`, tipo de beneficiario `ahorro_motorista`, RF-064, RF-066 nuevo, RN-15, RN-23, RN-24). Decisión del 7-dic-2026: el registro de solicitudes y entregas del ahorro (RF-066) queda fuera del alcance y se cotiza aparte (1.2). |
 
 ### 0.2 Fuentes
 
@@ -35,8 +36,9 @@
 | F-4 | Respuestas al cuestionario operativo, Malibú Sky, 6-dic-2026 | `docs/Respuestas cuestionario Malibu Sky.pdf` |
 | F-5 | Lineamientos de plataforma y sistema de diseño entregados por el autor | Este documento, sección 7 |
 | F-6 | Respuestas del cliente a las dudas de interpretación A–H (P-A a P-H), con su corrección de B, 7-dic-2026 | Comunicadas al autor; transcritas en el Anexo B y en `CLAUDE.md` |
+| F-7 | Respuestas del cliente a las preguntas pendientes P-I a P-L, 7-dic-2026 | `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf` |
 
-**Prelación.** Cuando dos fuentes difieran, rige en este orden: F-6 y F-4 (reglas de cálculo del cliente; F-6 precisa a F-4), este SRS, F-2 (alcance comercial), F-1, F-3. El ejemplo de liquidación de F-2 y F-3 (motorista de $160.000 sobre una venta de $1.000.000) **queda sustituido** por las fórmulas de F-4 (sección 5).
+**Prelación.** Cuando dos fuentes difieran, rige en este orden: F-7, F-6 y F-4 (reglas de cálculo del cliente; F-7 y F-6 precisan a F-4), este SRS, F-2 (alcance comercial), F-1, F-3. El ejemplo de liquidación de F-2 y F-3 (motorista de $160.000 sobre una venta de $1.000.000) **queda sustituido** por las fórmulas de F-4 (sección 5).
 
 ### 0.3 Aprobaciones
 
@@ -108,6 +110,7 @@ La propuesta comercial (F-2) presenta el producto como «app móvil + módulo we
 | Integración con software contable | — |
 | Envío automatizado por API de WhatsApp | El Sistema genera el PDF y un enlace para compartirlo manualmente. |
 | Aplicaciones nativas de tiendas (Google Play / App Store) | — |
+| Registro de solicitudes y entregas del ahorro retenido (RF-066) | Decisión del 7-dic-2026. El Sistema retiene el ahorro y muestra el saldo acumulado de cada motorista; las entregas se llevan por fuera del Sistema y el saldo mostrado no las descuenta. |
 
 ### 1.3 Definiciones
 
@@ -306,7 +309,7 @@ Las rutas se separan por prefijo (`/playa/*`, `/admin/*`, `/dueno/*`). El usuari
 | S-04 | Si en una jornada varios motoristas manejan la misma moto, el monto del motorista se reparte entre ellos en proporción al valor de venta de los servicios que cada uno atendió. |
 | S-05 | Una fracción de minuto de exceso cuenta como minuto completo (redondeo hacia arriba). Tolerancia por defecto: 0 minutos (parámetro). |
 | S-06 | Los costos de gasolina, otros gastos de playa, planillera y almuerzo se cargan a cada moto y se liquidan por moto y por jornada, igual que en la planilla. Confirmado por el cliente (F-6, P-F). |
-| S-07 | El fondo de mantenimiento se lleva por moto (lo que se descuenta a los motoristas de cada moto queda asociado a esa moto) y el Sistema muestra también el total de la flota (ver P-K). |
+| S-07 | El fondo de mantenimiento es una bolsa común de la flota (F-7, P-K): su saldo es uno solo. El Sistema conserva lo que aporta cada moto como detalle informativo. |
 | S-08 | El cliente suministra los datos de motos, dueños, personal y cuentas bancarias antes de la semana 1. |
 | S-09 | El negocio dispone de al menos un celular con cámara y datos móviles por cada rol de playa activo. |
 | S-10 | Las transferencias a dueños y motoristas se hacen por fuera del Sistema (banca en línea); el Sistema registra la referencia. |
@@ -314,9 +317,9 @@ Las rutas se separan por prefijo (`/playa/*`, `/admin/*`, `/dueno/*`). El usuari
 
 ### 2.8 Puntos pendientes de validación con el cliente
 
-Las respuestas del cliente al cuestionario (F-4) resolvieron las ocho preguntas iniciales y dejaron dudas de interpretación. El cliente respondió las ocho (P-A a P-H) el 7-dic-2026 y corrigió ese mismo día su respuesta a P-B (F-6).
+Las respuestas del cliente al cuestionario (F-4) resolvieron las ocho preguntas iniciales y dejaron dudas de interpretación. El cliente respondió las ocho (P-A a P-H) el 7-dic-2026 y corrigió ese mismo día su respuesta a P-B (F-6). Las dudas que dejaron abiertas esas respuestas (P-I a P-L) las respondió también el 7-dic-2026 (F-7).
 
-**2.8.1 Puntos resueltos (F-6)**
+**2.8.1 Puntos resueltos (F-6 y F-7)**
 
 | Id | Pregunta | Respuesta del cliente | Dónde se aplica |
 |---|---|---|---|
@@ -328,17 +331,19 @@ Las respuestas del cliente al cuestionario (F-4) resolvieron las ocho preguntas 
 | P-F | ¿Los costos se cargan a cada salida o a la moto en el día? | Se cargan de manera individual a cada moto. | S-06, RN-08 |
 | P-G | ¿El dinero del dron entra a la caja de la empresa? | Sí. Los cobros del dron se registran por medio de pago, suman al esperado de caja y el 80 % se liquida al operador. | RN-10, RN-13, RF-030 |
 | P-H | Si los costos superan el neto (base de cálculo negativa), ¿quién asume la pérdida? | El ingreso del dueño. El motorista recibe $0 (no hay aporte al fondo) y el ingreso del dueño queda negativo. | RN-22, RF-037 |
+| P-I | Un servicio de 120 minutos o más, ¿se cobra como el bloque de 60 más minutos a $8.000 o como bloques de 60 repetidos? | Cada 60 minutos completos se cobran como otro bloque de $400.000; los minutos que sobran, a $8.000 (120 min = $800.000; 150 min = $1.040.000). El exceso al regresar sigue a $8.000 el minuto. | RN-01 (`tarifa.repite_bloque_60 = true`), CP-23 |
+| P-J | Planillera: ¿cómo se cuenta una hora siguiente incompleta? ¿Minutos cobrados o reales? | La hora incompleta cuenta como completa (250 min = $65.000). Se cuentan los minutos cobrados de la moto en el día (contratados más exceso cobrado). | RN-07 (`planillera.redondeo_hora = 'arriba'`) |
+| P-K | El fondo de mantenimiento, ¿por moto o bolsa común? | Bolsa común para todas las motos. Si el fondo no alcanza para una reparación, la diferencia la asume el ingreso del dueño. | S-07, RF-035, vistas de 6.5 |
+| P-L | El ahorro voluntario, ¿lo retiene la empresa o solo se anota? | La empresa lo retiene: lo descuenta de la transferencia y lo guarda a nombre del motorista. Se entrega en cualquier momento a solicitud del motorista, con mínimo un día de anticipación. | RN-15, RN-23, RN-24, RF-064, RF-066 (`motorista.retiene_ahorro = true`) |
 
-**2.8.2 Puntos pendientes**
+**2.8.2 Detalles abiertos**
 
-Cada uno tiene un **comportamiento por defecto** parametrizable para no bloquear la construcción; si el cliente responde distinto, se cambia el parámetro o la regla sin rehacer el modelo. Son dudas que dejan abiertas las respuestas de F-6.
+No quedan dudas de interpretación del cuestionario. Quedan dos detalles que no bloquean la construcción:
 
-| Id | Punto pendiente | Comportamiento por defecto | Parámetro |
-|---|---|---|---|
-| P-I | Un servicio de 120 minutos o más, ¿se cobra como el bloque de 60 más minutos a $8.000 ($880.000) o como dos bloques de 60 ($800.000)? | Según la respuesta literal de P-A: un bloque de 60 y el resto a $8.000 el minuto ($880.000). | `tarifa.repite_bloque_60 = false` |
-| P-J | Pago de la planillera: ¿cómo se cuenta una hora siguiente incompleta (por ejemplo, 250 minutos)? ¿Se cuentan los minutos cobrados o los minutos reales en el agua? | La hora incompleta cuenta como completa. Se usan los minutos cobrados de la moto en el día (contratados más exceso). | `planillera.redondeo_hora = 'arriba'` |
-| P-K | El fondo de mantenimiento, ¿se lleva por moto (cada moto usa lo que se descontó a sus motoristas) o es una bolsa común de la flota? | Por moto, con el total de la flota visible (S-07). | — |
-| P-L | El ahorro voluntario, ¿lo recibe la empresa (se descuenta de la transferencia del motorista y lo guarda) o solo se anota lo que cada motorista consigna por su cuenta? | Solo se anota; no se descuenta (F-4, respuesta 4). | — |
+| Id | Detalle | Mientras se define |
+|---|---|---|
+| P-M | Faltante del fondo de mantenimiento (P-K): cuándo y cómo se descuenta del ingreso del dueño (en su liquidación del día de la reparación u otro modo) y si es siempre el dueño de la moto reparada. | No aplica todavía: los usos del fondo son del módulo de mantenimiento, fuera del alcance (1.2). |
+| P-N | El ahorro del día no puede superar el pago neto del motorista, porque se descuenta de su transferencia (P-L). Interpretación del autor, pendiente de confirmar con el cliente. | El Sistema rechaza un ahorro mayor que el pago neto (RF-064) y el motor no liquida una jornada en esa condición. |
 
 El precio real del día cuando hubo varias compras (promedio ponderado) o ninguna (última compra) es un supuesto operativo (S-11), no un punto pendiente: la secretaria lo confirma o corrige cada día.
 
@@ -770,10 +775,10 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-035 · Fondo de mantenimiento
 - **Prioridad:** Alta · **Roles:** Sistema; ADM y SEC consultan · **Pantalla:** O-11
-- **Descripción:** Calcular el 10 % del monto del motorista (RN-08), descontarlo del pago del motorista (F-6, P-B) y acumularlo día a día por moto como un rubro independiente para pagar el mantenimiento de las motos. Mostrar el saldo acumulado por moto y el total de la flota. El registro de los usos del fondo pertenece al módulo de mantenimiento (fuera del alcance, sección 1.2); mientras tanto el saldo es la suma de los aportes.
+- **Descripción:** Calcular el 10 % del monto del motorista (RN-08), descontarlo del pago del motorista (F-6, P-B) y acumularlo día a día como un rubro independiente para pagar el mantenimiento de las motos. Es una **bolsa común de la flota** (F-7, P-K): el Sistema muestra un solo saldo y, como detalle, lo que ha aportado cada moto. Si el fondo no alcanza para una reparación, la diferencia la asume el ingreso del dueño (P-M). El registro de los usos del fondo pertenece al módulo de mantenimiento (fuera del alcance, sección 1.2); mientras tanto el saldo es la suma de los aportes.
 - **Criterios de aceptación:**
   - *Dado* un motorista de $46.000 y una base de $230.000, *cuando* se liquida, *entonces* el fondo de la moto recibe $4.600, el pago neto del motorista es $41.400 y el ingreso del dueño es $184.000.
-  - *Dado* aportes de $4.600 y $6.752 a ESCORPION II en dos jornadas cerradas, *cuando* se consulta el fondo, *entonces* el saldo acumulado de la moto es $11.352.
+  - *Dado* aportes de $4.600 de ESCORPION II y $2.000 de DEREK en jornadas cerradas, *cuando* se consulta el fondo, *entonces* el saldo de la bolsa común es $6.600 y el detalle muestra $4.600 y $2.000 por moto.
 
 #### RF-036 · Liquidación por beneficiario
 - **Prioridad:** Alta · **Roles:** ADM, SEC; cada beneficiario en su alcance (p) · **Pantallas:** O-11, M-11, D-02
@@ -793,13 +798,15 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-064 · Ahorro voluntario del motorista
 - **Prioridad:** Media · **Roles:** MOT (el propio), JP, SEC, ADM · **Tablas:** `jornada_motorista` · **Pantallas:** M-11, O-11
-- **Descripción:** Registrar el valor que cada motorista aporta voluntariamente como ahorro en la jornada (columna «Ahorro» de la planilla, F-6, P-E). Es un dato informativo: aparece en la tabla de motoristas, en el PDF del cierre y en el resumen final («Ahorro empleados»), y no se descuenta de su comisión ni de su transferencia (RN-24; pendiente P-L).
+- **Descripción:** Registrar el valor que cada motorista aporta voluntariamente como ahorro en la jornada (columna «Ahorro» de la planilla, F-6, P-E). La empresa lo retiene (F-7, P-L): se descuenta de su transferencia del día y se acumula a su nombre hasta que lo solicite (RF-066). Aparece en la tabla de motoristas, en el PDF del cierre y en el resumen final («Ahorro empleados») (RN-24). Con `motorista.retiene_ahorro = false` solo se anotaría.
 - **Validaciones:**
   - Valor ≥ 0, en pesos enteros.
   - Solo para motoristas asignados a alguna moto o con servicios en la jornada.
   - Jornada no cerrada.
+  - Con retención, no mayor que el pago neto del motorista en la jornada (P-N). Si una corrección posterior baja el neto por debajo del ahorro, el cierre lo señala como bloqueante (RF-042) hasta corregir el ahorro.
 - **Criterios de aceptación:**
-  - *Dado* un motorista con comisión preliminar de $67.520 y pago neto de $60.768, *cuando* registra un ahorro de $10.000, *entonces* el resumen final suma $10.000 en «Ahorro empleados» y su línea de pago sigue en $60.768.
+  - *Dado* un motorista con comisión preliminar de $67.520 y pago neto de $60.768, *cuando* registra un ahorro de $10.000, *entonces* el resumen final suma $10.000 en «Ahorro empleados», su transferencia es de $50.768 y su saldo de ahorro aumenta $10.000 al aprobar el cierre.
+  - *Dado* el mismo motorista, *cuando* intenta registrar un ahorro de $70.000, *entonces* el Sistema lo rechaza porque supera su pago neto.
 
 #### RF-065 · Firma del motorista
 - **Prioridad:** Media · **Roles:** MOT (el propio); JP consulta · **Tablas:** `jornada_motorista` · **Pantallas:** M-11, O-10, O-11
@@ -811,6 +818,16 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Criterios de aceptación:**
   - *Dado* un motorista que firmó con comisión de $46.000, *cuando* se corrige un tanqueo de su moto, *entonces* su firma queda invalidada y M-11 le pide firmar de nuevo.
   - *Dado* un motorista sin firma, *cuando* la secretaria inicia el cierre, *entonces* la lista de verificación muestra «1 motorista sin firmar» como advertencia y el botón sigue habilitado.
+
+#### RF-066 · Saldo y entrega del ahorro retenido
+- **Prioridad:** Baja · **Roles:** MOT (el propio), SEC, ADM · **Tablas:** `liquidacion_beneficiario` (vista `v_ahorro_motorista`) y el registro de entregas · **Pantallas:** M-11, O-11
+- **Descripción:** Mostrar a cada motorista y a la oficina el ahorro que la empresa le ha retenido (suma de sus líneas `ahorro_motorista` vigentes) menos lo entregado. El motorista puede pedir su ahorro en cualquier momento, con mínimo un día de anticipación (F-7, P-L); la secretaria registra la entrega con fecha, valor, medio y referencia, y el saldo baja.
+- **Alcance:** el saldo retenido (suma de las líneas `ahorro_motorista`) sale de la liquidación diaria y entra en el MVP. El registro de solicitudes y entregas es una funcionalidad nueva frente a la propuesta comercial V1 (F-2): **queda fuera del alcance y se cotiza aparte** (decisión del 7-dic-2026, sección 1.2). Mientras no se contrate, las entregas se llevan por fuera del Sistema y el saldo mostrado es el retenido acumulado, sin descontarlas; las validaciones y los criterios sobre entregas de este requisito aplican solo a esa ampliación.
+- **Validaciones:**
+  - La entrega no supera el saldo.
+  - La fecha de entrega es al menos un día posterior a la solicitud.
+- **Criterios de aceptación:**
+  - *Dado* un motorista con $10.000 retenidos en dos jornadas de $5.000, *cuando* consulta «Mi día», *entonces* ve un saldo de ahorro de $10.000.
 
 #### RF-038 · Reapertura y reliquidación auditada
 - **Prioridad:** Alta · **Roles:** ADM · **Tablas:** `jornada_reapertura`, `liquidacion_moto`, `liquidacion_beneficiario`, `firma_jornada` · **Pantalla:** O-19
@@ -913,7 +930,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Descripción:** Generar, al aprobar el cierre, un PDF por dueño con:
   - Sus motos y sus servicios (hora, plan, minutos, valor).
   - Valor de venta, empresa, neto, galones y gasolina a precio fijo, otros gastos, planillera, almuerzo, motorista e ingreso del dueño.
-  - Aporte del día al fondo de mantenimiento de cada moto y saldo acumulado.
+  - Aporte del día de cada moto al fondo de mantenimiento (bolsa común) y saldo de la bolsa.
   - Estado de la transferencia.
 
   Desde la oficina se puede descargar o compartir por un enlace firmado con vigencia de 7 días.
@@ -941,10 +958,10 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   - Ventas por moto y por día.
   - Ventas por medio de pago.
   - Pagos por beneficiario.
-  - Fondo de mantenimiento acumulado por moto y total de la flota.
+  - Fondo de mantenimiento: saldo de la bolsa común y aporte acumulado de cada moto.
   - Gasolina por moto.
   - Diferencia de gasolina acumulada (galones, precio real por día y diferencia).
-  - Comisión y ahorro voluntario por motorista.
+  - Comisión, ahorro retenido y saldo de ahorro por motorista.
   - Novedades.
   - Descuadres.
 
@@ -985,15 +1002,16 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   |---|---|---|
   | `empresa.porcentaje` | 20 | F-4, R1 |
   | `motorista.porcentaje` | 20 | F-4, R1 |
+  | `motorista.retiene_ahorro` | true | F-7, P-L |
   | `mantenimiento.porcentaje` | 10 | F-4, R4; F-6, P-B |
   | `tarifa.valor_minuto` | 8000 | F-4, R2; F-6, P-A |
-  | `tarifa.repite_bloque_60` | false | P-I |
+  | `tarifa.repite_bloque_60` | true | F-7, P-I |
   | `exceso.tolerancia_minutos` | 0 | S-05 |
   | `exceso.redondeo` | "arriba" | S-05 |
   | `gasolina.precio_fijo_galon` | 17500 | F-6, P-D |
   | `dron.porcentaje_empresa` | 20 | F-4, R3 |
   | `dron.recaudo_en_caja` | true | F-6, P-G |
-  | `planillera.redondeo_hora` | "arriba" | P-J |
+  | `planillera.redondeo_hora` | "arriba" | F-7, P-J |
   | `planillera.valor_hora_adicional` | 15000 | F-4, R6 |
   | `liquidacion.base_negativa` | "cargo_dueno" | F-6, P-H |
   | `caja.tolerancia` | 0 | RF-041 |
@@ -1133,7 +1151,7 @@ valor_contratado    = valor_plan + valor_adicional
 ```
 
 - Ejemplos: 15 min → $120.000; 30 min → bloque de 15 + 15 adicionales = $240.000; 60 min → $400.000; 90 min → bloque de 60 + 30 adicionales = $640.000.
-- Con `tarifa.repite_bloque_60 = true` (P-I), sobre un bloque de 60 cada 60 minutos adicionales completos se cobran al valor del bloque: `valor_adicional = ⌊adicionales / 60⌋ × plan60.valor + (adicionales mod 60) × VM`. Con el valor por defecto (`false`), 120 minutos valen $400.000 + 60 × $8.000 = $880.000.
+- Con `tarifa.repite_bloque_60 = true` (valor vigente, F-7, P-I), sobre un bloque de 60 cada 60 minutos adicionales completos se cobran al valor del bloque: `valor_adicional = ⌊adicionales / 60⌋ × plan60.valor + (adicionales mod 60) × VM`. Así, 120 minutos valen $800.000 y 150 minutos $1.040.000. Con `false`, 120 minutos valdrían $400.000 + 60 × $8.000 = $880.000.
 - Si se elige el bloque de 15 y el total contratado queda entre 51 y 59 minutos, el Sistema sugiere el bloque de 60, que cuesta menos (RF-010).
 - Al vender, el servicio copia los minutos y el valor del plan vigente en la fecha de la jornada y el VM vigente. Un cambio de tarifa posterior no afecta servicios ya vendidos.
 
@@ -1187,7 +1205,7 @@ EMPRESA    = R(V × pE / 100)
 NETO       = V − EMPRESA
 ```
 
-**RN-07 · Pago de la planillera (F-4, respuesta 6; F-6, P-C).** Se paga por cada moto al final de la jornada, según los `MINUTOS` de la moto en el día (P-J):
+**RN-07 · Pago de la planillera (F-4, respuesta 6; F-6, P-C).** Se paga por cada moto al final de la jornada, según los `MINUTOS` cobrados de la moto en el día, contratados más exceso cobrado (F-7, P-J):
 
 | Minutos facturados de la moto en la jornada | Pago |
 |---|---|
@@ -1273,7 +1291,7 @@ DIF_GASOLINA    = Σ G(m) − COSTO_REAL_GAS              (≈ GAL × (PF − PR
 | Funcionario | El motorista |
 | Comisión | Σ MOTORISTA_k (RN-11): su 20 % sobre la base de cada moto que manejó |
 | (Mantenimiento 10 % y pago neto) | Σ MANTENIM._k descontado de la comisión y Σ MOTOR_NETO_k a transferir (F-6, P-B). Columnas que el Sistema agrega a la tabla de F-1 |
-| Ahorro | Aporte voluntario del día (RF-064). Se anota; no se descuenta de la comisión ni de la transferencia (F-4, respuesta 4; pendiente P-L) |
+| Ahorro | Aporte voluntario del día (RF-064). La empresa lo retiene: se descuenta de la transferencia (pago neto − ahorro) y se acumula a nombre del motorista (F-7, P-L; RF-066). No reduce la comisión ni el fondo |
 | Firma | Confirmación del motorista con su PIN, con huella de lo firmado (RF-065). Se invalida si cambian la comisión o el ahorro |
 
 **Concepto de la planilla que no se calcula:** la **diferencia motocarro**, que el cliente indicó que no se contempla (F-4, respuesta 3). No aparece en el Sistema.
@@ -1311,7 +1329,8 @@ DIF_TOTAL = Σ DIF(p)
 | Comisión motoristas 20 % | Σ MOTORISTA |
 | Fondo de mantenimiento 10 % (descontado a los motoristas) | Σ MANTENIM. |
 | Pago neto motoristas | Σ MOTOR_NETO |
-| Ahorro empleados (voluntario, informativo) | Σ ahorro voluntario de los motoristas |
+| Ahorro empleados (voluntario, retenido por la empresa) | Σ ahorro voluntario de los motoristas |
+| Transferencia a motoristas | Σ MOTOR_NETO − Σ ahorro retenido |
 | Pago planillera | Σ PL |
 | Costos de operación (gasolina a precio real, otros, almuerzo) | COSTO_REAL_GAS + Σ (O + A) |
 | Novedades con ajuste | Σ valor_ajuste aprobado |
@@ -1320,7 +1339,7 @@ DIF_TOTAL = Σ DIF(p)
 
 Control: `Total vendido + Producido dron (si recaudo en caja) − Σ egresos de caja + DIF_TOTAL = Total recaudado`.
 
-**RN-23 · Líneas de beneficiario** generadas al aprobar el cierre. Su suma es `Total vendido + Producido dron`. El ahorro voluntario no genera línea (RN-24).
+**RN-23 · Líneas de beneficiario** generadas al aprobar el cierre. Su suma es `Total vendido + Producido dron`. El ahorro retenido sale de la línea del motorista y va a una línea propia (F-7, P-L).
 
 | Tipo | Valor | Beneficiario |
 |---|---|---|
@@ -1328,12 +1347,13 @@ Control: `Total vendido + Producido dron (si recaudo en caja) − Σ egresos de 
 | diferencia_gasolina | DIF_GASOLINA | Malibú Sky (rubro acumulable, RN-12) |
 | costos_operacion | COSTO_REAL_GAS + Σ (O + A) | Malibú Sky (reintegro de lo pagado) |
 | dueno | Σ DUENO de sus motos | Cada dueño |
-| motorista | Σ MOTOR_NETO_k (comisión menos mantenimiento) | Cada motorista |
-| fondo_mantenimiento | MANTENIM. de cada moto | Fondo de cada moto (una línea por moto) |
+| motorista | Σ MOTOR_NETO_k − ahorro retenido (comisión menos mantenimiento menos ahorro) | Cada motorista |
+| ahorro_motorista | Ahorro retenido del día (no se transfiere; estado «no_aplica») | Malibú Sky, a nombre de cada motorista (RF-066) |
+| fondo_mantenimiento | MANTENIM. de cada moto | Bolsa común de la flota (una línea por moto, para conservar el aporte de cada una) |
 | planillero | Σ PL | Planillera de la jornada |
 | operador_dron | Σ OPERADOR_DRON | Operador del dron |
 
-Comprobación: `diferencia_gasolina + costos_operacion = Σ (G + O + A)` y `motorista + fondo_mantenimiento = Σ MOTORISTA`, por lo que la suma de las líneas es Σ V + Σ D por la identidad de RN-09.
+Comprobación: `diferencia_gasolina + costos_operacion = Σ (G + O + A)` y `motorista + ahorro_motorista + fondo_mantenimiento = Σ MOTORISTA`, por lo que la suma de las líneas es Σ V + Σ D por la identidad de RN-09.
 
 ### 5.6 Estados y ciclo de vida
 
@@ -1452,11 +1472,11 @@ Pagos del ejemplo: el servicio 1 se pagó con $250.000 en efectivo y $150.000 po
 | Costos de operación (gasolina real 132.000 + 10.000 + 15.000) | $157.000 |
 | Dueño de ESCORPION II | $270.080 |
 | Motorista (67.520 − 6.752) | $60.768 |
-| Fondo de mantenimiento de ESCORPION II | $6.752 |
+| Fondo de mantenimiento (aporte de ESCORPION II a la bolsa común) | $6.752 |
 | Planillera | $35.000 |
 | Operador del dron | $240.000 |
 
-Si el motorista registró un ahorro voluntario de $10.000, el resumen final lo muestra en «Ahorro empleados» y su línea sigue en $60.768 (RN-24).
+Si el motorista registró un ahorro voluntario de $10.000, la empresa lo retiene: su línea baja a $50.768, aparece una línea «ahorro_motorista» de $10.000 y el resumen final lo muestra en «Ahorro empleados». La suma de las líneas sigue en $972.000 (RN-24, F-7, P-L).
 
 ---
 
@@ -1547,7 +1567,7 @@ CREATE TYPE estado_servicio      AS ENUM ('vendido','pagado','en_agua','finaliza
 CREATE TYPE concepto_pago        AS ENUM ('plan','exceso','ajuste','dron');
 CREATE TYPE estado_novedad       AS ENUM ('reportada','aprobada','rechazada');
 CREATE TYPE etapa_firma          AS ENUM ('revision_jefe','conciliacion','aprobacion');
-CREATE TYPE tipo_beneficiario    AS ENUM ('empresa','diferencia_gasolina','costos_operacion','dueno','motorista','planillero','operador_dron','fondo_mantenimiento');
+CREATE TYPE tipo_beneficiario    AS ENUM ('empresa','diferencia_gasolina','costos_operacion','dueno','motorista','planillero','operador_dron','fondo_mantenimiento','ahorro_motorista');
 CREATE TYPE estado_transferencia AS ENUM ('pendiente','transferido','retenido','no_aplica');
 CREATE TYPE tipo_archivo         AS ENUM ('foto_novedad','recibo_tanqueo','comprobante_pago','soporte_gasto','soporte_caja','soporte_transferencia','pdf_cierre','pdf_dueno');
 CREATE TYPE resultado_sync       AS ENUM ('aplicada','duplicada','conflicto','rechazada');
@@ -2047,7 +2067,7 @@ CREATE TABLE liquidacion_beneficiario (
   comprobante_id        UUID REFERENCES archivo(id),
   motivo_retencion      VARCHAR(300),
   CONSTRAINT ck_benef_dueno     CHECK ((tipo = 'dueno') = (dueno_id IS NOT NULL)),
-  CONSTRAINT ck_benef_empleado  CHECK ((tipo IN ('motorista','planillero')) = (empleado_id IS NOT NULL)),
+  CONSTRAINT ck_benef_empleado  CHECK ((tipo IN ('motorista','planillero','ahorro_motorista')) = (empleado_id IS NOT NULL)),
   CONSTRAINT ck_benef_fondo     CHECK ((tipo = 'fondo_mantenimiento') = (moto_id IS NOT NULL)),
   CONSTRAINT ck_benef_dron      CHECK ((tipo = 'operador_dron') = (operador_nombre IS NOT NULL)),
   CONSTRAINT ck_benef_transfer  CHECK (estado_transferencia <> 'transferido'
@@ -2365,12 +2385,27 @@ FROM mov
 GROUP BY jornada_id, medio_pago_id;
 
 -- Rubros acumulables (RF-035, RN-12): solo liquidaciones definitivas vigentes
+-- P-K: el fondo es una bolsa común (un solo saldo); el aporte por moto es detalle.
 CREATE VIEW alquiler.v_fondo_mantenimiento AS
-SELECT b.moto_id, sum(b.valor) AS saldo_acumulado, max(j.fecha) AS ultimo_aporte
+SELECT coalesce(sum(b.valor), 0)::NUMERIC(14,2) AS saldo_acumulado, max(j.fecha) AS ultimo_aporte
+FROM alquiler.liquidacion_beneficiario b
+JOIN alquiler.jornada j ON j.id = b.jornada_id
+WHERE b.vigente AND b.tipo = 'fondo_mantenimiento';
+
+CREATE VIEW alquiler.v_fondo_mantenimiento_aportes AS
+SELECT b.moto_id, sum(b.valor) AS aportado, max(j.fecha) AS ultimo_aporte
 FROM alquiler.liquidacion_beneficiario b
 JOIN alquiler.jornada j ON j.id = b.jornada_id
 WHERE b.vigente AND b.tipo = 'fondo_mantenimiento'
 GROUP BY b.moto_id;
+
+-- P-L: ahorro retenido a cada motorista (las entregas de RF-066 se restan cuando existan)
+CREATE VIEW alquiler.v_ahorro_motorista AS
+SELECT b.empleado_id, sum(b.valor) AS retenido_acumulado, max(j.fecha) AS ultimo_aporte
+FROM alquiler.liquidacion_beneficiario b
+JOIN alquiler.jornada j ON j.id = b.jornada_id
+WHERE b.vigente AND b.tipo = 'ahorro_motorista'
+GROUP BY b.empleado_id;
 
 CREATE VIEW alquiler.v_diferencia_gasolina AS
 SELECT j.fecha, j.precio_real_galon, b.valor AS diferencia,
@@ -2425,9 +2460,10 @@ INSERT INTO alquiler.tramo_pago_planillera (minutos_desde, minutos_hasta, valor,
 INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
   ('empresa.porcentaje', '20', DATE '2026-12-07'),
   ('motorista.porcentaje', '20', DATE '2026-12-07'),
+  ('motorista.retiene_ahorro', 'true', DATE '2026-12-07'),
   ('mantenimiento.porcentaje', '10', DATE '2026-12-07'),
   ('tarifa.valor_minuto', '8000', DATE '2026-12-07'),
-  ('tarifa.repite_bloque_60', 'false', DATE '2026-12-07'),
+  ('tarifa.repite_bloque_60', 'true', DATE '2026-12-07'),
   ('exceso.tolerancia_minutos', '0', DATE '2026-12-07'),
   ('exceso.redondeo', '"arriba"', DATE '2026-12-07'),
   ('gasolina.precio_fijo_galon', '17500', DATE '2026-12-07'),
@@ -2558,7 +2594,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | O-08 | Dron | Registros del día: Operador, Descripción, Valor producido, % empresa, Empresa, Operador, Pagos. KPIs: Producido, Empresa. Formulario en modal. |
 | O-09 | Caja | Tabla por medio de pago: Medio, Ingresos, Egresos, Esperado, Contado (editable), Diferencia (con color e icono), Soporte, Novedad. Totales al pie. Panel de control de RN-15. Acciones: Guardar arqueo, Registrar descuadre. Alerta si hay saldos de servicios pendientes. |
 | O-10 | Cierre del día | Lista de verificación de RF-042 con enlaces a cada pendiente; estado de sincronización por dispositivo; resumen final (RN-15); cadena de firmas (tres pasos: firmante, fecha, hora y huella); botones «Iniciar cierre», «Firmar», «Devolver», «Aprobar y cerrar»; al cerrar, descarga del PDF del cierre. Modal de firma con contraseña y comentario. |
-| O-11 | Liquidaciones | Selector de jornada y versión, con la marca «Preliminar» o «Definitiva vN». **Pestaña Por moto**: columnas de la planilla (Minutos, Venta, Empresa 20 %, Neto, Galones, Gasolina, Otros, Planillera, Almuerzo, Base, Motorista 20 %, Mantenimiento 10 %, Motorista neto, Dueño) con totales. **Pestaña Motoristas** (tabla de F-1): Funcionario, Motos, Comisión, Mantenimiento 10 %, Pago neto, Ahorro voluntario (editable por JP, SEC y ADM), Firma (firmado con fecha y hora, o «Pendiente»). **Pestaña Fondos**: aporte del día y saldo acumulado del fondo de mantenimiento por moto; diferencia de gasolina del día y acumulada. **Pestaña Por beneficiario**: Tipo, Beneficiario, Valor, Delta vs. versión anterior, Cuenta (enmascarada), Estado de transferencia, Referencia, Acciones (registrar transferencia, retener). Exportar PDF y Excel; PDF por dueño. |
+| O-11 | Liquidaciones | Selector de jornada y versión, con la marca «Preliminar» o «Definitiva vN». **Pestaña Por moto**: columnas de la planilla (Minutos, Venta, Empresa 20 %, Neto, Galones, Gasolina, Otros, Planillera, Almuerzo, Base, Motorista 20 %, Mantenimiento 10 %, Motorista neto, Dueño) con totales. **Pestaña Motoristas** (tabla de F-1): Funcionario, Motos, Comisión, Mantenimiento 10 %, Pago neto, Ahorro voluntario (editable por JP, SEC y ADM), Transferencia (pago neto − ahorro), Saldo de ahorro, Firma (firmado con fecha y hora, o «Pendiente»). **Pestaña Fondos**: saldo de la bolsa común del fondo de mantenimiento, con el aporte del día y el acumulado de cada moto como detalle; diferencia de gasolina del día y acumulada. **Pestaña Por beneficiario**: Tipo, Beneficiario, Valor, Delta vs. versión anterior, Cuenta (enmascarada), Estado de transferencia, Referencia, Acciones (registrar transferencia, retener). Exportar PDF y Excel; PDF por dueño. |
 | O-12 | Flota | **KPIs**: motos activas, en el agua, en mantenimiento. Tabla: Código, Nombre, Dueño, Matrícula, Tanque (gal), Horómetro, % empresa propio, Estado, Acciones. Formulario en panel lateral. |
 | O-13 | Dueños | Tabla: Nombre, Documento, Teléfono, Motos, Banco / cuenta (enmascarada), Usuario de consulta, Estado, Acciones. |
 | O-14 | Personal | Tabla: Nombre, Documento, Cargo, Teléfono, Cuenta (enmascarada), Usuario, Estado, Acciones. |
@@ -2590,7 +2626,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | Id | Pantalla | Contenido |
 |---|---|---|
 | D-01 | Mis motos | KPIs del mes: ventas de sus motos, ingreso del dueño, transferido, pendiente. Lista por día: Fecha, Moto, Servicios, Venta, Ingreso del dueño, Transferencia. Filtro por moto y por mes. |
-| D-02 | Liquidación del día | Columnas de la planilla para cada moto (con el aporte del día y el saldo acumulado del fondo de mantenimiento de la moto), servicios del día, estado y referencia de la transferencia, botón «Descargar PDF». |
+| D-02 | Liquidación del día | Columnas de la planilla para cada moto (con el aporte del día de la moto al fondo de mantenimiento, que es una bolsa común de la flota), servicios del día, estado y referencia de la transferencia, botón «Descargar PDF». |
 
 ### 7.7 Alertas en tiempo real
 
@@ -2787,9 +2823,9 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | CP-20 | Dron | Registro de $300.000 en efectivo | Empresa $60.000; operador $240.000; esperado de efectivo +$300.000; línea «operador_dron» de $240.000 |
 | CP-21 | Seguridad de acceso | 6 intentos fallidos; reutilizar un token de renovación ya rotado | Bloqueo temporal; la reutilización revoca la familia de tokens y obliga a iniciar sesión |
 | CP-22 | Uso en exteriores | Revisión de M-02, M-04, M-05 y M-06 en modo alto contraste con un medidor de contraste | Contraste ≥ 7:1 en cifras y estados; objetivos táctiles ≥ 48 px |
-| CP-23 | Tarifa con minutos adicionales | Vender 15, 30, 60, 90 y 120 minutos; bloque de 15 con 40 adicionales; servicio de 15 min que regresa a los 60 | $120.000; $240.000; $400.000; $640.000; $880.000 (con `tarifa.repite_bloque_60 = true`, $800.000); sugerencia del bloque de 60 al pedir 55 min; $480.000 |
+| CP-23 | Tarifa con minutos adicionales | Vender 15, 30, 60, 90 y 120 minutos; bloque de 15 con 40 adicionales; servicio de 15 min que regresa a los 60 | $120.000; $240.000; $400.000; $640.000; $800.000 (con `tarifa.repite_bloque_60 = false`, $880.000); sugerencia del bloque de 60 al pedir 55 min; $480.000 |
 | CP-24 | Precio fijo y diferencia de gasolina | Tanqueos de 28 galones; compra de 30 galones por $495.000; confirmar el precio sugerido; luego corregirlo a $18.000 con motivo | Gasolina cargada a las motos $490.000; precio sugerido $16.500; diferencia $28.000 en la línea «diferencia_gasolina»; con $18.000, diferencia −$14.000; sin precio real, «Iniciar cierre» deshabilitado |
-| CP-25 | Ahorro y firma del motorista | Motorista con comisión $67.520 (neto $60.768) registra ahorro $10.000 y firma con PIN; después se corrige un gasto de su moto | La línea del motorista sigue en $60.768; «Ahorro empleados» $10.000; la firma se invalida y el cierre muestra la advertencia sin bloquearse |
+| CP-25 | Ahorro y firma del motorista | Motorista con comisión $67.520 (neto $60.768) registra ahorro $10.000 y firma con PIN; después se corrige un gasto de su moto | La línea del motorista baja a $50.768 y hay una línea «ahorro_motorista» de $10.000; «Ahorro empleados» $10.000; la firma se invalida y el cierre muestra la advertencia sin bloquearse |
 
 ### 10.3 Criterios de salida a producción
 
@@ -2802,7 +2838,7 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 7. Datos maestros reales cargados y validados por el cliente: motos, dueños con cuentas, personal, usuarios, planes, tramos y parámetros.
 8. **Jornada piloto en paralelo**: al menos 1 día de operación real registrando en papel y en el Sistema. La liquidación del Sistema coincide con la manual, salvo diferencias explicadas por errores de la planilla.
 9. Capacitación entregada a los roles de oficina y playa, con una guía rápida de una página por rol.
-10. Puntos pendientes P-I a P-L respondidos por el cliente, o aceptados por escrito con su comportamiento por defecto.
+10. Puntos P-I a P-L respondidos por el cliente (F-7, 7-dic-2026). Los detalles P-M y P-N, resueltos o aceptados por escrito.
 11. Acta de aceptación firmada por el representante del cliente.
 
 ---
@@ -2818,27 +2854,27 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Gasolina | RF-023 a RF-025 | RN-08, RN-12 | `tanqueo`, `compra_gasolina`, `jornada` (precio real) | M-07, O-06 | CP-02, CP-24 |
 | Gastos y novedades | RF-026, RF-028, RF-029 | RN-04, RN-08 | `gasto`, `novedad`, `archivo` | M-08, M-09, O-07 | CP-12, CP-15 |
 | Dron | RF-030 | RN-10 | `registro_dron`, `pago` | O-08 | CP-20 |
-| Liquidación | RF-032 a RF-038, RF-064, RF-065 | RN-05 a RN-11, RN-19 a RN-24 | `liquidacion_moto`, `liquidacion_beneficiario`, `jornada_motorista`, `jornada_reapertura`; vistas `v_fondo_mantenimiento`, `v_diferencia_gasolina` | O-11, O-19, M-11, D-02 | CP-01 a CP-05, CP-18, CP-25 |
+| Liquidación | RF-032 a RF-038, RF-064 a RF-066 | RN-05 a RN-11, RN-19 a RN-24 | `liquidacion_moto`, `liquidacion_beneficiario`, `jornada_motorista`, `jornada_reapertura`; vistas `v_fondo_mantenimiento`, `v_fondo_mantenimiento_aportes`, `v_ahorro_motorista`, `v_diferencia_gasolina` | O-11, O-19, M-11, D-02 | CP-01 a CP-05, CP-18, CP-25 |
 | Cierre de caja | RF-039 a RF-045 | RN-13 a RN-15, RN-17, RN-19 | `cierre_caja`, `cierre_caja_medio`, `firma_jornada` | O-09, O-10 | CP-06, CP-07, CP-11, CP-17 |
 | Tablero y reportes | RF-046 a RF-052 | RN-15 | vistas `v_ventas_moto_jornada`, `v_esperado_caja`; `notificacion` | O-02, O-03, O-15, D-01, D-02 | CP-14 |
 | Configuración | RF-053 a RF-056 | RN-21 | `plan_tarifa`, `parametro`, `tramo_pago_planillera`, catálogos | O-16 | CP-19 |
 | Usuarios y auditoría | RF-057 a RF-061 | — | `usuario`, `sesion`, `auditoria.*` | O-01, O-17, O-18, M-01 | CP-15, CP-16, CP-21 |
 | Sincronización | RF-062, RF-063 | — | `dispositivo`, `operacion_sync` | M-10, O-10 | CP-12, CP-13 |
 
-## Anexo B. Resumen de decisiones del cliente incorporadas (F-4 y F-6)
+## Anexo B. Resumen de decisiones del cliente incorporadas (F-4, F-6 y F-7)
 
 | Tema | Decisión | Fuente | Dónde se aplica |
 |---|---|---|---|
 | Base del motorista | 20 % sobre neto − gasolina − otros − planillera − almuerzo | F-4, R1 | RN-08 |
-| Tarifa | Solo dos bloques fijos: 15 min ($120.000) y 60 min ($400.000). Todo otro minuto, contratado o de exceso, vale $8.000. El único descuento es el de 60 min. 90 min = $640.000 | F-4, R2; F-6, A | RN-01, RN-02, RF-010, RF-053 |
+| Tarifa | Solo dos bloques fijos: 15 min ($120.000) y 60 min ($400.000). Todo otro minuto, contratado o de exceso, vale $8.000. El único descuento es el de 60 min; cada 60 minutos completos son otro bloque. 90 min = $640.000; 120 min = $800.000 | F-4, R2; F-6, A; F-7, P-I | RN-01, RN-02, RF-010, RF-053 |
 | Dron | Operador particular; la empresa recibe el 20 % de lo cobrado. El dinero del dron entra a la caja de la empresa | F-4, R3; F-6, G | RN-10, RF-030 |
 | Base de cálculo negativa | Si los costos superan el neto, la pérdida la asume el ingreso del dueño | F-6, H | RN-22 |
 | Diferencia motocarro | No se contempla | F-4, R3 | 5.4 |
-| Mantenimiento | 10 % sobre el monto del motorista, que lo asume el motorista: se descuenta de su 20 %. Se acumula día a día como rubro independiente para pagar el mantenimiento de las motos | F-4, R4; F-6, B (corregida) | RN-08, RN-09, RF-035 |
-| Ahorro de empleados | Aporte voluntario diario de cada motorista; la empresa no lo descuenta. Se anota en la tabla de motoristas | F-4, R4; F-6, E | RN-24, RF-064 |
+| Mantenimiento | 10 % sobre el monto del motorista, que lo asume el motorista: se descuenta de su 20 %. Se acumula día a día como rubro independiente, en una bolsa común de la flota, para pagar el mantenimiento de las motos. Si no alcanza para una reparación, la diferencia la asume el ingreso del dueño | F-4, R4; F-6, B (corregida); F-7, P-K | RN-08, RN-09, RF-035 |
+| Ahorro de empleados | Aporte voluntario diario de cada motorista. La empresa lo retiene de la transferencia y lo guarda a su nombre; se entrega a solicitud, con un día de anticipación | F-4, R4; F-6, E; F-7, P-L | RN-23, RN-24, RF-064, RF-066 |
 | Gasolina | Se descuenta antes de repartir. Se carga a la moto a precio fijo de $17.500 por galón todos los días | F-4, R5; F-6, D | RN-08, RF-023 |
 | Diferencia gasolina | Precio fijo ($17.500) − precio real del día, por galón. Ingreso de la empresa que se acumula | F-6, D | RN-12, RF-025 |
-| Control de tiempo y planillera | Lo hace la planillera, con pago fijo por tramos, por moto, al final de la jornada | F-4, R6; F-6, C | RN-07, RF-034, RF-055 |
+| Control de tiempo y planillera | Lo hace la planillera, con pago fijo por tramos, por moto, al final de la jornada; la hora incompleta cuenta completa y se usan los minutos cobrados | F-4, R6; F-6, C; F-7, P-J | RN-07, RF-034, RF-055 |
 | Tabla «Funcionario / Comisión / Ahorro / Firma» | Funcionario: motorista. Comisión: su 20 %. Ahorro: aporte voluntario diario. Firma: la de cada motorista. No hay comisión de vendedor | F-6, E | RN-11, RN-24, RF-064, RF-065 |
 | Asignación de costos | Los costos se cargan de manera individual a cada moto | F-6, F | S-06, RN-08 |
 | Periodicidad de pago | Diario, por transferencia, desde el 7-dic-2026 | F-4, R7 | RF-037 |
