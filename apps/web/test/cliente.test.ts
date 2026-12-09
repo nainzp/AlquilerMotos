@@ -111,8 +111,40 @@ describe('ClienteApi', () => {
       message: 'Falta',
       detalles: [{ campo: 'valor', mensaje: 'x' }],
     });
-    await expect(c.get('/q')).rejects.toMatchObject({ estado: 500, codigo: 'ERROR_HTTP' });
+    await expect(c.get('/q')).rejects.toMatchObject({ estado: 500, codigo: 'API_NO_ENCONTRADA' });
     expect(await c.patch('/r', {})).toBeUndefined();
+  });
+
+  it('explica qué pasó cuando la respuesta no es de la API o no hay red', async () => {
+    // Otra aplicación en el puerto de la API: página HTML 404 (el caso de «Ocurrió un error»).
+    const html = new Response('<!DOCTYPE html><title>404</title>', {
+      status: 404,
+      headers: { 'Content-Type': 'text/html' },
+    });
+    const { c } = cliente([html, new Response('', { status: 503 }), json(400, { error: 'x' })]);
+    const otra = await c.post('/auth/ingresar', {}).catch((e: unknown) => e);
+    expect(otra).toMatchObject({ estado: 404, codigo: 'API_NO_ENCONTRADA' });
+    expect((otra as Error).message).toMatch(/no vino de la API de Malibú Sky \(HTTP 404\)/);
+    await expect(c.get('/q')).rejects.toMatchObject({
+      estado: 503,
+      codigo: 'SERVIDOR_NO_DISPONIBLE',
+      message: expect.stringMatching(/no está disponible.*HTTP 503/),
+    });
+    // JSON sin { codigo, mensaje }: tampoco es una respuesta de la API.
+    await expect(c.get('/r')).rejects.toMatchObject({ estado: 400, codigo: 'API_NO_ENCONTRADA' });
+
+    const sinRed = new ClienteApi({
+      fetch: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }) as unknown as typeof globalThis.fetch,
+      reloj: new Reloj(memoria(), () => 0),
+      dispositivoId: () => null,
+    });
+    await expect(sinRed.get('/s')).rejects.toMatchObject({
+      estado: 0,
+      codigo: 'SIN_CONEXION',
+      message: expect.stringMatching(/No hay conexión con el servidor/),
+    });
   });
 
   it('el ingreso no intenta renovar ante un 401', async () => {

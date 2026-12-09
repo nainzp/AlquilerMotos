@@ -31,7 +31,7 @@ describe('formularios de la oficina', () => {
     expect(erroresDe(regla).general).toBe('Reasigne primero sus motos');
     expect(erroresDe(new Error('x'))).toEqual({
       campos: {},
-      general: 'Ocurrió un error inesperado',
+      general: 'Error inesperado de la aplicación: x',
     });
   });
 

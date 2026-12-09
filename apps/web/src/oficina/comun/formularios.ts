@@ -5,7 +5,12 @@ export type ErroresCampo = Record<string, string>;
 
 /** Errores de la API por campo (400 DATOS_INVALIDOS); el resto va como error general. */
 export function erroresDe(error: unknown): { campos: ErroresCampo; general: string | null } {
-  if (!(error instanceof ErrorApi)) return { campos: {}, general: 'Ocurrió un error inesperado' };
+  if (!(error instanceof ErrorApi)) {
+    return {
+      campos: {},
+      general: `Error inesperado de la aplicación${error instanceof Error && error.message ? `: ${error.message}` : ''}`,
+    };
+  }
   const campos: ErroresCampo = {};
   for (const d of error.detalles) if (d.campo && !campos[d.campo]) campos[d.campo] = d.mensaje;
   const general =

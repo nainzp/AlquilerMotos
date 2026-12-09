@@ -30,10 +30,12 @@ export function PantallaIngreso() {
       const desde = (ubicacion.state as { desde?: string } | null)?.desde;
       navegar(desde ?? RUTA_DE[experienciaDeRol(yo.rol)], { replace: true });
     } catch (err) {
+      // Los mensajes de la API y del cliente ya dicen qué pasó (credenciales, bloqueo, sin conexión,
+      // servidor caído); un error que no es de la API es un fallo de la propia aplicación.
       setError(
-        err instanceof ErrorApi && err.estado < 500
+        err instanceof ErrorApi
           ? err.message
-          : 'No se pudo conectar. Intente de nuevo.',
+          : 'No se pudo completar el ingreso por un error de la aplicación. Recargue la página e intente de nuevo.',
       );
       setContrasena('');
     } finally {

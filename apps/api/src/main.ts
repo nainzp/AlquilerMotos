@@ -16,7 +16,17 @@ async function arrancar(): Promise<void> {
   cargarEnvDesarrollo();
   const config = leerConfiguracion();
   const app = await crearAplicacion(config);
-  await app.listen(config.PUERTO_API);
+  try {
+    await app.listen(config.PUERTO_API);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+      console.error(
+        `El puerto ${config.PUERTO_API} ya lo usa otro programa. Ciérrelo o cambie PUERTO_API en el .env de la raíz (la web de desarrollo lo toma de ahí).`,
+      );
+      process.exit(1);
+    }
+    throw error;
+  }
 }
 
 void arrancar();

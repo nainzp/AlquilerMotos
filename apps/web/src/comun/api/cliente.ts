@@ -23,6 +23,28 @@ export class ErrorApi extends Error {
   }
 }
 
+/**
+ * Error de una respuesta que no trae el formato de la API ({ codigo, mensaje }): la petición no llegó
+ * a la API de Malibú Sky (servidor apagado, otra aplicación en ese puerto, proxy o puerta de enlace).
+ */
+export function errorSinFormato(estado: number): ErrorApi {
+  if (estado === 502 || estado === 503 || estado === 504) {
+    return new ErrorApi(
+      estado,
+      'SERVIDOR_NO_DISPONIBLE',
+      `El servidor de Malibú Sky no está disponible en este momento (HTTP ${estado}). Intente de nuevo en unos minutos.`,
+    );
+  }
+  return new ErrorApi(
+    estado,
+    'API_NO_ENCONTRADA',
+    `La respuesta no vino de la API de Malibú Sky (HTTP ${estado}): el servidor no está en marcha o la dirección no es la correcta. Si continúa, avise al administrador.`,
+  );
+}
+
+/** La petición no salió del dispositivo o no obtuvo respuesta (sin red, servidor inalcanzable). */
+export const SIN_CONEXION = 'SIN_CONEXION';
+
 export interface OpcionesSolicitud<T> {
   cuerpo?: unknown;
   /** Esquema Zod de la respuesta: si se da, la respuesta se valida antes de devolverla. */
@@ -90,33 +112,37 @@ export class ClienteApi {
     const dispositivo = this.dispositivoId();
     if (dispositivo) cabeceras['X-Dispositivo-Id'] = dispositivo;
     const enviado = Date.now();
-    const respuesta = await this.fetch(`${this.base}${ruta}`, {
-      method: metodo,
-      headers: cabeceras,
-      body: opciones.cuerpo === undefined ? null : JSON.stringify(opciones.cuerpo),
-      credentials: 'same-origin',
-    });
+    let respuesta: Response;
+    try {
+      respuesta = await this.fetch(`${this.base}${ruta}`, {
+        method: metodo,
+        headers: cabeceras,
+        body: opciones.cuerpo === undefined ? null : JSON.stringify(opciones.cuerpo),
+        credentials: 'same-origin',
+      });
+    } catch {
+      throw new ErrorApi(
+        0,
+        SIN_CONEXION,
+        'No hay conexión con el servidor de Malibú Sky. Revise la señal o la red e intente de nuevo.',
+      );
+    }
     const servidorEn = respuesta.headers.get('X-Servidor-En');
     if (servidorEn) this.reloj.registrarMuestra(enviado, Date.now(), servidorEn);
     return respuesta;
   }
 
   private static async error(respuesta: Response): Promise<ErrorApi> {
-    try {
-      const cuerpo = (await respuesta.json()) as {
-        codigo?: string;
-        mensaje?: string;
-        detalles?: DetalleError[];
-      };
-      return new ErrorApi(
-        respuesta.status,
-        cuerpo.codigo ?? 'ERROR_HTTP',
-        cuerpo.mensaje ?? 'Ocurrió un error',
-        cuerpo.detalles ?? [],
-      );
-    } catch {
-      return new ErrorApi(respuesta.status, 'ERROR_HTTP', 'Ocurrió un error');
+    type CuerpoError = { codigo?: unknown; mensaje?: unknown; detalles?: DetalleError[] };
+    const cuerpo = await respuesta.json().then(
+      (v: unknown) => (v && typeof v === 'object' ? (v as CuerpoError) : null),
+      // HTML, texto o vacío: no respondió la API.
+      () => null,
+    );
+    if (!cuerpo || typeof cuerpo.codigo !== 'string' || typeof cuerpo.mensaje !== 'string') {
+      return errorSinFormato(respuesta.status);
     }
+    return new ErrorApi(respuesta.status, cuerpo.codigo, cuerpo.mensaje, cuerpo.detalles ?? []);
   }
 
   /** Renueva el token con la cookie HttpOnly; varias llamadas simultáneas comparten una renovación. */
