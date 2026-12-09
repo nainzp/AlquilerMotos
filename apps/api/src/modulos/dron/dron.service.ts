@@ -23,6 +23,7 @@ import { exigirAbierta, jornadaActual } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { ServiciosLectura } from '../servicios/lectura.service.js';
 import { dispositivoRegistrado } from '../servicios/reglas.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 type Bd = UnidadDeTrabajo['bd'];
 
@@ -56,6 +57,7 @@ export class DronService {
     private readonly unidad: UnidadDeTrabajo,
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -175,6 +177,7 @@ export class DronService {
         )
         .execute();
     }
+    await this.cambios.registrar(j.id);
     await this.eventos.caja(j.id);
     return { registro: await this.obtener(id), creado: true };
   }
@@ -257,6 +260,7 @@ export class DronService {
       .set({ anulado: true, anulado_motivo: motivo, anulado_por: usuario.id, anulado_en: ahora })
       .where('id', '=', id)
       .execute();
+    await this.cambios.registrar(r.jornada_id);
     await this.eventos.caja(r.jornada_id);
     return this.obtener(id);
   }

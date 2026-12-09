@@ -11,7 +11,10 @@ export type EstadoInsignia =
   | 'anulado'
   | 'con_novedad'
   | 'pendiente'
-  | 'transferido';
+  | 'transferido'
+  | 'retenido'
+  | 'no_aplica'
+  | 'firmado';
 
 type Tono = 'exito' | 'info' | 'alerta' | 'peligro' | 'neutro' | 'especial';
 
@@ -85,6 +88,27 @@ const ESTADOS: Record<
   transferido: {
     texto: 'Transferido',
     icono: 'task_alt',
+    tono: 'exito',
+    punto: 'bg-exito',
+    clases: 'bg-emerald-50 text-emerald-700',
+  },
+  retenido: {
+    texto: 'Retenido',
+    icono: 'block',
+    tono: 'peligro',
+    punto: 'bg-peligro',
+    clases: 'bg-rose-50 text-rose-700',
+  },
+  no_aplica: {
+    texto: 'No se transfiere',
+    icono: 'remove',
+    tono: 'neutro',
+    punto: 'bg-slate-400',
+    clases: 'bg-slate-100 text-slate-600',
+  },
+  firmado: {
+    texto: 'Firmado',
+    icono: 'draw',
     tono: 'exito',
     punto: 'bg-exito',
     clases: 'bg-emerald-50 text-emerald-700',

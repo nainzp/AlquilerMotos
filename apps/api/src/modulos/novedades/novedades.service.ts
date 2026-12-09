@@ -34,6 +34,7 @@ import {
   propiedad,
 } from '../servicios/reglas.js';
 import { novedadDevolucion } from '../servicios/servicios.service.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 type Bd = UnidadDeTrabajo['bd'];
 
@@ -117,6 +118,7 @@ export class NovedadesService {
     private readonly unidad: UnidadDeTrabajo,
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     private readonly notificaciones: NotificacionesService,
     private readonly tiempoReal: TiempoRealGateway,
     @Inject(CONFIG) private readonly config: Configuracion,
@@ -407,6 +409,7 @@ export class NovedadesService {
           descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', saldo))} tras el ajuste aprobado de la novedad`,
         });
       }
+      await this.cambios.registrar(n.jornada_id);
       await this.eventos.servicio(s.id);
     }
 

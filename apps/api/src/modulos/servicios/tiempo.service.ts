@@ -29,6 +29,7 @@ import {
   propiedad,
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Diferencia máxima con la hora del servidor para aceptar una hora del dispositivo sin revisión. */
 export const DESFASE_MAXIMO_MS = 2 * 60_000;
@@ -83,6 +84,7 @@ export class TiempoService {
     private readonly unidad: UnidadDeTrabajo,
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -140,6 +142,7 @@ export class TiempoService {
       .where('jornada_id', '=', j.id)
       .where('moto_id', '=', f.moto_id)
       .execute();
+    await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
     await this.eventos.moto(j.id, f.moto_id);
     return this.lectura.obtener(id);
@@ -192,6 +195,7 @@ export class TiempoService {
       .where('moto_id', '=', f.moto_id)
       .where('estado', '=', 'en_agua')
       .execute();
+    await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
     await this.eventos.moto(j.id, f.moto_id);
     return this.lectura.obtener(id);
@@ -246,6 +250,7 @@ export class TiempoService {
       .where('version', '=', c.version)
       .executeTakeFirst();
     if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
     return this.lectura.obtener(id);
   }

@@ -27,7 +27,12 @@ export async function exigirMedio(bd: Bd, id: number): Promise<MedioActivo> {
   return medio;
 }
 
-type TipoAdjunto = 'foto_novedad' | 'recibo_tanqueo' | 'soporte_gasto' | 'comprobante_pago';
+type TipoAdjunto =
+  | 'foto_novedad'
+  | 'recibo_tanqueo'
+  | 'soporte_gasto'
+  | 'comprobante_pago'
+  | 'soporte_transferencia';
 
 /** Cada archivo existe, ya se confirmó (T048) y es del tipo esperado. */
 export async function exigirAdjuntos(

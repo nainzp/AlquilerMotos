@@ -70,6 +70,42 @@ export class PinService {
     return Number(fila.n);
   }
 
+  /**
+   * Verifica el PIN del propio usuario para confirmar una operación (firma del motorista, RF-065).
+   * Cuenta los fallos igual que el desbloqueo: tras 5, solo la contraseña vuelve a habilitarlo.
+   */
+  async verificarPropio(
+    usuario: UsuarioSesion,
+    pin: string,
+    origen: Pick<Origen, 'ip' | 'userAgent'>,
+  ): Promise<void> {
+    const u = await this.bd
+      .selectFrom('usuario')
+      .select(['usuario', 'pin_hash', 'activo'])
+      .where('id', '=', usuario.id)
+      .executeTakeFirst();
+    const habilitado = !!u && u.activo && !!u.pin_hash;
+    if (habilitado && (await this.fallos(usuario.id)) >= MAX_FALLOS_PIN) {
+      throw new ErrorNegocio(
+        401,
+        'PIN_BLOQUEADO',
+        'Demasiados intentos con el PIN: ingrese con su contraseña',
+      );
+    }
+    const valido = await this.contrasenas.verificar(habilitado ? u.pin_hash : null, pin);
+    if (!habilitado || !valido) {
+      await registrarEventoSeguridad(this.bd, {
+        tipo: 'pin_fallido',
+        usuarioId: usuario.id,
+        usuarioIntentado: u?.usuario ?? null,
+        ip: origen.ip,
+        userAgent: origen.userAgent,
+        detalle: { uso: 'confirmacion' },
+      });
+      throw PIN_INCORRECTO();
+    }
+  }
+
   async desbloquear(operador: UsuarioSesion, nombreUsuario: string, pin: string, origen: Origen) {
     exigirRolPlaya(operador);
     const u = await this.bd

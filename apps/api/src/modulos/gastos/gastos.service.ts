@@ -15,6 +15,7 @@ import { CONFIG, type Configuracion } from '../../config.js';
 import { exigirAbierta, jornadaActual } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { dispositivoRegistrado } from '../servicios/reglas.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 type Bd = UnidadDeTrabajo['bd'];
 
@@ -76,6 +77,7 @@ export class GastosService {
   constructor(
     private readonly unidad: UnidadDeTrabajo,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -149,6 +151,7 @@ export class GastosService {
         registrado_por: usuario.id,
       })
       .execute();
+    await this.cambios.registrar(j.id);
     if (e.medio_pago_id) await this.eventos.caja(j.id);
     return { gasto: await this.obtener(e.id), creado: true };
   }
@@ -220,6 +223,7 @@ export class GastosService {
       })
       .where('id', '=', id)
       .execute();
+    await this.cambios.registrar(g.jornada_id);
     if (g.medio_pago_id) await this.eventos.caja(g.jornada_id);
     return this.obtener(id);
   }

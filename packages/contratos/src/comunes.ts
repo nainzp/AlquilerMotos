@@ -94,8 +94,12 @@ export const TipoBeneficiario = z.enum([
   'planillero',
   'operador_dron',
   'fondo_mantenimiento',
+  /** Ahorro voluntario que la empresa retiene a nombre del motorista (P-L). */
+  'ahorro_motorista',
 ]);
+export type TipoBeneficiario = z.infer<typeof TipoBeneficiario>;
 export const EstadoTransferencia = z.enum(['pendiente', 'transferido', 'retenido', 'no_aplica']);
+export type EstadoTransferencia = z.infer<typeof EstadoTransferencia>;
 export const TipoArchivo = z.enum([
   'foto_novedad',
   'recibo_tanqueo',

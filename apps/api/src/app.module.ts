@@ -29,6 +29,7 @@ import { GasolinaModule } from './modulos/gasolina/gasolina.module.js';
 import { GastosModule } from './modulos/gastos/gastos.module.js';
 import { NovedadesModule } from './modulos/novedades/novedades.module.js';
 import { DronModule } from './modulos/dron/dron.module.js';
+import { LiquidacionModule } from './modulos/liquidacion/liquidacion.module.js';
 import { PlanificadorModule } from './planificador/planificador.module.js';
 import { TiempoRealModule } from './tiempo-real/tiempo-real.module.js';
 import { TrabajosModule } from './trabajos/trabajos.module.js';
@@ -83,6 +84,7 @@ export class AppModule {
         GastosModule,
         NovedadesModule,
         DronModule,
+        LiquidacionModule,
         PlanificadorModule,
       ],
       providers: [

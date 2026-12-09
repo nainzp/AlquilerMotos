@@ -16,14 +16,9 @@ import type {
   TanqueoEntrada,
   TanqueoRespuesta,
 } from '@malibu/contratos';
-import {
-  type CompraGasolina,
-  Decimal,
-  aTexto,
-  diferenciaGasolina,
-  precioRealSugerido,
-} from '@malibu/dominio';
+import { Decimal, aTexto, diferenciaGasolina } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { precioSugerido } from './precio-sugerido.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
 import { desplazamiento, iso, noEncontrado } from '../../comun/listados.js';
@@ -46,6 +41,7 @@ import {
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { motosDeJornada } from '../servicios/lectura.service.js';
 import { dispositivoRegistrado, MOTO_NO_DISPONIBLE } from '../servicios/reglas.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Roles que registran tanqueos (contracts/api-rest.md §6). */
 const REGISTRAN_TANQUEOS = ['planillero', 'jefe_playa', 'administrador'] as const;
@@ -157,6 +153,7 @@ export class GasolinaService {
   constructor(
     private readonly unidad: UnidadDeTrabajo,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -264,6 +261,7 @@ export class GasolinaService {
         .where('id', '=', jm.id)
         .execute();
     }
+    await this.cambios.registrar(j.id);
     await this.eventos.moto(j.id, e.moto_id);
     return { tanqueo: await this.tanqueo(e.id), creado: true };
   }
@@ -311,7 +309,7 @@ export class GasolinaService {
     const bd = this.unidad.bd;
     const t = await bd
       .selectFrom('tanqueo')
-      .select(['id', 'anulado', 'aprobado_por', 'registrado_por'])
+      .select(['id', 'jornada_id', 'anulado', 'aprobado_por', 'registrado_por'])
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirst();
@@ -330,6 +328,7 @@ export class GasolinaService {
       .set({ aprobado_por: usuario.id, aprobado_en: new Date() })
       .where('id', '=', id)
       .execute();
+    await this.cambios.registrar(t.jornada_id);
     return this.tanqueo(id);
   }
 
@@ -371,6 +370,7 @@ export class GasolinaService {
       })
       .where('id', '=', id)
       .execute();
+    await this.cambios.registrar(t.jornada_id);
     await this.eventos.moto(t.jornada_id, t.moto_id);
     return this.tanqueo(id);
   }
@@ -415,6 +415,7 @@ export class GasolinaService {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
+    await this.cambios.registrar(j.id);
     if (e.medio_pago_id) await this.eventos.caja(j.id);
     return { compra: await this.compra(fila.id), creado: true };
   }
@@ -485,39 +486,15 @@ export class GasolinaService {
       })
       .where('id', '=', id)
       .execute();
+    await this.cambios.registrar(c.jornada_id);
     if (c.medio_pago_id) await this.eventos.caja(c.jornada_id);
     return this.compra(id);
   }
 
   // Resumen y precio real ----------------------------------------------------------------------
 
-  /** S-11: compras del día o, si no hubo, la última compra de una jornada anterior. */
-  private async sugerido(jornadaId: string, fecha: string): Promise<string | null> {
-    const bd = this.unidad.bd;
-    const delDia = await bd
-      .selectFrom('compra_gasolina')
-      .select(['galones', 'valor'])
-      .where('jornada_id', '=', jornadaId)
-      .where('anulado', '=', false)
-      .execute();
-    let ultimaCompra: CompraGasolina | undefined;
-    if (delDia.length === 0) {
-      const ultima = await bd
-        .selectFrom('compra_gasolina as c')
-        .innerJoin('jornada as j', 'j.id', 'c.jornada_id')
-        .select(['c.galones', 'c.valor'])
-        .where('c.anulado', '=', false)
-        .where('j.fecha', '<', sql<Date>`${fecha}::date`)
-        .orderBy('j.fecha', 'desc')
-        .orderBy('c.registrado_en', 'desc')
-        .limit(1)
-        .executeTakeFirst();
-      if (ultima) ultimaCompra = { galones: texto(ultima.galones), valor: texto(ultima.valor) };
-    }
-    return precioRealSugerido({
-      comprasDelDia: delDia.map((c) => ({ galones: texto(c.galones), valor: texto(c.valor) })),
-      ultimaCompra,
-    });
+  private sugerido(jornadaId: string, fecha: string): Promise<string | null> {
+    return precioSugerido(this.unidad.bd, jornadaId, fecha);
   }
 
   /** Σ (valor a precio fijo − costo real) de las jornadas del mes hasta `fecha` con precio real. */
@@ -680,6 +657,7 @@ export class GasolinaService {
       }))
       .where('id', '=', j.id)
       .execute();
+    await this.cambios.registrar(j.id);
     return this.resumen(usuario, alcance, j.id);
   }
 }

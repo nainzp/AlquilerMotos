@@ -23,6 +23,7 @@ import { EventosOperacion } from '../servicios/eventos.service.js';
 import { ServiciosLectura, motosDeJornada } from '../servicios/lectura.service.js';
 import { alertaDe } from '../../planificador/alertas.js';
 import { exigirAbierta, jornadaActual, jornadaPorId } from './jornada-actual.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Empleados activos con el cargo pedido; los demás ids se devuelven como inválidos. */
 async function invalidos(
@@ -70,6 +71,7 @@ export class JornadasService {
     private readonly notificaciones: NotificacionesService,
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     private readonly tiempoReal: TiempoRealGateway,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
@@ -382,6 +384,7 @@ export class JornadasService {
       .set((eb) => ({ planillero_id: planilleroId, version: eb('version', '+', 1) }))
       .where('id', '=', jornadaId)
       .execute();
+    await this.cambios.registrar(jornadaId);
     return this.obtener(jornadaId);
   }
 }

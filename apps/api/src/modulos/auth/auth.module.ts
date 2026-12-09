@@ -9,6 +9,6 @@ import { TokensService } from './tokens.service.js';
 @Module({
   controllers: [AuthController, PinController],
   providers: [AuthService, ContrasenasService, TokensService, PinService],
-  exports: [AuthService, ContrasenasService, TokensService],
+  exports: [AuthService, ContrasenasService, TokensService, PinService],
 })
 export class AuthModule {}

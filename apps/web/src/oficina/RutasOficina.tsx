@@ -13,6 +13,7 @@ import TarifasParametros from './configuracion/TarifasParametros.js';
 import Dron from './dron/Dron.js';
 import Gasolina from './gasolina/Gasolina.js';
 import GastosNovedades from './gastos/GastosNovedades.js';
+import Liquidaciones from './liquidaciones/Liquidaciones.js';
 import Servicios from './servicios/Servicios.js';
 import { LayoutOficina } from './LayoutOficina.js';
 import { entradaActiva } from './menu.js';
@@ -109,6 +110,14 @@ export default function RutasOficina() {
           element={
             <ConPermiso modulo="M13">
               <Dron />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="liquidaciones"
+          element={
+            <ConPermiso modulo="M16">
+              <Liquidaciones />
             </ConPermiso>
           }
         />

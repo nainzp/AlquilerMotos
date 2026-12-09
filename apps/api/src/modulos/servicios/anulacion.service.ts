@@ -26,6 +26,7 @@ import {
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
 import { novedadDevolucion } from './servicios.service.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 @Injectable()
 export class AnulacionService {
@@ -33,6 +34,7 @@ export class AnulacionService {
     private readonly unidad: UnidadDeTrabajo,
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     private readonly auth: AuthService,
   ) {}
 
@@ -123,6 +125,7 @@ export class AnulacionService {
       });
       await this.eventos.caja(j.id);
     }
+    await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
     await this.eventos.moto(j.id, f.moto_id);
     return this.lectura.obtener(id);

@@ -15,3 +15,4 @@ export * from './gasolina.js';
 export * from './gastos.js';
 export * from './novedades.js';
 export * from './dron.js';
+export * from './liquidacion.js';

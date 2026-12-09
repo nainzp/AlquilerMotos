@@ -28,6 +28,7 @@ import {
   propiedad,
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Valores contratados con el plan y los parámetros congelados en el snapshot de la jornada (RN-01). */
 export function calcularContratado(
@@ -97,6 +98,7 @@ export class ServiciosService {
     private readonly unidad: UnidadDeTrabajo,
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -158,6 +160,7 @@ export class ServiciosService {
         actualizado_por: usuario.id,
       })
       .execute();
+    await this.cambios.registrar(j.id);
     await this.eventos.servicio(e.id, true);
     await this.eventos.moto(j.id, e.moto_id);
     return { servicio: await this.lectura.obtener(e.id), creado: true };
@@ -222,6 +225,7 @@ export class ServiciosService {
         descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', saldo))} tras cambiar el servicio`,
       });
     }
+    await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
     await this.eventos.moto(j.id, f.moto_id);
     if (motoId !== f.moto_id) await this.eventos.moto(j.id, motoId);

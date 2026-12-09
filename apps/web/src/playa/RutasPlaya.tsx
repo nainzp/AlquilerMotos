@@ -1,4 +1,4 @@
-// Rutas de la playa, con el bloqueo por inactividad y PIN (RF-059). M-02 a M-06 son de la historia 2 y M-07 a M-09, de la 3;
+// Rutas de la playa, con el bloqueo por inactividad y PIN (RF-059). M-02 a M-06 son de la historia 2 y M-07 a M-09, de la 3; M-11, de la 4;
 // las demás llegan con sus historias de usuario.
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -8,6 +8,7 @@ import Cobro from './Cobro.js';
 import DetalleServicio from './DetalleServicio.js';
 import Gasto from './Gasto.js';
 import Mas from './Mas.js';
+import MiDia from './MiDia.js';
 import Novedad from './Novedad.js';
 import NuevoAlquiler from './NuevoAlquiler.js';
 import PlayaHoy from './PlayaHoy.js';
@@ -45,6 +46,7 @@ export default function RutasPlaya() {
           <Route path="registrar/tanqueo" element={<Tanqueo />} />
           <Route path="registrar/gasto" element={<Gasto />} />
           <Route path="registrar/novedad" element={<Novedad />} />
+          <Route path="mi-dia" element={<MiDia />} />
           <Route path="mas" element={<Mas />} />
           <Route path="*" element={<PantallaPendiente />} />
         </Routes>

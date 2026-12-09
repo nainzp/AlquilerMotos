@@ -13,6 +13,8 @@ import {
   METADATO_SOLO_SESION,
 } from '../../src/comun/permisos.js';
 import { ESQUEMA_RESPUESTA } from '../../src/comun/respuesta.decorator.js';
+import { SnapshotService } from '../../src/modulos/configuracion/snapshot.service.js';
+import { DefinitivaService } from '../../src/modulos/liquidacion/definitiva.service.js';
 import {
   cargarSemillas,
   conSesion,
@@ -693,6 +695,95 @@ const EJEMPLOS_HISTORIA_3: Record<string, () => Promise<Response>> = {
   },
 };
 
+// Datos de ejemplo de la historia 4 (liquidación, ahorro, firma y transferencias) ----------------
+let definitiva: Promise<{ dueno: string; motorista: string }> | null = null;
+
+/** Jornada de ayer con un servicio de 60 minutos, liquidada como definitiva v1 y cerrada. */
+const laDefinitiva = () =>
+  (definitiva ??= (async () => {
+    const fl = await laFlota();
+    const adm = await conSesion(e, 'administrador');
+    const snapshot = await e.app.get(SnapshotService).vigente(fechaLocal(-1));
+    const { rows } = await e.db.query<{ id: string }>(
+      `INSERT INTO alquiler.jornada (fecha, parametros_snapshot, abierta_por, planillero_id)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [fechaLocal(-1), JSON.stringify(snapshot), adm.id, fl.planillero.empleadoId],
+    );
+    const id = rows[0]!.id;
+    await e.db.query(
+      `INSERT INTO alquiler.servicio (id, jornada_id, moto_id, plan_tarifa_id, minutos_contratados,
+         valor_plan, valor_minuto, motorista_id)
+       VALUES ($1, $2, $3, $4, 60, 400000, 8000, $5)`,
+      [randomUUID(), id, fl.motos[0]!.id, (await planes(e)).de60, fl.motoristas[0]!.empleadoId],
+    );
+    await e.app.get(DefinitivaService).guardar(id, 1);
+    await e.db.query(
+      `UPDATE alquiler.jornada SET estado = 'cerrada', cerrada_en = now(), version_liquidacion = 1
+       WHERE id = $1`,
+      [id],
+    );
+    const lineas = await e.db.query<{ id: string; tipo: string }>(
+      `SELECT id, tipo FROM alquiler.liquidacion_beneficiario WHERE jornada_id = $1`,
+      [id],
+    );
+    const de = (tipo: string) => lineas.rows.find((l) => l.tipo === tipo)!.id;
+    return { dueno: de('dueno'), motorista: de('motorista') };
+  })());
+
+const EJEMPLOS_HISTORIA_4: Record<string, () => Promise<Response>> = {
+  'GET /jornadas/:id/liquidacion': async () =>
+    e
+      .http()
+      .get(`/api/v1/jornadas/${await jornadaId()}/liquidacion`)
+      .set(await como('secretaria')),
+  'GET /yo/mi-dia': async () => {
+    const fl = await laFlota();
+    await laJornada();
+    return e.http().get('/api/v1/yo/mi-dia').set(fl.motoristas[0]!.auth);
+  },
+  'PUT /jornadas/:id/motoristas/:empleado_id/ahorro': async () => {
+    const fl = await laFlota();
+    return e
+      .http()
+      .put(
+        `/api/v1/jornadas/${await jornadaId()}/motoristas/${fl.motoristas[3]!.empleadoId}/ahorro`,
+      )
+      .set(fl.jefe.auth)
+      .send({ valor: '0' });
+  },
+  'POST /jornadas/:id/motoristas/:empleado_id/firma': async () => {
+    const fl = await laFlota();
+    const m = fl.motoristas[4]!;
+    await laJornada();
+    await e.http().put('/api/v1/auth/pin').set(m.auth).send({ contrasena: m.clave, pin: '583920' });
+    const dia = await e.http().get('/api/v1/yo/mi-dia').set(m.auth);
+    return e
+      .http()
+      .post(`/api/v1/jornadas/${await jornadaId()}/motoristas/${m.empleadoId}/firma`)
+      .set(m.auth)
+      .send({ pin: '583920', hash: dia.body.motorista.huella });
+  },
+  'POST /beneficiarios/:id/transferencia': async () =>
+    e
+      .http()
+      .post(`/api/v1/beneficiarios/${(await laDefinitiva()).dueno}/transferencia`)
+      .set(await como('secretaria'))
+      .send({ referencia: 'TRF-EJEMPLO', transferido_en: new Date().toISOString() }),
+  'POST /beneficiarios/:id/retener': async () =>
+    e
+      .http()
+      .post(`/api/v1/beneficiarios/${(await laDefinitiva()).motorista}/retener`)
+      .set(await como('administrador'))
+      .send({ motivo: 'Cuenta bancaria por confirmar' }),
+  'GET /fondos-mantenimiento': async () => {
+    await laDefinitiva();
+    return e
+      .http()
+      .get('/api/v1/fondos-mantenimiento')
+      .set(await como('secretaria'));
+  },
+};
+
 /** Llamada de ejemplo de cada endpoint con un rol permitido. */
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
   'GET /salud': () => e.http().get('/api/v1/salud'),
@@ -736,6 +827,7 @@ const EJEMPLOS: Record<string, () => Promise<Response>> = {
   ...EJEMPLOS_HISTORIA_1,
   ...EJEMPLOS_HISTORIA_2,
   ...EJEMPLOS_HISTORIA_3,
+  ...EJEMPLOS_HISTORIA_4,
 };
 
 async function archivoSolicitado() {
