@@ -6,9 +6,12 @@ import {
   type ExceptionFilter,
   HttpException,
   HttpStatus,
+  Inject,
   Logger,
+  Optional,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { BD, type BaseDatos } from '../bd/conexion.js';
 import { ZodError } from 'zod';
 import { CABECERA_HORA } from './hora-servidor.interceptor.js';
 
@@ -27,6 +30,18 @@ export class ErrorNegocio extends Error {
   ) {
     super(mensaje);
     this.name = 'ErrorNegocio';
+  }
+}
+
+/**
+ * 403 por alcance «(p)» o por un permiso que se revisa dentro del endpoint (exportar, roles de playa).
+ * El filtro de errores lo registra en auditoria.evento_seguridad como `acceso_denegado` (CP-16); los
+ * 403 de la guarda de permisos ya se registran allí.
+ */
+export class ErrorAcceso extends ErrorNegocio {
+  constructor(codigo: 'SIN_PERMISO' | 'FUERA_DE_ALCANCE', mensaje: string) {
+    super(403, codigo, mensaje);
+    this.name = 'ErrorAcceso';
   }
 }
 
@@ -54,6 +69,17 @@ const POR_RESTRICCION_UNICA: Record<string, [string, string]> = {
   uq_dueno_documento: ['DOCUMENTO_DUPLICADO', 'Ya existe un dueño con ese documento'],
   uq_empleado_documento: ['DOCUMENTO_DUPLICADO', 'Ya existe un empleado con ese documento'],
   jornada_fecha_key: ['JORNADA_EXISTENTE', 'Ya existe una jornada para esa fecha'],
+  moto_nombre_key: ['MOTO_DUPLICADA', 'Ya existe una moto con ese nombre'],
+  moto_codigo_key: ['CODIGO_DUPLICADO', 'Ya existe una moto con ese código'],
+  moto_matricula_key: ['MATRICULA_DUPLICADA', 'Ya existe una moto con esa matrícula'],
+  usuario_usuario_key: ['USUARIO_DUPLICADO', 'Ya existe un usuario con ese nombre'],
+  usuario_email_key: ['CORREO_DUPLICADO', 'Ya existe un usuario con ese correo'],
+  empleado_usuario_id_key: ['USUARIO_YA_VINCULADO', 'El usuario ya está vinculado a otro empleado'],
+  dueno_usuario_id_key: ['USUARIO_YA_VINCULADO', 'El usuario ya está vinculado a otro dueño'],
+  medio_pago_codigo_key: ['CODIGO_DUPLICADO', 'Ya existe un medio de pago con ese código'],
+  medio_pago_nombre_key: ['NOMBRE_DUPLICADO', 'Ya existe un medio de pago con ese nombre'],
+  tipo_gasto_codigo_key: ['CODIGO_DUPLICADO', 'Ya existe un tipo de gasto con ese código'],
+  tipo_novedad_codigo_key: ['CODIGO_DUPLICADO', 'Ya existe un tipo de novedad con ese código'],
 };
 
 const POR_ESTADO_HTTP: Record<number, string> = {
@@ -128,13 +154,36 @@ export function traducirError(error: unknown): { estado: number; cuerpo: CuerpoE
 export class FiltroErrores implements ExceptionFilter {
   private readonly registro = new Logger('Errores');
 
-  catch(error: unknown, host: ArgumentsHost): void {
+  constructor(@Optional() @Inject(BD) private readonly bd?: BaseDatos) {}
+
+  catch(error: unknown, host: ArgumentsHost): void | Promise<void> {
     const { estado, cuerpo } = traducirError(error);
     if (estado >= 500) this.registro.error(error);
     if (host.getType() !== 'http') return;
     // Los errores de las guardas no pasan por los interceptores: la hora del servidor se pone aquí.
     const res = host.switchToHttp().getResponse<Response>();
-    res.setHeader(CABECERA_HORA, new Date().toISOString());
-    res.status(estado).json(cuerpo);
+    const responder = () => {
+      res.setHeader(CABECERA_HORA, new Date().toISOString());
+      res.status(estado).json(cuerpo);
+    };
+    if (!(error instanceof ErrorAcceso) || !this.bd) return responder();
+    // Fuera de la transacción de la petición (que se revierte): el evento queda aunque falle.
+    const req = host.switchToHttp().getRequest<Request & { usuario?: { id: string } }>();
+    return this.bd
+      .insertInto('auditoria.evento_seguridad')
+      .values({
+        tipo: 'acceso_denegado',
+        usuario_id: req.usuario?.id ?? null,
+        ip: req.ip ?? null,
+        user_agent: req.header('user-agent') ?? null,
+        detalle: JSON.stringify({
+          metodo: req.method,
+          ruta: req.originalUrl,
+          codigo: error.codigo,
+        }),
+      })
+      .execute()
+      .catch((e: unknown) => this.registro.error(e))
+      .then(responder);
   }
 }

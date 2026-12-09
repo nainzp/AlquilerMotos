@@ -23,7 +23,7 @@ export const COOKIE_RENOVACION = 'malibu_renovacion';
 /** La *cookie* solo viaja a los endpoints de autenticación. */
 const RUTA_COOKIE = '/api/v1/auth';
 
-function origen(req: Request, dispositivoId?: string | null): Origen {
+export function origen(req: Request, dispositivoId?: string | null): Origen {
   return {
     ip: req.ip ?? null,
     userAgent: req.header('user-agent') ?? null,
@@ -31,7 +31,7 @@ function origen(req: Request, dispositivoId?: string | null): Origen {
   };
 }
 
-function fijarCookie(res: Response, token: string, expiraEn: Date): void {
+export function fijarCookie(res: Response, token: string, expiraEn: Date): void {
   res.cookie(COOKIE_RENOVACION, token, {
     httpOnly: true,
     secure: true,

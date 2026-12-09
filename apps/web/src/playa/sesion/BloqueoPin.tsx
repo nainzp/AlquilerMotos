@@ -1,0 +1,164 @@
+// T083 · Bloqueo de la playa (RF-059): tras 5 min sin actividad la pantalla se cubre y se desbloquea
+// con el PIN de 6 dígitos en un teclado numérico grande. «Cambiar de usuario» deja que otro usuario de
+// playa tome el dispositivo con su usuario y PIN (la API audita el cambio de operador). Tras 5 PIN
+// errados hay que ingresar con la contraseña.
+import { type ReactNode, useEffect, useState } from 'react';
+import { DesbloquearPinRespuesta } from '@malibu/contratos';
+import { api, ErrorApi } from '../../comun/api/cliente.js';
+import { Icono } from '../../comun/componentes/Icono.js';
+import { NOMBRE_ROL } from '../../comun/componentes/Perfil.js';
+import { useSesion, useYo } from '../../comun/sesion/ContextoSesion.js';
+import { teclear, useInactividad } from './inactividad.js';
+
+const TECLAS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'borrar', '0', 'ok'] as const;
+
+function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
+  const yo = useYo();
+  const { adoptarToken, salir } = useSesion();
+  const [otro, setOtro] = useState(false);
+  const [usuario, setUsuario] = useState('');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [bloqueoPin, setBloqueoPin] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+
+  const enviar = async (valor: string) => {
+    const nombre = otro ? usuario.trim() : yo.usuario;
+    if (valor.length !== 6 || !nombre || enviando) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await api.post(
+        '/auth/pin/desbloquear',
+        { usuario: nombre, pin: valor },
+        { esquema: DesbloquearPinRespuesta },
+      );
+      await adoptarToken(r.token_acceso);
+      alDesbloquear();
+    } catch (e) {
+      setPin('');
+      if (e instanceof ErrorApi && e.codigo === 'PIN_BLOQUEADO') setBloqueoPin(true);
+      setError(e instanceof ErrorApi ? e.message : 'Sin conexión: intente de nuevo');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const pulsar = (tecla: (typeof TECLAS)[number]) => {
+    if (tecla === 'ok') return void enviar(pin);
+    const nuevo = teclear(pin, tecla);
+    setPin(nuevo);
+    if (nuevo.length === 6) void enviar(nuevo);
+  };
+
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if (/^\d$/.test(e.key) && !(e.target instanceof HTMLInputElement)) pulsar(e.key as '0');
+      else if (e.key === 'Backspace' && !(e.target instanceof HTMLInputElement)) pulsar('borrar');
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  });
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Dispositivo bloqueado"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-slate-900 p-6 text-white"
+    >
+      <Icono nombre="lock" className="!text-4xl text-cielo" />
+      {otro ? (
+        <label className="w-full max-w-xs text-sm">
+          <span className="text-slate-300">Usuario</span>
+          <input
+            autoFocus
+            autoCapitalize="none"
+            autoComplete="username"
+            value={usuario}
+            onChange={(e) => setUsuario(e.target.value)}
+            className="mt-1 block w-full rounded-lg border-slate-600 bg-slate-800 text-lg text-white"
+          />
+        </label>
+      ) : (
+        <div className="text-center">
+          <p className="text-lg font-semibold">{yo.nombre}</p>
+          <p className="text-sm text-slate-400">{NOMBRE_ROL[yo.rol]}</p>
+        </div>
+      )}
+      <div className="flex gap-3" aria-label={`${pin.length} de 6 dígitos`}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <span
+            key={i}
+            className={`h-4 w-4 rounded-full border-2 border-cielo ${i < pin.length ? 'bg-cielo' : ''}`}
+          />
+        ))}
+      </div>
+      <p role="alert" className="min-h-5 text-center text-sm text-rose-300">
+        {error}
+      </p>
+      {bloqueoPin ? (
+        <button
+          type="button"
+          onClick={() => void salir()}
+          className="min-h-tactil rounded-xl bg-primario px-6 text-base font-semibold"
+        >
+          Ingresar con contraseña
+        </button>
+      ) : (
+        <div className="grid w-full max-w-xs grid-cols-3 gap-3">
+          {TECLAS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              disabled={enviando}
+              aria-label={t === 'borrar' ? 'Borrar' : t === 'ok' ? 'Desbloquear' : t}
+              onClick={() => pulsar(t)}
+              className="flex h-16 items-center justify-center rounded-2xl bg-slate-800 text-2xl font-semibold active:bg-slate-700 disabled:opacity-50"
+            >
+              {t === 'borrar' ? (
+                <Icono nombre="backspace" />
+              ) : t === 'ok' ? (
+                <Icono nombre="check" />
+              ) : (
+                t
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-4 text-sm">
+        <button
+          type="button"
+          onClick={() => {
+            setOtro(!otro);
+            setPin('');
+            setError(null);
+            setBloqueoPin(false);
+          }}
+          className="min-h-tactil px-3 text-cielo underline"
+        >
+          {otro ? 'Volver a mi usuario' : 'Cambiar de usuario'}
+        </button>
+        <button
+          type="button"
+          onClick={() => void salir()}
+          className="min-h-tactil px-3 text-slate-400 underline"
+        >
+          Ingresar con contraseña
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Envuelve la experiencia de playa con el bloqueo por inactividad. */
+export function BloqueoPin({ children }: { children: ReactNode }) {
+  const { bloqueado, desbloquear } = useInactividad();
+  return (
+    <>
+      {children}
+      {bloqueado ? <PantallaBloqueo alDesbloquear={desbloquear} /> : null}
+    </>
+  );
+}

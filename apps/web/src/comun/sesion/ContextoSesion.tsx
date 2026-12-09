@@ -24,6 +24,8 @@ interface ValorSesion {
   sesion: EstadoSesion;
   ingresar: (usuario: string, contrasena: string) => Promise<YoRespuesta>;
   salir: () => Promise<void>;
+  /** Adopta el token de otro operador (desbloqueo con PIN, RF-059) y recarga sus permisos. */
+  adoptarToken: (token: string) => Promise<YoRespuesta>;
   tienePermiso: (modulo: Modulo, accion: Accion) => boolean;
   tiempoReal: TiempoReal | null;
 }
@@ -105,6 +107,18 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     }
   }, [consultas]);
 
+  const adoptarToken = useCallback(
+    async (token: string) => {
+      const anterior = sesion.estado === 'activo' ? sesion.yo.id : null;
+      api.fijarToken(token);
+      const yo = await cargarYo();
+      // Otro operador: nada de lo que se consultó con la sesión anterior queda en memoria.
+      if (anterior !== yo.id) consultas.clear();
+      return yo;
+    },
+    [cargarYo, consultas, sesion],
+  );
+
   const tienePermiso = useCallback(
     (modulo: Modulo, accion: Accion) =>
       sesion.estado === 'activo' && permite(sesion.yo.permisos, modulo, accion),
@@ -112,8 +126,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   );
 
   const valor = useMemo(
-    () => ({ sesion, ingresar, salir, tienePermiso, tiempoReal }),
-    [sesion, ingresar, salir, tienePermiso, tiempoReal],
+    () => ({ sesion, ingresar, salir, adoptarToken, tienePermiso, tiempoReal }),
+    [sesion, ingresar, salir, adoptarToken, tienePermiso, tiempoReal],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

@@ -1,5 +1,6 @@
-// T046, T047 · Autenticación y sesión de punta a punta contra PostgreSQL 16 efímero, con la API
-// conectada como app_runtime (RF-057, RF-058, CP-21).
+// T046, T047, T063 · Autenticación y sesión de punta a punta contra PostgreSQL 16 efímero, con la API
+// conectada como app_runtime (RF-057 a RF-061, CP-21): bloqueo, rotación de la renovación,
+// restablecimiento por el administrador y PIN de playa.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ErrorApi,
@@ -10,6 +11,7 @@ import {
 } from '@malibu/contratos';
 import {
   CLAVE_PRUEBA,
+  conSesion,
   cookieRenovacion,
   crearUsuario,
   type Entorno,
@@ -293,5 +295,163 @@ describe('aplicación', () => {
     const r = await e.http().get('/api/v1/no-existe');
     expect(r.status).toBe(404);
     expect(ErrorApi.parse(r.body).codigo).toBe('NO_ENCONTRADO');
+  });
+});
+
+describe('administración de sesiones por el administrador (RF-057, RF-061)', () => {
+  it('restablecer la contraseña revoca los tokens anteriores (401) y da una temporal de un solo uso', async () => {
+    const adm = await conSesion(e, 'administrador');
+    const u = await conSesion(e, 'secretaria');
+    const r = await e
+      .http()
+      .post(`/api/v1/usuarios/${u.id}/restablecer-clave`)
+      .set(adm.auth)
+      .send({});
+    expect(r.status).toBe(200);
+    const temporal = r.body.contrasena_temporal as string;
+    expect(temporal.length).toBeGreaterThanOrEqual(10);
+
+    expect((await e.http().get('/api/v1/auth/yo').set(u.auth)).status).toBe(401);
+    expect((await e.http().post('/api/v1/auth/renovar').set('Cookie', u.cookie)).status).toBe(401);
+    expect(
+      (
+        await e
+          .http()
+          .post('/api/v1/auth/ingresar')
+          .send({ usuario: u.usuario, contrasena: u.clave })
+      ).status,
+    ).toBe(401);
+    const ingreso = await e
+      .http()
+      .post('/api/v1/auth/ingresar')
+      .send({ usuario: u.usuario, contrasena: temporal });
+    expect(ingreso.status).toBe(200);
+    expect(ingreso.body.usuario.debe_cambiar_clave).toBe(true);
+  });
+
+  it('cerrar las sesiones de un usuario invalida su token de inmediato', async () => {
+    const adm = await conSesion(e, 'administrador');
+    const u = await conSesion(e, 'vendedor');
+    const r = await e
+      .http()
+      .post(`/api/v1/usuarios/${u.id}/cerrar-sesiones`)
+      .set(adm.auth)
+      .send({});
+    expect(r.status).toBe(204);
+    expect((await e.http().get('/api/v1/auth/yo').set(u.auth)).status).toBe(401);
+  });
+
+  it('desbloquear permite ingresar de nuevo tras 5 fallos', async () => {
+    const adm = await conSesion(e, 'administrador');
+    const u = await crearUsuario(e.db, 'planillero');
+    for (let i = 0; i < 5; i++) {
+      await e
+        .http()
+        .post('/api/v1/auth/ingresar')
+        .send({ usuario: u.usuario, contrasena: `mala-${i}-zz` });
+    }
+    const bloqueado = await e
+      .http()
+      .post('/api/v1/auth/ingresar')
+      .send({ usuario: u.usuario, contrasena: CLAVE_PRUEBA });
+    expect(bloqueado.body.codigo).toBe('CUENTA_BLOQUEADA');
+
+    const r = await e.http().post(`/api/v1/usuarios/${u.id}/desbloquear`).set(adm.auth).send({});
+    expect(r.status).toBe(204);
+    expect(await eventos('desbloqueo', { usuarioId: u.id })).toHaveLength(1);
+    const ingreso = await e
+      .http()
+      .post('/api/v1/auth/ingresar')
+      .send({ usuario: u.usuario, contrasena: CLAVE_PRUEBA });
+    expect(ingreso.status).toBe(200);
+  });
+});
+
+describe('PIN de playa (RF-059)', () => {
+  const fijarPin = (auth: Record<string, string>, contrasena: string, pin: string) =>
+    e.http().put('/api/v1/auth/pin').set(auth).send({ contrasena, pin });
+
+  it('rechaza secuencias triviales y exige la contraseña actual', async () => {
+    const u = await conSesion(e, 'motorista');
+    for (const pin of ['123456', '000000', '987654', '121212', '12345']) {
+      const r = await fijarPin(u.auth, u.clave, pin);
+      expect(r.status, pin).toBe(400);
+    }
+    expect((await fijarPin(u.auth, 'otra-clave-x', '482915')).body.codigo).toBe(
+      'CONTRASENA_ACTUAL_INCORRECTA',
+    );
+    expect((await fijarPin(u.auth, u.clave, '482915')).status).toBe(204);
+    const { rows } = await e.db.query('SELECT pin_hash FROM alquiler.usuario WHERE id = $1', [
+      u.id,
+    ]);
+    expect(rows[0].pin_hash).toMatch(/^\$argon2id\$/);
+  });
+
+  it('desbloquear con el PIN de otro usuario cambia el operador y lo deja en la auditoría', async () => {
+    const jefe = await conSesion(e, 'jefe_playa');
+    const motorista = await conSesion(e, 'motorista');
+    await fijarPin(motorista.auth, motorista.clave, '583920');
+
+    const r = await e
+      .http()
+      .post('/api/v1/auth/pin/desbloquear')
+      .set(jefe.auth)
+      .send({ usuario: motorista.usuario, pin: '583920' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ cambio_operador: true, usuario: { id: motorista.id } });
+    // Las acciones siguientes quedan a nombre del motorista.
+    const yo = await e
+      .http()
+      .get('/api/v1/auth/yo')
+      .set('Authorization', `Bearer ${r.body.token_acceso}`);
+    expect(yo.body.id).toBe(motorista.id);
+    const cambios = await eventos('cambio_operador', { usuarioId: motorista.id });
+    expect(cambios).toHaveLength(1);
+    expect(cambios[0].detalle.desde).toBe(jefe.id);
+    // La renovación del dispositivo pasa a ser la del motorista.
+    const renovar = await e
+      .http()
+      .post('/api/v1/auth/renovar')
+      .set('Cookie', cookieRenovacion(r.headers['set-cookie']));
+    expect(renovar.status).toBe(200);
+  });
+
+  it('tras 5 PIN errados exige la contraseña completa', async () => {
+    const jefe = await conSesion(e, 'jefe_playa');
+    const vendedor = await conSesion(e, 'vendedor');
+    await fijarPin(vendedor.auth, vendedor.clave, '640271');
+    const desbloquear = (pin: string) =>
+      e
+        .http()
+        .post('/api/v1/auth/pin/desbloquear')
+        .set(jefe.auth)
+        .send({ usuario: vendedor.usuario, pin });
+    for (let i = 0; i < 5; i++) {
+      const r = await desbloquear('111222');
+      expect(r.body.codigo).toBe('PIN_INCORRECTO');
+    }
+    const r = await desbloquear('640271');
+    expect(r.status).toBe(401);
+    expect(r.body.codigo).toBe('PIN_BLOQUEADO');
+    // Un ingreso con contraseña habilita el PIN de nuevo.
+    await e
+      .http()
+      .post('/api/v1/auth/ingresar')
+      .send({ usuario: vendedor.usuario, contrasena: vendedor.clave });
+    expect((await desbloquear('640271')).status).toBe(200);
+  });
+
+  it('un usuario sin PIN o inexistente recibe el mismo mensaje genérico', async () => {
+    const jefe = await conSesion(e, 'jefe_playa');
+    const sinPin = await crearUsuario(e.db, 'planillero');
+    for (const usuario of [sinPin.usuario, 'no.existe.pin']) {
+      const r = await e
+        .http()
+        .post('/api/v1/auth/pin/desbloquear')
+        .set(jefe.auth)
+        .send({ usuario, pin: '583920' });
+      expect(r.status).toBe(401);
+      expect(r.body).toEqual({ codigo: 'PIN_INCORRECTO', mensaje: 'Usuario o PIN incorrectos' });
+    }
   });
 });

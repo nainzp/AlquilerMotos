@@ -1,20 +1,18 @@
 // T060 · Layout de la playa (SRS 7.3, RNF-12): encabezado compacto con conexión, pendientes y campana;
-// barra inferior de 4 pestañas (Playa, Servicios, Registrar, Mi día) y «Más» en hoja inferior con alto
-// contraste y cierre de sesión. Pensado para < 640 px; entre 640 y 1023 px las tarjetas van en 2 columnas.
-import { type ReactNode, useState } from 'react';
+// barra inferior de 4 pestañas (Playa, Servicios, Registrar, Mi día) y «Más» (M-12: alto contraste,
+// sonido, PIN, versión y cierre de sesión). Pensado para < 640 px; entre 640 y 1023 px las tarjetas van en 2 columnas.
+import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { HojaInferior } from '../comun/componentes/HojaInferior.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { type EstadoConexion, IndicadorConexion } from '../comun/componentes/IndicadorConexion.js';
-import { NOMBRE_ROL } from '../comun/componentes/Perfil.js';
-import { altoContrasteGuardado, aplicarAltoContraste, useEnLinea } from '../comun/conexion.js';
-import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
+import { useEnLinea } from '../comun/conexion.js';
 
 export const PESTANAS_PLAYA = [
   { etiqueta: 'Playa', icono: 'beach_access', ruta: '/playa', fin: true },
   { etiqueta: 'Servicios', icono: 'receipt_long', ruta: '/playa/servicios', fin: false },
   { etiqueta: 'Registrar', icono: 'add_circle', ruta: '/playa/registrar', fin: false },
   { etiqueta: 'Mi día', icono: 'today', ruta: '/playa/mi-dia', fin: false },
+  { etiqueta: 'Más', icono: 'more_horiz', ruta: '/playa/mas', fin: false },
 ] as const;
 
 export function LayoutPlaya({
@@ -24,11 +22,7 @@ export function LayoutPlaya({
   children: ReactNode;
   pendientes?: number;
 }) {
-  const yo = useYo();
-  const { salir } = useSesion();
   const enLinea = useEnLinea();
-  const [mas, setMas] = useState(false);
-  const [contraste, setContraste] = useState(altoContrasteGuardado);
   const conexion: EstadoConexion = !enLinea
     ? { tipo: 'sin_conexion' }
     : pendientes > 0
@@ -71,43 +65,7 @@ export function LayoutPlaya({
             {p.etiqueta}
           </NavLink>
         ))}
-        <button type="button" onClick={() => setMas(true)} className={`${pestana} text-slate-500`}>
-          <Icono nombre="more_horiz" />
-          Más
-        </button>
       </nav>
-      <HojaInferior abierta={mas} titulo="Más" alCerrar={() => setMas(false)}>
-        <div className="space-y-2">
-          <div className="superficie p-4">
-            <p className="font-medium text-slate-900">{yo.nombre}</p>
-            <p className="text-sm text-slate-500">{NOMBRE_ROL[yo.rol]}</p>
-          </div>
-          <label className="superficie flex min-h-tactil items-center justify-between p-4">
-            <span className="flex items-center gap-2 text-slate-700">
-              <Icono nombre="contrast" />
-              Alto contraste
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="h-6 w-6 rounded border-slate-300 text-primario"
-              checked={contraste}
-              onChange={(e) => {
-                setContraste(e.target.checked);
-                aplicarAltoContraste(e.target.checked);
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => void salir()}
-            className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-rose-700"
-          >
-            <Icono nombre="logout" />
-            Cerrar sesión
-          </button>
-        </div>
-      </HojaInferior>
     </div>
   );
 }

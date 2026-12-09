@@ -4,3 +4,6 @@ export * from './snapshot.js';
 export * from './auth.js';
 export * from './archivos.js';
 export * from './eventos.js';
+export * from './catalogos.js';
+export * from './configuracion.js';
+export * from './usuarios.js';

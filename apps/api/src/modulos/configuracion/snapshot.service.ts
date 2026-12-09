@@ -8,7 +8,7 @@ import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 
 /** Parámetros cuyo valor es un monto o porcentaje: se conservan como texto decimal exacto. */
-const DECIMALES = new Set([
+export const DECIMALES: ReadonlySet<string> = new Set([
   'empresa.porcentaje',
   'motorista.porcentaje',
   'mantenimiento.porcentaje',

@@ -167,6 +167,23 @@ export class ClienteApi {
   patch<T>(ruta: string, cuerpo?: unknown, opciones: OpcionesSolicitud<T> = {}): Promise<T> {
     return this.solicitar('PATCH', ruta, { ...opciones, cuerpo });
   }
+
+  put<T>(ruta: string, cuerpo?: unknown, opciones: OpcionesSolicitud<T> = {}): Promise<T> {
+    return this.solicitar('PUT', ruta, { ...opciones, cuerpo });
+  }
+
+  /** Descarga un archivo (exportación .xlsx o PDF) con la sesión y devuelve el blob y su nombre. */
+  async descargar(ruta: string): Promise<{ blob: Blob; nombre: string }> {
+    const opciones = { cabeceras: { Accept: '*/*' } };
+    let respuesta = await this.enviar('GET', ruta, opciones);
+    if (respuesta.status === 401 && this.token !== null && (await this.renovar())) {
+      respuesta = await this.enviar('GET', ruta, opciones);
+    }
+    if (!respuesta.ok) throw await ClienteApi.error(respuesta);
+    const disposicion = respuesta.headers.get('Content-Disposition') ?? '';
+    const nombre = /filename="?([^";]+)"?/.exec(disposicion)?.[1] ?? 'descarga';
+    return { blob: await respuesta.blob(), nombre };
+  }
 }
 
 /** Cliente único de la aplicación. */

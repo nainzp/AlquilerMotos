@@ -1,6 +1,15 @@
-// Rutas de la oficina. Las pantallas O-02 a O-19 llegan con sus historias de usuario.
+// Rutas de la oficina. Cada pantalla exige leer su módulo (la API vuelve a validar cada llamada); las
+// pantallas que aún no tienen su historia muestran un estado vacío.
+import type { ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
+import { useSesion } from '../comun/sesion/ContextoSesion.js';
+import Auditoria from './administracion/Auditoria.js';
+import Usuarios from './administracion/Usuarios.js';
+import Duenos from './catalogos/Duenos.js';
+import Flota from './catalogos/Flota.js';
+import Personal from './catalogos/Personal.js';
+import TarifasParametros from './configuracion/TarifasParametros.js';
 import { LayoutOficina } from './LayoutOficina.js';
 import { entradaActiva } from './menu.js';
 
@@ -16,10 +25,73 @@ function PantallaPendiente() {
   );
 }
 
+/** Muestra la pantalla solo si el rol lee el módulo (matriz 3.3). */
+function ConPermiso({ modulo, children }: { modulo: string; children: ReactNode }) {
+  const { tienePermiso } = useSesion();
+  if (!tienePermiso(modulo as never, 'L')) {
+    return (
+      <EstadoVacio
+        icono="lock"
+        titulo="Sin acceso"
+        mensaje="Su rol no tiene permiso para consultar esta sección."
+      />
+    );
+  }
+  return <>{children}</>;
+}
+
 export default function RutasOficina() {
   return (
     <LayoutOficina>
       <Routes>
+        <Route
+          path="flota"
+          element={
+            <ConPermiso modulo="M03">
+              <Flota />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="duenos"
+          element={
+            <ConPermiso modulo="M04">
+              <Duenos />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="personal"
+          element={
+            <ConPermiso modulo="M05">
+              <Personal />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="configuracion"
+          element={
+            <ConPermiso modulo="M01">
+              <TarifasParametros />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="usuarios"
+          element={
+            <ConPermiso modulo="M02">
+              <Usuarios />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="auditoria"
+          element={
+            <ConPermiso modulo="M18">
+              <Auditoria />
+            </ConPermiso>
+          }
+        />
         <Route path="*" element={<PantallaPendiente />} />
       </Routes>
     </LayoutOficina>

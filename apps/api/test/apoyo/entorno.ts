@@ -171,3 +171,29 @@ export function cookieRenovacion(setCookie: string | string[] | undefined): stri
   if (!cookie) throw new Error('La respuesta no trae la cookie de renovación');
   return cookie.split(';')[0]!;
 }
+
+/** Carga los datos iniciales (db/semillas/01_catalogos.sql): medios, tipos, planes, tramos y parámetros. */
+export async function cargarSemillas(entorno: Pick<Entorno, 'db'>): Promise<void> {
+  const { readFile } = await import('node:fs/promises');
+  await entorno.db.query(
+    await readFile(new URL('../../../../db/semillas/01_catalogos.sql', import.meta.url), 'utf8'),
+  );
+}
+
+/** Crea un usuario del rol, ingresa y devuelve el usuario con la cabecera de autorización. */
+export async function conSesion(
+  entorno: Entorno,
+  rol: Rol,
+): Promise<UsuarioDePrueba & { auth: Record<string, string>; token: string; cookie: string }> {
+  const u = await crearUsuario(entorno.db, rol);
+  const { token, cookie } = await ingresar(entorno, u);
+  return { ...u, token, cookie, auth: { Authorization: `Bearer ${token}` } };
+}
+
+/** Fecha local de hoy en la zona del negocio (aaaa-mm-dd), con desplazamiento opcional en días. */
+export function fechaLocal(dias = 0): string {
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+  const d = new Date(`${hoy}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}

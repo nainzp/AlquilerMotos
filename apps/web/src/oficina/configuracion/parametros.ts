@@ -1,0 +1,134 @@
+// Descripción de cada parámetro para la pantalla O-16: rótulo, tipo de control y conversión del valor
+// escrito al tipo que valida la API (el mismo esquema del snapshot de la jornada).
+import type { ClaveParametro, ValorParametro } from '@malibu/contratos';
+
+export type TipoParametro = 'porcentaje' | 'monto' | 'entero' | 'booleano' | 'opcion';
+
+export interface DescripcionParametro {
+  rotulo: string;
+  tipo: TipoParametro;
+  grupo: 'Porcentajes' | 'Tarifas' | 'Gasolina y dron' | 'Planillera' | 'Reglas';
+  opciones?: readonly string[];
+}
+
+export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
+  'empresa.porcentaje': {
+    rotulo: 'Ingreso de la empresa',
+    tipo: 'porcentaje',
+    grupo: 'Porcentajes',
+  },
+  'motorista.porcentaje': {
+    rotulo: 'Comisión del motorista',
+    tipo: 'porcentaje',
+    grupo: 'Porcentajes',
+  },
+  'mantenimiento.porcentaje': {
+    rotulo: 'Fondo de mantenimiento (sobre el motorista)',
+    tipo: 'porcentaje',
+    grupo: 'Porcentajes',
+  },
+  'dron.porcentaje_empresa': {
+    rotulo: 'Empresa sobre el dron',
+    tipo: 'porcentaje',
+    grupo: 'Gasolina y dron',
+  },
+  'tarifa.valor_minuto': { rotulo: 'Valor del minuto adicional', tipo: 'monto', grupo: 'Tarifas' },
+  'tarifa.repite_bloque_60': {
+    rotulo: 'Cada 60 minutos completos se cobran como otro bloque',
+    tipo: 'booleano',
+    grupo: 'Tarifas',
+  },
+  'exceso.tolerancia_minutos': {
+    rotulo: 'Tolerancia de exceso (minutos)',
+    tipo: 'entero',
+    grupo: 'Tarifas',
+  },
+  'exceso.redondeo': {
+    rotulo: 'Redondeo del exceso',
+    tipo: 'opcion',
+    grupo: 'Tarifas',
+    opciones: ['arriba'],
+  },
+  'gasolina.precio_fijo_galon': {
+    rotulo: 'Precio fijo del galón',
+    tipo: 'monto',
+    grupo: 'Gasolina y dron',
+  },
+  'dron.recaudo_en_caja': {
+    rotulo: 'El dron se recauda en la caja',
+    tipo: 'booleano',
+    grupo: 'Gasolina y dron',
+  },
+  'planillera.redondeo_hora': {
+    rotulo: 'Hora incompleta de la planillera',
+    tipo: 'opcion',
+    grupo: 'Planillera',
+    opciones: ['arriba', 'abajo'],
+  },
+  'planillera.valor_hora_adicional': {
+    rotulo: 'Valor de cada hora adicional',
+    tipo: 'monto',
+    grupo: 'Planillera',
+  },
+  'motorista.retiene_ahorro': {
+    rotulo: 'La empresa retiene el ahorro del motorista',
+    tipo: 'booleano',
+    grupo: 'Reglas',
+  },
+  'liquidacion.base_negativa': {
+    rotulo: 'Base negativa',
+    tipo: 'opcion',
+    grupo: 'Reglas',
+    opciones: ['cargo_dueno'],
+  },
+  'caja.tolerancia': { rotulo: 'Tolerancia del cierre de caja', tipo: 'monto', grupo: 'Reglas' },
+  'alerta.minutos_previos': {
+    rotulo: 'Aviso antes de vencer (minutos)',
+    tipo: 'entero',
+    grupo: 'Reglas',
+  },
+  'salida.permite_sin_pago': {
+    rotulo: 'Permitir salida sin pago',
+    tipo: 'booleano',
+    grupo: 'Reglas',
+  },
+  'dueno.ve_preliminar': {
+    rotulo: 'El dueño ve la liquidación preliminar',
+    tipo: 'booleano',
+    grupo: 'Reglas',
+  },
+  'reapertura.dias_maximos': {
+    rotulo: 'Días máximos para reabrir',
+    tipo: 'entero',
+    grupo: 'Reglas',
+  },
+};
+
+const OPCIONES_TEXTO: Record<string, string> = {
+  arriba: 'Hacia arriba',
+  abajo: 'Hacia abajo',
+  cargo_dueno: 'La asume el dueño',
+};
+
+/** Valor legible en la tabla. */
+export function mostrarValor(clave: string, valor: ValorParametro): string {
+  const d = PARAMETROS[clave as ClaveParametro];
+  if (!d) return String(valor);
+  if (d.tipo === 'booleano') return valor === true ? 'Sí' : 'No';
+  if (d.tipo === 'porcentaje') return `${String(valor)} %`;
+  if (d.tipo === 'monto') return `$${Number(valor).toLocaleString('es-CO')}`;
+  if (d.tipo === 'opcion') return OPCIONES_TEXTO[String(valor)] ?? String(valor);
+  return String(valor);
+}
+
+export function textoOpcion(opcion: string): string {
+  return OPCIONES_TEXTO[opcion] ?? opcion;
+}
+
+/** Texto del formulario → valor que espera la API: decimales como texto, enteros y booleanos nativos. */
+export function valorParaApi(clave: ClaveParametro, texto: string): ValorParametro {
+  const d = PARAMETROS[clave];
+  if (d.tipo === 'booleano') return texto === 'true';
+  if (d.tipo === 'entero') return /^-?\d+$/.test(texto.trim()) ? Number(texto) : texto;
+  return texto.trim().replace(',', '.');
+}

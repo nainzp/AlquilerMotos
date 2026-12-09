@@ -1,7 +1,7 @@
 // T046 · Ingreso, renovación, salida y cambio de contraseña (RF-057, RF-058). Mensajes genéricos que
 // no revelan si el usuario existe; bloqueo de 15 min tras 5 fallos en 15 min.
 import { Inject, Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
+import { type SqlBool, sql } from 'kysely';
 import type { Rol } from '@malibu/contratos';
 import { BD, type BaseDatos } from '../../bd/conexion.js';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
@@ -43,16 +43,24 @@ export class AuthService {
     private readonly unidad: UnidadDeTrabajo,
   ) {}
 
-  /** Fallos recientes por nombre de usuario, exista o no (para no revelar cuáles existen). */
+  /**
+   * Fallos recientes por nombre de usuario, exista o no (para no revelar cuáles existen). Un
+   * desbloqueo del administrador (RF-057) deja sin efecto los fallos anteriores.
+   */
   private async fallosRecientes(usuario: string): Promise<number> {
+    const nombre = usuario.toLowerCase();
     const fila = await this.bd
       .selectFrom('auditoria.evento_seguridad')
       .select((eb) => eb.fn.countAll<string>().as('n'))
       .where('tipo', '=', 'login_fallido')
       // Los intentos rechazados por un bloqueo vigente no lo prolongan.
       .where(sql<string>`coalesce(detalle->>'motivo', '')`, '<>', 'bloqueado')
-      .where(sql<string>`lower(usuario_intentado)`, '=', usuario.toLowerCase())
+      .where(sql<string>`lower(usuario_intentado)`, '=', nombre)
       .where('ocurrido_en', '>', new Date(Date.now() - VENTANA_MS))
+      .where(
+        sql<SqlBool>`ocurrido_en > coalesce((SELECT max(d.ocurrido_en) FROM auditoria.evento_seguridad d
+          WHERE d.tipo = 'desbloqueo' AND lower(d.usuario_intentado) = ${nombre}), '-infinity')`,
+      )
       .executeTakeFirstOrThrow();
     return Number.parseInt(fila.n, 10);
   }

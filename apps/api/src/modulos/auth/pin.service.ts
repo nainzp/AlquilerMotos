@@ -1,0 +1,140 @@
+// T075 · PIN de playa (RF-059): cada usuario de playa fija un PIN de 6 dígitos (no trivial) con su
+// contraseña. En un dispositivo bloqueado, otro usuario de playa lo desbloquea con su usuario y PIN:
+// recibe su propia sesión y el cambio de operador queda auditado. Tras 5 PIN errados, solo la
+// contraseña completa vuelve a habilitar el PIN.
+import { Inject, Injectable } from '@nestjs/common';
+import { type SqlBool, sql } from 'kysely';
+import type { Rol } from '@malibu/contratos';
+import { BD, type BaseDatos } from '../../bd/conexion.js';
+import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
+import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
+import type { Origen } from './auth.service.js';
+import { ContrasenasService } from './contrasenas.service.js';
+import { TokensService } from './tokens.service.js';
+
+export const ROLES_PLAYA: readonly Rol[] = ['jefe_playa', 'planillero', 'motorista', 'vendedor'];
+export const MAX_FALLOS_PIN = 5;
+
+const PIN_INCORRECTO = () => new ErrorNegocio(401, 'PIN_INCORRECTO', 'Usuario o PIN incorrectos');
+
+export function exigirRolPlaya(usuario: UsuarioSesion): void {
+  if (!ROLES_PLAYA.includes(usuario.rol)) {
+    throw new ErrorAcceso('SIN_PERMISO', 'El PIN es solo para los usuarios de playa');
+  }
+}
+
+@Injectable()
+export class PinService {
+  constructor(
+    @Inject(BD) private readonly bd: BaseDatos,
+    private readonly unidad: UnidadDeTrabajo,
+    private readonly contrasenas: ContrasenasService,
+    private readonly tokens: TokensService,
+  ) {}
+
+  async fijar(usuario: UsuarioSesion, contrasena: string, pin: string): Promise<void> {
+    exigirRolPlaya(usuario);
+    const fila = await this.unidad.bd
+      .selectFrom('usuario')
+      .select('password_hash')
+      .where('id', '=', usuario.id)
+      .executeTakeFirstOrThrow();
+    if (!(await this.contrasenas.verificar(fila.password_hash, contrasena))) {
+      throw new ErrorNegocio(
+        422,
+        'CONTRASENA_ACTUAL_INCORRECTA',
+        'La contraseña actual no es correcta',
+      );
+    }
+    await this.unidad.bd
+      .updateTable('usuario')
+      .set({ pin_hash: await this.contrasenas.hash(pin), actualizado_por: usuario.id })
+      .where('id', '=', usuario.id)
+      .execute();
+  }
+
+  /** PIN errados desde el último ingreso con contraseña, desbloqueo por PIN o del administrador. */
+  private async fallos(usuarioId: string): Promise<number> {
+    const fila = await this.bd
+      .selectFrom('auditoria.evento_seguridad')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('tipo', '=', 'pin_fallido')
+      .where('usuario_id', '=', usuarioId)
+      .where(
+        sql<SqlBool>`ocurrido_en > coalesce((SELECT max(r.ocurrido_en) FROM auditoria.evento_seguridad r
+          WHERE r.usuario_id = ${usuarioId} AND r.tipo IN ('login_ok', 'pin_ok', 'desbloqueo')), '-infinity')`,
+      )
+      .executeTakeFirstOrThrow();
+    return Number(fila.n);
+  }
+
+  async desbloquear(operador: UsuarioSesion, nombreUsuario: string, pin: string, origen: Origen) {
+    exigirRolPlaya(operador);
+    const u = await this.bd
+      .selectFrom('usuario')
+      .select(['id', 'nombre_completo', 'rol', 'pin_hash', 'activo'])
+      .where('usuario', '=', nombreUsuario)
+      .executeTakeFirst();
+    const evento = { usuarioIntentado: nombreUsuario, ip: origen.ip, userAgent: origen.userAgent };
+    const habilitado = !!u && u.activo && ROLES_PLAYA.includes(u.rol) && !!u.pin_hash;
+    if (habilitado && (await this.fallos(u.id)) >= MAX_FALLOS_PIN) {
+      throw new ErrorNegocio(
+        401,
+        'PIN_BLOQUEADO',
+        'Demasiados intentos con el PIN: ingrese con su contraseña',
+      );
+    }
+    // Sin PIN o inexistente: igual se verifica contra un hash ficticio, con el mismo mensaje.
+    const valido = await this.contrasenas.verificar(habilitado ? u.pin_hash : null, pin);
+    if (!habilitado || !valido) {
+      await registrarEventoSeguridad(this.bd, {
+        ...evento,
+        tipo: 'pin_fallido',
+        usuarioId: u?.id ?? null,
+        detalle: { dispositivo_de: operador.id },
+      });
+      throw PIN_INCORRECTO();
+    }
+
+    const cambio = u.id !== operador.id;
+    const renovacion = await this.tokens.crearSesion({
+      usuarioId: u.id,
+      rol: u.rol,
+      dispositivoId: origen.dispositivoId,
+      ip: origen.ip,
+      userAgent: origen.userAgent,
+    });
+    const [empleado] = await this.bd
+      .selectFrom('empleado')
+      .select('id')
+      .where('usuario_id', '=', u.id)
+      .execute();
+    const acceso = await this.tokens.emitirAcceso({
+      id: u.id,
+      rol: u.rol,
+      sesionId: renovacion.sesionId,
+      empleadoId: empleado?.id ?? null,
+      duenoId: null,
+    });
+    await registrarEventoSeguridad(this.bd, { ...evento, tipo: 'pin_ok', usuarioId: u.id });
+    if (cambio) {
+      // El dispositivo pasa al nuevo operador: la sesión anterior se cierra.
+      await this.tokens.revocarFamiliaDe(operador.sesionId);
+      await registrarEventoSeguridad(this.bd, {
+        ...evento,
+        tipo: 'cambio_operador',
+        usuarioId: u.id,
+        detalle: { desde: operador.id },
+      });
+    }
+    return {
+      tokenAcceso: acceso.token,
+      expiraEn: acceso.expiraEn,
+      renovacion,
+      usuario: { id: u.id, nombre: u.nombre_completo, rol: u.rol },
+      cambio,
+    };
+  }
+}

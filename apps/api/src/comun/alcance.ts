@@ -1,7 +1,7 @@
 // T045 · Alcance «(p)»: filtros obligatorios por usuario, empleado o dueño en la API, nunca solo en la
 // interfaz (SRS 3.4-4, R-09).
-import { ErrorNegocio } from './errores.js';
-import type { Alcance } from './permisos.js';
+import { ErrorAcceso } from './errores.js';
+import { type Accion, type Alcance, type Modulo, alcanceDe } from './permisos.js';
 import type { UsuarioSesion } from './sesion.js';
 
 /** Vínculos de un registro con personas: quién lo creó, a qué empleado se asigna, de qué dueño es. */
@@ -25,7 +25,7 @@ export function exigirAlcance(
   registro: PropiedadRegistro,
 ): void {
   if (alcance === 'propio' && !esPropio(usuario, registro)) {
-    throw new ErrorNegocio(403, 'FUERA_DE_ALCANCE', 'El registro no está dentro de su alcance');
+    throw new ErrorAcceso('FUERA_DE_ALCANCE', 'El registro no está dentro de su alcance');
   }
 }
 
@@ -46,3 +46,10 @@ export function filtroPropio(
 
 /** UUID que no corresponde a ningún registro: un filtro con él no devuelve filas. */
 export const SIN_VINCULO = '00000000-0000-0000-0000-000000000000';
+
+/** Revisa un permiso dentro del endpoint (por ejemplo, exportar con `?formato=xlsx`). 403 registrado. */
+export function exigirPermiso(usuario: UsuarioSesion, modulo: Modulo, accion: Accion): Alcance {
+  const alcance = alcanceDe(usuario.rol, modulo, accion);
+  if (!alcance) throw new ErrorAcceso('SIN_PERMISO', 'No tiene permiso para esta acción');
+  return alcance;
+}

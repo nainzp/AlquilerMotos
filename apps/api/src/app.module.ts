@@ -14,11 +14,14 @@ import { CONFIG, type Configuracion } from './config.js';
 import { ConfigModule } from './config.module.js';
 import { InfraModule, type OpcionesInfra } from './infra/infra.module.js';
 import { ArchivosModule } from './modulos/archivos/archivos.module.js';
+import { AuditoriaModule } from './modulos/auditoria/auditoria.module.js';
+import { CatalogosModule } from './modulos/catalogos/catalogos.module.js';
 import { ConfiguracionModule } from './modulos/configuracion/configuracion.module.js';
 import { NotificacionesModule } from './modulos/notificaciones/notificaciones.module.js';
 import { AuthModule } from './modulos/auth/auth.module.js';
 import { AutenticacionGuard } from './modulos/auth/autenticacion.guard.js';
 import { SaludModule } from './modulos/salud/salud.module.js';
+import { UsuariosModule } from './modulos/usuarios/usuarios.module.js';
 import { TiempoRealModule } from './tiempo-real/tiempo-real.module.js';
 import { TrabajosModule } from './trabajos/trabajos.module.js';
 
@@ -62,6 +65,9 @@ export class AppModule {
         ArchivosModule,
         ConfiguracionModule,
         NotificacionesModule,
+        CatalogosModule,
+        UsuariosModule,
+        AuditoriaModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: FiltroErrores },

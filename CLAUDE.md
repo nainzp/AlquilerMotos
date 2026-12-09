@@ -6,19 +6,20 @@ Propuesta y diseño de un sistema de información que reemplaza la **planilla di
 
 ## Estado
 
-- Etapa: **propuesta y diseño**. No hay código ni stack montado. Hay repositorio git (rama `main`, sin commits todavía) y Spec Kit 1.0.7 inicializado (`.specify/`, skills `/speckit-*` en `.claude/skills/`, que está en `.gitignore`).
+- Etapa: **construcción** (al 9-dic-2026). Monorepo pnpm con `apps/api` (NestJS + Kysely), `apps/web` (PWA React), `packages/dominio` (motor de liquidación), `packages/contratos` (esquemas Zod compartidos) y `db/` (migraciones y semillas de PostgreSQL 16). Hechas las fases 1 y 2 de `tasks.md` (T001 a T061) y la fase 3, historia 1: catálogos, configuración con vigencia, usuarios, PIN de playa y auditoría (T062 a T083). Siguiente: fase 4, historia 2 (operación de playa). `pnpm verificar` corre lint, tipos y pruebas con cobertura (también como *hook* antes de cada commit).
+- Repositorio remoto: `origin` = https://github.com/nainzp/AlquilerMotos.git, ramas `main` y `001-gestion-alquiler-motos`. Spec Kit 1.0.7 inicializado (`.specify/`, skills `/speckit-*` en `.claude/skills/`, que está en `.gitignore`).
 - Plan vigente: **la propuesta comercial de 3 semanas** (ver "Alcance comercial").
 - Cliente: **Malibú Sky** (alquiler de embarcaciones). Las diapositivas todavía dicen `[Nombre del cliente]`.
 - Las ocho preguntas de validación ya tienen respuesta del cliente (`docs/Respuestas cuestionario Malibu Sky.pdf`, 6-dic-2026). De las dudas de interpretación, el cliente respondió A–H el 7-dic-2026 (y corrigió B ese mismo día) e I–L ese mismo día (`docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf`). No quedan dudas de interpretación abiertas; queda un detalle por definir, listado al final.
-- Antes de construir hace falta una reunión con el cliente para definir requisitos y recibir insumos (logos, formatos, etc.).
+- Falta registrar aquí la reunión con el cliente para recibir insumos (logos, formatos, datos reales de motos y dueños, que se cargan en la semana 1): si ya ocurrió, preguntar al usuario qué se acordó.
 
 ## Estructura de la carpeta
 
 | Ruta | Qué es |
 |---|---|
 | `docs/Propuesta Sistema de Alquiler Motos Acuaticas V1.pdf` | **Versión más reciente** de la propuesta comercial al cliente (12 láminas). Es la que manda sobre las otras si difieren. |
-| `docs/SRS_Sistema_Alquiler_Motos_Acuaticas.md` | **Especificación de requerimientos (SRS) v1.3, 7-dic-2026.** Documento base para diseño y desarrollo: RF-001 a RF-065, reglas RN-01 a RN-24, DDL PostgreSQL, pantallas, RNF y pruebas CP-01 a CP-25. Incorpora las respuestas A–H y la corrección de B, y en la v1.3 las decisiones D-2 (al reabrir, los servicios «liquidado» vuelven a «finalizado») y D-10 (la secretaria no anula cobros sin autorización del administrador). Manda sobre las presentaciones. |
-| `specs/001-gestion-alquiler-motos/` | **Plan de implementación de Spec Kit** (7-dic-2026), derivado del SRS v1.3: `spec.md`, `plan.md`, `research.md` (decisiones técnicas y vacíos D-1 a D-10 del SRS), `data-model.md`, `contracts/` y `quickstart.md`. Siguiente paso: `/speckit-tasks`. |
+| `docs/SRS_Sistema_Alquiler_Motos_Acuaticas.md` | **Especificación de requerimientos (SRS) v1.4, 7-dic-2026.** Documento base para diseño y desarrollo: RF-001 a RF-066, reglas RN-01 a RN-24, DDL PostgreSQL, pantallas, RNF y pruebas CP-01 a CP-25. Incorpora las respuestas A–H y la corrección de B; en la v1.3 las decisiones D-2 (al reabrir, los servicios «liquidado» vuelven a «finalizado») y D-10 (la secretaria no anula cobros sin autorización del administrador), y en la v1.4 las respuestas P-I a P-L (RF-066, registro de entregas del ahorro, queda fuera del alcance y se cotiza aparte). Manda sobre las presentaciones. |
+| `specs/001-gestion-alquiler-motos/` | **Plan de implementación de Spec Kit** (7-dic-2026), derivado del SRS: `spec.md`, `plan.md`, `research.md` (decisiones técnicas y vacíos D-1 a D-10 del SRS), `data-model.md`, `contracts/`, `quickstart.md` y `tasks.md` (fases 1 a 10; las tareas hechas van marcadas con `[X]`). |
 | `docs/Respuestas cuestionario Malibu Sky.pdf` | Respuestas del cliente a las ocho preguntas (6-dic-2026). **Fuente de verdad de las reglas de cálculo**: manda sobre las presentaciones y la propuesta. |
 | `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf` | Respuestas del cliente a las dudas I–L (7-dic-2026): bloques de 60 repetidos, planillera, fondo común y ahorro retenido. Misma jerarquía que el cuestionario. |
 | `docs/FORMATO DE PLANILLAS DIARIAS 2026.pdf.pdf` | La planilla de papel actual: fuente de verdad de los campos que el sistema debe cubrir. |

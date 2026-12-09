@@ -3,49 +3,28 @@
 // respuesta real contra el esquema. Un endpoint nuevo sin ejemplo aquí hace fallar la prueba: se vuelve
 // a correr al cerrar cada historia (plan.md, apps/api/test/contrato/).
 import { createHash } from 'node:crypto';
-import { RequestMethod } from '@nestjs/common';
-import { ModulesContainer } from '@nestjs/core';
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { SinContenido } from '@malibu/contratos';
+import { type Rol, SinContenido } from '@malibu/contratos';
 import {
   METADATO_PERMISO,
   METADATO_PUBLICO,
   METADATO_SOLO_SESION,
 } from '../../src/comun/permisos.js';
 import { ESQUEMA_RESPUESTA } from '../../src/comun/respuesta.decorator.js';
-import { crearUsuario, type Entorno, ingresar, levantarEntorno } from '../apoyo/entorno.js';
+import {
+  conSesion,
+  crearUsuario,
+  type Entorno,
+  fechaLocal,
+  ingresar,
+  levantarEntorno,
+} from '../apoyo/entorno.js';
+import { type Ruta, rutasRegistradas as rutasDeLaApp } from '../apoyo/rutas.js';
 
-/** Controlador o método de controlador (destino de los metadatos de Nest). */
-type Destino = object;
-
-interface Ruta {
-  clave: string;
-  controlador: Destino;
-  manejador: Destino;
-}
-
-/** Endpoints registrados en la aplicación, como «VERBO /ruta» sin el prefijo /api/v1. */
 function rutasRegistradas(entorno: Entorno): Ruta[] {
-  const rutas: Ruta[] = [];
-  for (const modulo of entorno.app.get(ModulesContainer).values()) {
-    for (const envoltura of modulo.controllers.values()) {
-      const controlador = envoltura.metatype as Destino & { prototype: Record<string, unknown> };
-      const base = String(Reflect.getMetadata('path', controlador) ?? '');
-      const proto = controlador.prototype;
-      for (const nombre of Object.getOwnPropertyNames(proto)) {
-        const manejador = proto[nombre];
-        if (nombre === 'constructor' || typeof manejador !== 'function') continue;
-        const verbo = Reflect.getMetadata('method', manejador) as RequestMethod | undefined;
-        if (verbo === undefined) continue;
-        const sub = String(Reflect.getMetadata('path', manejador) ?? '');
-        const ruta = `/${[base, sub].filter((p) => p && p !== '/').join('/')}`.replace(/\/+/g, '/');
-        rutas.push({ clave: `${RequestMethod[verbo]} ${ruta}`, controlador, manejador });
-      }
-    }
-  }
-  return rutas;
+  return rutasDeLaApp(entorno.app);
 }
 
 let e: Entorno;
@@ -64,6 +43,273 @@ const JPEG = new Uint8Array([
   0x01,
   ...Array(64).fill(3),
 ]);
+
+// Datos de ejemplo de la historia 1 (catálogos, configuración y usuarios) -----------------------
+let secuencia = 0;
+const k = () => String(++secuencia).padStart(3, '0');
+const como = async (rol: Rol) => (await conSesion(e, rol)).auth;
+
+async function duenoEjemplo(auth: Record<string, string>): Promise<Response> {
+  const r = await e
+    .http()
+    .post('/api/v1/duenos')
+    .set(auth)
+    .send({
+      nombre_completo: 'Dueño Ejemplo',
+      tipo_documento: 'CC',
+      numero_documento: `70${k()}01`,
+    });
+  return r;
+}
+
+async function motoEjemplo(auth: Record<string, string>): Promise<Response> {
+  const dueno = (await duenoEjemplo(auth)).body as { id: string };
+  const c = k();
+  const r = await e
+    .http()
+    .post('/api/v1/motos')
+    .set(auth)
+    .send({
+      nombre: `EJEMPLO ${c}`,
+      codigo: `EJ${c}`,
+      dueno_id: dueno.id,
+      capacidad_tanque_gal: '16',
+    });
+  return r;
+}
+
+async function empleadoEjemplo(auth: Record<string, string>): Promise<Response> {
+  const r = await e
+    .http()
+    .post('/api/v1/empleados')
+    .set(auth)
+    .send({
+      nombre_completo: 'Empleado Ejemplo',
+      tipo_documento: 'CC',
+      numero_documento: `80${k()}02`,
+      cargo: 'motorista',
+    });
+  return r;
+}
+
+async function catalogoEjemplo(auth: Record<string, string>, ruta: string, extra = {}) {
+  const r = await e
+    .http()
+    .post(`/api/v1/${ruta}`)
+    .set(auth)
+    .send({ codigo: `ej${k()}`, nombre: `Ejemplo ${k()}`, ...extra });
+  return r.body as { id: number };
+}
+
+async function planEjemplo(auth: Record<string, string>) {
+  return e
+    .http()
+    .post('/api/v1/planes')
+    .set(auth)
+    .send({
+      nombre: 'Plan ejemplo',
+      minutos: 100 + secuencia++,
+      valor: '150000',
+      vigente_desde: fechaLocal(1),
+    });
+}
+
+const crud = (
+  ruta: string,
+  crear: (a: Record<string, string>) => Promise<Response>,
+  cambio: object,
+) => ({
+  [`GET /${ruta}`]: async () => {
+    const auth = await como('secretaria');
+    await crear(auth);
+    return e.http().get(`/api/v1/${ruta}`).set(auth);
+  },
+  [`GET /${ruta}/:id`]: async () => {
+    const auth = await como('administrador');
+    return e
+      .http()
+      .get(`/api/v1/${ruta}/${(await crear(auth)).body.id}`)
+      .set(auth);
+  },
+  [`POST /${ruta}`]: async () => crear(await como('administrador')),
+  [`PATCH /${ruta}/:id`]: async () => {
+    const auth = await como('administrador');
+    return e
+      .http()
+      .patch(`/api/v1/${ruta}/${(await crear(auth)).body.id}`)
+      .set(auth)
+      .send(cambio);
+  },
+  [`POST /${ruta}/:id/inactivar`]: async () => {
+    const auth = await como('administrador');
+    return e
+      .http()
+      .post(`/api/v1/${ruta}/${(await crear(auth)).body.id}/inactivar`)
+      .set(auth);
+  },
+});
+
+const catalogoSimple = (ruta: string, extra: object, cambio: object) => ({
+  [`GET /${ruta}`]: async () => {
+    const auth = await como('administrador');
+    await catalogoEjemplo(auth, ruta, extra);
+    return e
+      .http()
+      .get(`/api/v1/${ruta}?estado=activos`)
+      .set(await como('jefe_playa'));
+  },
+  [`POST /${ruta}`]: async () =>
+    e
+      .http()
+      .post(`/api/v1/${ruta}`)
+      .set(await como('administrador'))
+      .send({ codigo: `ej${k()}`, nombre: `Ejemplo ${k()}`, ...extra }),
+  [`PATCH /${ruta}/:id`]: async () => {
+    const auth = await como('administrador');
+    const { id } = await catalogoEjemplo(auth, ruta, extra);
+    return e.http().patch(`/api/v1/${ruta}/${id}`).set(auth).send(cambio);
+  },
+});
+
+async function usuarioEjemplo(auth: Record<string, string>) {
+  const r = await e
+    .http()
+    .post('/api/v1/usuarios')
+    .set(auth)
+    .send({ usuario: `ejemplo.${k()}`, nombre_completo: 'Usuario Ejemplo', rol: 'secretaria' });
+  return r;
+}
+
+const EJEMPLOS_HISTORIA_1: Record<string, () => Promise<Response>> = {
+  ...crud('duenos', duenoEjemplo, { telefono: '3001234567' }),
+  ...crud('motos', motoEjemplo, { horometro: '12.5' }),
+  ...crud('empleados', empleadoEjemplo, { telefono: '3009876543' }),
+  ...catalogoSimple('medios-pago', { es_efectivo: false }, { activo: false }),
+  ...catalogoSimple(
+    'tipos-gasto',
+    { columna_liquidacion: 'otros_playa' },
+    { nombre: 'Otro nombre' },
+  ),
+  ...catalogoSimple('tipos-novedad', { requiere_foto: true }, { permite_ajuste_valor: true }),
+  'GET /planes': async () => {
+    await planEjemplo(await como('administrador'));
+    return e
+      .http()
+      .get('/api/v1/planes')
+      .set(await como('vendedor'));
+  },
+  'POST /planes': async () => planEjemplo(await como('administrador')),
+  'POST /planes/:id/inactivar': async () => {
+    const auth = await como('administrador');
+    const plan = await planEjemplo(auth);
+    return e.http().post(`/api/v1/planes/${plan.body.id}/inactivar`).set(auth);
+  },
+  'GET /parametros': async () => {
+    const auth = await como('administrador');
+    await e
+      .http()
+      .post('/api/v1/parametros')
+      .set(auth)
+      .send({ clave: 'caja.tolerancia', valor: '500', vigente_desde: fechaLocal(3) });
+    return e
+      .http()
+      .get('/api/v1/parametros')
+      .set(await como('secretaria'));
+  },
+  'POST /parametros': async () =>
+    e
+      .http()
+      .post('/api/v1/parametros')
+      .set(await como('administrador'))
+      .send({ clave: 'exceso.redondeo', valor: 'arriba', vigente_desde: fechaLocal(4) }),
+  'GET /tramos-planillera': async () =>
+    e
+      .http()
+      .get('/api/v1/tramos-planillera')
+      .set(await como('jefe_playa')),
+  'POST /tramos-planillera': async () =>
+    e
+      .http()
+      .post('/api/v1/tramos-planillera')
+      .set(await como('administrador'))
+      .send({
+        vigente_desde: fechaLocal(6),
+        tramos: [
+          { desde: 1, hasta: 180, valor: '35000' },
+          { desde: 181, hasta: 240, valor: '50000' },
+        ],
+      }),
+  'GET /usuarios': async () =>
+    e
+      .http()
+      .get('/api/v1/usuarios?rol=secretaria')
+      .set(await como('administrador')),
+  'GET /usuarios/:id': async () => {
+    const otro = await conSesion(e, 'dueno');
+    return e
+      .http()
+      .get(`/api/v1/usuarios/${otro.id}`)
+      .set(await como('administrador'));
+  },
+  'POST /usuarios': async () => usuarioEjemplo(await como('administrador')),
+  'PATCH /usuarios/:id': async () => {
+    const auth = await como('administrador');
+    const creado = await usuarioEjemplo(auth);
+    return e
+      .http()
+      .patch(`/api/v1/usuarios/${creado.body.usuario.id}`)
+      .set(auth)
+      .send({ telefono: '3011112233' });
+  },
+  'POST /usuarios/:id/restablecer-clave': async () => {
+    const otro = await crearUsuario(e.db, 'vendedor');
+    return e
+      .http()
+      .post(`/api/v1/usuarios/${otro.id}/restablecer-clave`)
+      .set(await como('administrador'));
+  },
+  'POST /usuarios/:id/cerrar-sesiones': async () => {
+    const otro = await crearUsuario(e.db, 'vendedor');
+    return e
+      .http()
+      .post(`/api/v1/usuarios/${otro.id}/cerrar-sesiones`)
+      .set(await como('administrador'));
+  },
+  'POST /usuarios/:id/desbloquear': async () => {
+    const otro = await crearUsuario(e.db, 'vendedor');
+    return e
+      .http()
+      .post(`/api/v1/usuarios/${otro.id}/desbloquear`)
+      .set(await como('administrador'));
+  },
+  'GET /auditoria': async () => {
+    const auth = await como('administrador');
+    await duenoEjemplo(auth);
+    return e.http().get('/api/v1/auditoria?tabla=dueno&accion=I').set(auth);
+  },
+  'GET /auditoria/eventos-seguridad': async () =>
+    e
+      .http()
+      .get('/api/v1/auditoria/eventos-seguridad?tipo=login_ok')
+      .set(await como('administrador')),
+  'PUT /auth/pin': async () => {
+    const u = await conSesion(e, 'motorista');
+    return e
+      .http()
+      .put('/api/v1/auth/pin')
+      .set(u.auth)
+      .send({ contrasena: u.clave, pin: '582941' });
+  },
+  'POST /auth/pin/desbloquear': async () => {
+    const u = await conSesion(e, 'planillero');
+    await e.http().put('/api/v1/auth/pin').set(u.auth).send({ contrasena: u.clave, pin: '730194' });
+    return e
+      .http()
+      .post('/api/v1/auth/pin/desbloquear')
+      .set(await como('jefe_playa'))
+      .send({ usuario: u.usuario, pin: '730194' });
+  },
+};
 
 /** Llamada de ejemplo de cada endpoint con un rol permitido. */
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
@@ -105,6 +351,7 @@ const EJEMPLOS: Record<string, () => Promise<Response>> = {
     await e.http().post(`/api/v1/archivos/${respuesta.body.archivo_id}/confirmar`).set(auth);
     return e.http().get(`/api/v1/archivos/${respuesta.body.archivo_id}/url`).set(auth);
   },
+  ...EJEMPLOS_HISTORIA_1,
 };
 
 async function archivoSolicitado() {
