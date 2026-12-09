@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { type MedioPagoBreve, ResultadoPago, ServicioDetalle } from '@malibu/contratos';
 import { api } from '../comun/api/cliente.js';
-import { subirArchivo } from '../comun/archivos.js';
+import { subirArchivo } from '../comun/imagenes/subirArchivo.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';

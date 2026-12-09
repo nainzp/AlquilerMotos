@@ -308,6 +308,16 @@ export class ServiciosLectura {
     return filas.map((p) => armarPago(p));
   }
 
+  /** Pagos de varios registros del dron (T110), en orden de registro. */
+  async pagosDeDron(registroIds: readonly string[]): Promise<PagoRespuesta[]> {
+    if (registroIds.length === 0) return [];
+    const filas = await this.consultaPagos()
+      .where('p.registro_dron_id', 'in', registroIds)
+      .orderBy('p.registrado_en')
+      .execute();
+    return filas.map((p) => armarPago(p));
+  }
+
   async pago(id: string): Promise<PagoRespuesta> {
     const p = await this.consultaPagos().where('p.id', '=', id).executeTakeFirst();
     if (!p) throw noEncontrado('El pago');

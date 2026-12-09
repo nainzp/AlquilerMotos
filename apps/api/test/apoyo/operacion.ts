@@ -102,3 +102,60 @@ export async function medio(e: Entorno, codigo: string): Promise<number> {
   );
   return rows[0]!.id;
 }
+
+/** Esperado de caja de un medio en la jornada (vista v_esperado_caja), como número de pesos. */
+export async function esperado(e: Entorno, jornadaId: string, medioId: number): Promise<number> {
+  const { rows } = await e.db.query<{ v: string | null }>(
+    `SELECT valor_esperado::text AS v FROM alquiler.v_esperado_caja
+     WHERE jornada_id = $1 AND medio_pago_id = $2`,
+    [jornadaId, medioId],
+  );
+  return Number(rows[0]?.v ?? 0);
+}
+
+/** JPEG mínimo válido (magic bytes) para las cargas de prueba. */
+export const JPEG_PRUEBA = new Uint8Array([
+  0xff,
+  0xd8,
+  0xff,
+  0xe0,
+  0x00,
+  0x10,
+  0x4a,
+  0x46,
+  0x49,
+  0x46,
+  0x00,
+  0x01,
+  ...Array(64).fill(7),
+]);
+
+/** Solicita, sube y confirma un archivo; devuelve su id. */
+export async function subirArchivo(
+  e: Entorno,
+  s: Sesion,
+  tipo: 'foto_novedad' | 'recibo_tanqueo' | 'soporte_gasto' | 'comprobante_pago',
+): Promise<string> {
+  const { createHash } = await import('node:crypto');
+  const contenido = new Uint8Array([...JPEG_PRUEBA, Math.floor(Math.random() * 255)]);
+  const solicitud = await e
+    .http()
+    .post('/api/v1/archivos/solicitud')
+    .set(s.auth)
+    .send({
+      tipo,
+      mime: 'image/jpeg',
+      tamano_bytes: contenido.byteLength,
+      sha256: createHash('sha256').update(contenido).digest('hex'),
+    });
+  if (solicitud.status !== 201)
+    throw new Error(`Solicitud fallida (${solicitud.status}): ${JSON.stringify(solicitud.body)}`);
+  e.almacen.subir(solicitud.body.url_put as string, contenido);
+  const r = await e
+    .http()
+    .post(`/api/v1/archivos/${solicitud.body.archivo_id as string}/confirmar`)
+    .set(s.auth);
+  if (r.status !== 200 && r.status !== 201)
+    throw new Error(`Confirmación fallida (${r.status}): ${JSON.stringify(r.body)}`);
+  return solicitud.body.archivo_id as string;
+}

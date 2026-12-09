@@ -1,7 +1,7 @@
 // T055 · Tabla con paginación completa (SRS 7.1): primera, anterior, números, siguiente, última y tamaño
 // de página 10/25/50. Cifras a la derecha con tabular-nums. Las tablas anchas se desplazan dentro de
 // su contenedor (RNF-12).
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Icono } from './Icono.js';
 
 export interface Columna<T> {
@@ -120,9 +120,9 @@ export function Tabla<T>({
         <div className="flex items-center gap-1">
           {boton(1, <Icono nombre="first_page" />, 'Primera página')}
           {boton(pagina - 1, <Icono nombre="chevron_left" />, 'Página anterior')}
-          {paginasVisibles(pagina, totalPaginas).map((n) =>
-            boton(n, n, `Página ${n}`, n === pagina),
-          )}
+          {paginasVisibles(pagina, totalPaginas).map((n) => (
+            <Fragment key={n}>{boton(n, n, `Página ${n}`, n === pagina)}</Fragment>
+          ))}
           {boton(pagina + 1, <Icono nombre="chevron_right" />, 'Página siguiente')}
           {boton(totalPaginas, <Icono nombre="last_page" />, 'Última página')}
         </div>

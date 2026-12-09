@@ -512,6 +512,187 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
   },
 };
 
+// Datos de ejemplo de la historia 3 (gasolina, gastos, novedades y dron) ------------------------
+async function tanqueoEjemplo(registra: 'planillero' | 'jefe' = 'planillero') {
+  const fl = await laFlota();
+  await laJornada();
+  return e
+    .http()
+    .post('/api/v1/tanqueos')
+    .set(fl[registra].auth)
+    .send({ id: randomUUID(), moto_id: fl.motos[5]!.id, galones: '2.5' });
+}
+
+async function compraEjemplo() {
+  await laJornada();
+  return e
+    .http()
+    .post('/api/v1/compras-gasolina')
+    .set(await como('secretaria'))
+    .send({ galones: '20', valor: '330000', proveedor: 'Estación ejemplo' });
+}
+
+async function gastoEjemplo() {
+  const fl = await laFlota();
+  await laJornada();
+  const { rows } = await e.db.query<{ id: number }>(
+    `SELECT id FROM alquiler.tipo_gasto WHERE codigo = 'otros_playa'`,
+  );
+  return e
+    .http()
+    .post('/api/v1/gastos')
+    .set(fl.planillero.auth)
+    .send({
+      id: randomUUID(),
+      tipo_gasto_id: rows[0]!.id,
+      moto_id: fl.motos[5]!.id,
+      valor: '10000',
+      descripcion: 'Parqueadero de la moto',
+      medio_pago_id: await medio(e, 'efectivo'),
+    });
+}
+
+async function novedadEjemplo() {
+  const fl = await laFlota();
+  await laJornada();
+  const { rows } = await e.db.query<{ id: number }>(
+    `SELECT id FROM alquiler.tipo_novedad WHERE codigo = 'otro'`,
+  );
+  return e.http().post('/api/v1/novedades').set(fl.planillero.auth).send({
+    id: randomUUID(),
+    tipo_novedad_id: rows[0]!.id,
+    moto_id: fl.motos[5]!.id,
+    descripcion: 'Falta un chaleco salvavidas',
+  });
+}
+
+async function dronEjemplo() {
+  await laJornada();
+  return e
+    .http()
+    .post('/api/v1/registros-dron')
+    .set(await como('secretaria'))
+    .send({
+      operador_nombre: 'Operador ejemplo',
+      valor_producido: '100000',
+      pagos: [{ id: randomUUID(), medio_pago_id: await medio(e, 'efectivo'), valor: '100000' }],
+    });
+}
+
+const EJEMPLOS_HISTORIA_3: Record<string, () => Promise<Response>> = {
+  'PATCH /tanqueos/motos/:moto_id': async () => {
+    const fl = await laFlota();
+    await laJornada();
+    return e
+      .http()
+      .patch(`/api/v1/tanqueos/motos/${fl.motos[5]!.id}`)
+      .set(fl.planillero.auth)
+      .send({ tanqueando: false });
+  },
+  'POST /tanqueos': () => tanqueoEjemplo(),
+  'GET /tanqueos': async () => {
+    await tanqueoEjemplo();
+    return e
+      .http()
+      .get(`/api/v1/tanqueos?jornada_id=${await jornadaId()}`)
+      .set(await como('secretaria'));
+  },
+  'POST /tanqueos/:id/aprobar': async () => {
+    const t = await tanqueoEjemplo('planillero');
+    return e
+      .http()
+      .post(`/api/v1/tanqueos/${t.body.id}/aprobar`)
+      .set((await laFlota()).jefe.auth);
+  },
+  'POST /tanqueos/:id/anular': async () => {
+    const t = await tanqueoEjemplo('planillero');
+    return e
+      .http()
+      .post(`/api/v1/tanqueos/${t.body.id}/anular`)
+      .set(await como('administrador'))
+      .send({ motivo: 'Tanqueo registrado dos veces' });
+  },
+  'POST /compras-gasolina': () => compraEjemplo(),
+  'GET /compras-gasolina': async () => {
+    await compraEjemplo();
+    return e
+      .http()
+      .get('/api/v1/compras-gasolina')
+      .set(await como('jefe_playa'));
+  },
+  'POST /compras-gasolina/:id/anular': async () => {
+    const c = await compraEjemplo();
+    return e
+      .http()
+      .post(`/api/v1/compras-gasolina/${c.body.id}/anular`)
+      .set(await como('administrador'))
+      .send({ motivo: 'Compra registrada en la jornada equivocada' });
+  },
+  'GET /jornadas/:id/gasolina': async () => {
+    await tanqueoEjemplo();
+    return e
+      .http()
+      .get(`/api/v1/jornadas/${await jornadaId()}/gasolina`)
+      .set(await como('secretaria'));
+  },
+  'PUT /jornadas/:id/precio-real-galon': async () => {
+    await compraEjemplo();
+    return e
+      .http()
+      .put(`/api/v1/jornadas/${await jornadaId()}/precio-real-galon`)
+      .set(await como('secretaria'))
+      .send({ precio: '16000', motivo: 'Precio informado por la estación' });
+  },
+  'POST /gastos': () => gastoEjemplo(),
+  'GET /gastos': async () => {
+    await gastoEjemplo();
+    return e
+      .http()
+      .get(`/api/v1/gastos?jornada_id=${await jornadaId()}`)
+      .set(await como('secretaria'));
+  },
+  'POST /gastos/:id/anular': async () => {
+    const g = await gastoEjemplo();
+    return e
+      .http()
+      .post(`/api/v1/gastos/${g.body.id}/anular`)
+      .set(await como('administrador'))
+      .send({ motivo: 'Gasto registrado dos veces' });
+  },
+  'POST /novedades': () => novedadEjemplo(),
+  'GET /novedades': async () => {
+    await novedadEjemplo();
+    return e
+      .http()
+      .get('/api/v1/novedades?estado=todas')
+      .set(await como('administrador'));
+  },
+  'POST /novedades/:id/resolver': async () => {
+    const n = await novedadEjemplo();
+    return e
+      .http()
+      .post(`/api/v1/novedades/${n.body.id}/resolver`)
+      .set((await laFlota()).jefe.auth)
+      .send({ decision: 'aprobar', comentario: 'Se repuso el chaleco' });
+  },
+  'POST /registros-dron': () => dronEjemplo(),
+  'GET /registros-dron': async () => {
+    await dronEjemplo();
+    return e
+      .http()
+      .get(`/api/v1/registros-dron?jornada_id=${await jornadaId()}`)
+      .set(await como('jefe_playa'));
+  },
+  'POST /registros-dron/:id/anular': async () => {
+    const r = await dronEjemplo();
+    return e
+      .http()
+      .post(`/api/v1/registros-dron/${r.body.id}/anular`)
+      .set(await como('administrador'))
+      .send({ motivo: 'Registro del dron duplicado' });
+  },
+};
+
 /** Llamada de ejemplo de cada endpoint con un rol permitido. */
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
   'GET /salud': () => e.http().get('/api/v1/salud'),
@@ -554,6 +735,7 @@ const EJEMPLOS: Record<string, () => Promise<Response>> = {
   },
   ...EJEMPLOS_HISTORIA_1,
   ...EJEMPLOS_HISTORIA_2,
+  ...EJEMPLOS_HISTORIA_3,
 };
 
 async function archivoSolicitado() {

@@ -49,11 +49,11 @@ export class PagosService {
       };
     }
     if (!p.servicio_id) {
-      // Los cobros del dron llegan con la historia 3 (registro del dron, RF-031).
+      // Los cobros del dron se registran con su registro, en la misma transacción (RF-030, T110).
       throw new ErrorNegocio(
         422,
-        'DRON_NO_DISPONIBLE',
-        'El cobro del dron todavía no está disponible',
+        'PAGO_DRON_EN_REGISTRO',
+        'Los cobros del dron se registran junto con el registro del dron',
       );
     }
     // Bloquea el servicio: dos cobros simultáneos no superan juntos el saldo.

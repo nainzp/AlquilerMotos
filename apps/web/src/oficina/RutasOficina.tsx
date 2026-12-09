@@ -10,6 +10,9 @@ import Duenos from './catalogos/Duenos.js';
 import Flota from './catalogos/Flota.js';
 import Personal from './catalogos/Personal.js';
 import TarifasParametros from './configuracion/TarifasParametros.js';
+import Dron from './dron/Dron.js';
+import Gasolina from './gasolina/Gasolina.js';
+import GastosNovedades from './gastos/GastosNovedades.js';
 import Servicios from './servicios/Servicios.js';
 import { LayoutOficina } from './LayoutOficina.js';
 import { entradaActiva } from './menu.js';
@@ -82,6 +85,30 @@ export default function RutasOficina() {
           element={
             <ConPermiso modulo="M07">
               <Servicios />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="gasolina"
+          element={
+            <ConPermiso modulo="M10">
+              <Gasolina />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="gastos-novedades"
+          element={
+            <ConPermiso modulo="M12">
+              <GastosNovedades />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="dron"
+          element={
+            <ConPermiso modulo="M13">
+              <Dron />
             </ConPermiso>
           }
         />

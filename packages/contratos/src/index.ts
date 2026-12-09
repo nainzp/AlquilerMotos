@@ -10,3 +10,8 @@ export * from './usuarios.js';
 export * from './pagos.js';
 export * from './servicios.js';
 export * from './jornadas.js';
+export * from './registros.js';
+export * from './gasolina.js';
+export * from './gastos.js';
+export * from './novedades.js';
+export * from './dron.js';

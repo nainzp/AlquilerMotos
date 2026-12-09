@@ -25,6 +25,10 @@ import { UsuariosModule } from './modulos/usuarios/usuarios.module.js';
 import { JornadasModule } from './modulos/jornadas/jornadas.module.js';
 import { PagosModule } from './modulos/pagos/pagos.module.js';
 import { ServiciosModule } from './modulos/servicios/servicios.module.js';
+import { GasolinaModule } from './modulos/gasolina/gasolina.module.js';
+import { GastosModule } from './modulos/gastos/gastos.module.js';
+import { NovedadesModule } from './modulos/novedades/novedades.module.js';
+import { DronModule } from './modulos/dron/dron.module.js';
 import { PlanificadorModule } from './planificador/planificador.module.js';
 import { TiempoRealModule } from './tiempo-real/tiempo-real.module.js';
 import { TrabajosModule } from './trabajos/trabajos.module.js';
@@ -75,6 +79,10 @@ export class AppModule {
         JornadasModule,
         ServiciosModule,
         PagosModule,
+        GasolinaModule,
+        GastosModule,
+        NovedadesModule,
+        DronModule,
         PlanificadorModule,
       ],
       providers: [

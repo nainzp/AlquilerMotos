@@ -1,4 +1,4 @@
-// Rutas de la playa, con el bloqueo por inactividad y PIN (RF-059). M-02 a M-06 son de la historia 2;
+// Rutas de la playa, con el bloqueo por inactividad y PIN (RF-059). M-02 a M-06 son de la historia 2 y M-07 a M-09, de la 3;
 // las demás llegan con sus historias de usuario.
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -6,10 +6,14 @@ import { LayoutPlaya, PESTANAS_PLAYA } from './LayoutPlaya.js';
 import AbrirJornada from './AbrirJornada.js';
 import Cobro from './Cobro.js';
 import DetalleServicio from './DetalleServicio.js';
+import Gasto from './Gasto.js';
 import Mas from './Mas.js';
+import Novedad from './Novedad.js';
 import NuevoAlquiler from './NuevoAlquiler.js';
 import PlayaHoy from './PlayaHoy.js';
+import Registrar from './Registrar.js';
 import ServiciosHoy from './ServiciosHoy.js';
+import Tanqueo from './Tanqueo.js';
 import { BloqueoPin } from './sesion/BloqueoPin.js';
 
 function PantallaPendiente() {
@@ -37,6 +41,10 @@ export default function RutasPlaya() {
           <Route path="servicios" element={<ServiciosHoy />} />
           <Route path="servicios/:id" element={<DetalleServicio />} />
           <Route path="servicios/:id/cobro" element={<Cobro />} />
+          <Route path="registrar" element={<Registrar />} />
+          <Route path="registrar/tanqueo" element={<Tanqueo />} />
+          <Route path="registrar/gasto" element={<Gasto />} />
+          <Route path="registrar/novedad" element={<Novedad />} />
           <Route path="mas" element={<Mas />} />
           <Route path="*" element={<PantallaPendiente />} />
         </Routes>

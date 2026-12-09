@@ -244,7 +244,7 @@ export class JornadasService {
   async estado(): Promise<EstadoJornadaActual> {
     const bd = this.unidad.bd;
     const vigente = await jornadaActual(bd, this.hoy());
-    const [jornada, motos, servicios, medios] = await Promise.all([
+    const [jornada, motos, servicios, medios, tiposGasto, tiposNovedad] = await Promise.all([
       this.obtener(vigente.id),
       motosDeJornada(bd, vigente.id),
       this.lectura.deJornada(vigente.id),
@@ -253,6 +253,18 @@ export class JornadasService {
         .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia'])
         .where('activo', '=', true)
         .orderBy('orden')
+        .orderBy('id')
+        .execute(),
+      bd
+        .selectFrom('tipo_gasto')
+        .select(['id', 'codigo', 'nombre', 'columna_liquidacion'])
+        .where('activo', '=', true)
+        .orderBy('id')
+        .execute(),
+      bd
+        .selectFrom('tipo_novedad')
+        .select(['id', 'codigo', 'nombre', 'requiere_foto', 'permite_ajuste_valor'])
+        .where('activo', '=', true)
         .orderBy('id')
         .execute(),
     ]);
@@ -280,6 +292,11 @@ export class JornadasService {
       snapshot: vigente.snapshot,
       alertas,
       medios_pago: medios,
+      tipos_gasto: tiposGasto.map((t) => ({
+        ...t,
+        columna_liquidacion: t.columna_liquidacion as 'otros_playa' | 'almuerzo' | null,
+      })),
+      tipos_novedad: tiposNovedad,
       hora_servidor: new Date(ahora).toISOString(),
       version: jornada.version,
     };

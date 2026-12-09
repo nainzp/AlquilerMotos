@@ -12,6 +12,8 @@ import {
 import { SobreEvento } from './eventos.js';
 import { SnapshotJornada } from './snapshot.js';
 import { AlertaCronometro, ServicioRespuesta } from './servicios.js';
+import { TipoGastoBreve } from './gastos.js';
+import { TipoNovedadBreve } from './novedades.js';
 
 /** Motivo de una acción excepcional (apertura forzada, anulación, corrección): 15 a 500 caracteres. */
 export const Motivo = z
@@ -87,6 +89,9 @@ export const EstadoJornadaActual = z.object({
   snapshot: SnapshotJornada,
   alertas: z.array(AlertaCronometro),
   medios_pago: z.array(MedioPagoBreve),
+  /** Catálogos activos para registrar gastos y novedades en playa (M-08, M-09). */
+  tipos_gasto: z.array(TipoGastoBreve),
+  tipos_novedad: z.array(TipoNovedadBreve),
   hora_servidor: Instante,
   version: z.number().int(),
 });

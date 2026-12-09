@@ -235,7 +235,7 @@ export default function DetalleServicio() {
             tactil
             variante="secundario"
             icono="report"
-            onClick={() => navegar(`/playa/registrar?servicio=${s.id}`)}
+            onClick={() => navegar(`/playa/registrar/novedad?servicio=${s.id}`)}
           >
             Reportar novedad
           </Boton>

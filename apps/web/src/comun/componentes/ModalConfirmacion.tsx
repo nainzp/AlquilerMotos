@@ -10,6 +10,10 @@ export interface PropsModalConfirmacion {
   textoConfirmar?: string;
   variante?: VarianteBoton;
   pedirMotivo?: boolean;
+  /** Mínimo de caracteres del motivo (por defecto 10; las anulaciones de RN-18 piden 15). */
+  motivoMinimo?: number;
+  /** Rótulo del campo de texto («Motivo», «Comentario»). */
+  etiquetaMotivo?: string;
   cargando?: boolean;
   alConfirmar: (motivo: string | null) => void;
   alCancelar: () => void;
@@ -24,6 +28,8 @@ export function ModalConfirmacion({
   textoConfirmar = 'Confirmar',
   variante = 'primario',
   pedirMotivo,
+  motivoMinimo = MOTIVO_MINIMO,
+  etiquetaMotivo = 'Motivo',
   cargando,
   alConfirmar,
   alCancelar,
@@ -42,7 +48,7 @@ export function ModalConfirmacion({
   }, [abierto, alCancelar]);
 
   if (!abierto) return null;
-  const motivoValido = !pedirMotivo || motivo.trim().length >= MOTIVO_MINIMO;
+  const motivoValido = !pedirMotivo || motivo.trim().length >= motivoMinimo;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 backdrop-blur-sm sm:items-center">
       <div
@@ -59,14 +65,14 @@ export function ModalConfirmacion({
         <p className="mt-2 text-sm text-slate-600">{resumen}</p>
         {pedirMotivo ? (
           <label className="mt-4 block text-sm">
-            <span className="font-medium text-slate-700">Motivo</span>
+            <span className="font-medium text-slate-700">{etiquetaMotivo}</span>
             <textarea
               className="mt-1 w-full rounded-lg border-slate-300 text-sm"
               rows={3}
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
             />
-            <span className="text-xs text-slate-500">Mínimo {MOTIVO_MINIMO} caracteres.</span>
+            <span className="text-xs text-slate-500">Mínimo {motivoMinimo} caracteres.</span>
           </label>
         ) : null}
         <div className="mt-6 flex justify-end gap-2">
