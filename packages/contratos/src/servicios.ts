@@ -1,0 +1,226 @@
+// T088 · Servicios: venta, consulta, cambios antes de la salida, salida, llegada, corrección de horas y
+// anulación (contracts/api-rest.md §5, RF-010 a RF-022).
+import { z } from 'zod';
+import {
+  ConsultaPaginada,
+  EstadoServicio,
+  FechaLocal,
+  Instante,
+  Monto,
+  OrigenHora,
+  Uuid,
+} from './comunes.js';
+import { Telefono } from './catalogos.js';
+import { SobreEvento } from './eventos.js';
+import { PagoRespuesta } from './pagos.js';
+
+const Motivo = z
+  .string()
+  .trim()
+  .min(15, 'El motivo debe tener al menos 15 caracteres')
+  .max(500, 'El motivo admite hasta 500 caracteres');
+
+const Breve = z.object({ id: Uuid, nombre: z.string() });
+
+/** RF-010: el identificador lo genera el dispositivo; repetir el envío no duplica el servicio. */
+export const ServicioEntrada = z.strictObject({
+  id: Uuid,
+  moto_id: Uuid,
+  plan_tarifa_id: z.number().int().positive(),
+  minutos_adicionales: z.number().int().min(0).max(480).default(0),
+  /** Por defecto, el motorista asignado a la moto en la jornada. */
+  motorista_id: Uuid.optional(),
+  /** Si quien vende tiene rol de vendedor, es él; los demás roles pueden elegirlo. */
+  vendedor_id: Uuid.nullable().optional(),
+  cliente_nombre: z.string().trim().min(2).max(120).nullable().optional(),
+  cliente_telefono: Telefono.nullable().optional(),
+  personas: z.number().int().min(1).max(3).default(1),
+});
+export type ServicioEntrada = z.input<typeof ServicioEntrada>;
+export type ServicioEntradaValida = z.output<typeof ServicioEntrada>;
+
+export const ServicioRespuesta = z.object({
+  id: Uuid,
+  jornada_id: Uuid,
+  version: z.number().int(),
+  estado: EstadoServicio,
+  moto: Breve,
+  plan: z.object({ id: z.number().int(), nombre: z.string(), minutos: z.number().int() }),
+  minutos_adicionales: z.number().int(),
+  minutos_contratados: z.number().int(),
+  valor_plan: Monto,
+  valor_minuto: Monto,
+  valor_adicional: Monto,
+  valor_exceso: Monto,
+  valor_ajuste: Monto,
+  valor_total: Monto,
+  pagado: Monto,
+  saldo: Monto,
+  motorista: Breve,
+  vendedor: Breve.nullable(),
+  cliente_nombre: z.string().nullable(),
+  cliente_telefono: z.string().nullable(),
+  personas: z.number().int(),
+  salida_en: Instante.nullable(),
+  llegada_en: Instante.nullable(),
+  salida_origen: OrigenHora.nullable(),
+  llegada_origen: OrigenHora.nullable(),
+  minutos_reales: z.number().int().nullable(),
+  minutos_exceso: z.number().int(),
+  con_novedad: z.boolean(),
+  anulado_motivo: z.string().nullable(),
+  creado_en: Instante,
+});
+export type ServicioRespuesta = z.infer<typeof ServicioRespuesta>;
+
+export const HitoServicio = z.object({
+  tipo: z.enum(['venta', 'pago', 'pago_anulado', 'salida', 'llegada', 'anulacion']),
+  en: Instante,
+  detalle: z.string().nullable(),
+});
+
+export const CambioAuditado = z.object({
+  accion: z.enum(['I', 'U', 'D']),
+  en: Instante,
+  usuario: z.string().nullable(),
+  motivo: z.string().nullable(),
+  campos: z.array(z.string()),
+});
+
+/** O-05: detalle con línea de tiempo, pagos, novedades y auditoría del registro. */
+export const ServicioDetalle = ServicioRespuesta.extend({
+  linea_tiempo: z.array(HitoServicio),
+  pagos: z.array(PagoRespuesta),
+  novedades: z.array(
+    z.object({
+      id: Uuid,
+      tipo: z.string(),
+      estado: z.string(),
+      descripcion: z.string(),
+      valor_ajuste: Monto,
+    }),
+  ),
+  auditoria: z.array(CambioAuditado),
+});
+export type ServicioDetalle = z.infer<typeof ServicioDetalle>;
+
+/** RF-016: solo en «vendido» o «pagado». */
+export const ServicioCambios = z
+  .strictObject({
+    version: z.number().int(),
+    moto_id: Uuid.optional(),
+    plan_tarifa_id: z.number().int().positive().optional(),
+    minutos_adicionales: z.number().int().min(0).max(480).optional(),
+    motorista_id: Uuid.optional(),
+  })
+  .refine((c) => Object.keys(c).length > 1, { message: 'No hay cambios', path: ['version'] });
+export type ServicioCambios = z.infer<typeof ServicioCambios>;
+
+/** Origen que declara el dispositivo; «revision» lo asigna el servidor (D-9). */
+export const OrigenDeclarado = z.enum(['servidor', 'dispositivo']);
+
+export const MarcaSalida = z
+  .strictObject({
+    version: z.number().int(),
+    salida_en: Instante.optional(),
+    hora_origen: OrigenDeclarado.default('servidor'),
+    motivo: Motivo.optional(),
+  })
+  .refine((m) => m.hora_origen === 'servidor' || !!m.salida_en, {
+    message: 'La hora del dispositivo es obligatoria',
+    path: ['salida_en'],
+  });
+export type MarcaSalida = z.input<typeof MarcaSalida>;
+
+export const MarcaLlegada = z
+  .strictObject({
+    version: z.number().int(),
+    llegada_en: Instante.optional(),
+    hora_origen: OrigenDeclarado.default('servidor'),
+    confirmar_larga: z.boolean().default(false),
+  })
+  .refine((m) => m.hora_origen === 'servidor' || !!m.llegada_en, {
+    message: 'La hora del dispositivo es obligatoria',
+    path: ['llegada_en'],
+  });
+export type MarcaLlegada = z.input<typeof MarcaLlegada>;
+
+export const CorreccionHoras = z
+  .strictObject({
+    version: z.number().int(),
+    salida_en: Instante.optional(),
+    llegada_en: Instante.optional(),
+    motivo: Motivo,
+  })
+  .refine((c) => !!c.salida_en || !!c.llegada_en, {
+    message: 'Indique la hora de salida o la de llegada',
+    path: ['salida_en'],
+  });
+export type CorreccionHoras = z.infer<typeof CorreccionHoras>;
+
+/** Usuario y contraseña de un administrador activo, digitados en el mismo dispositivo (RF-014). */
+export const AutorizacionAdministrador = z.strictObject({
+  usuario: z.string().trim().min(1).max(60),
+  contrasena: z.string().min(1).max(200),
+});
+export type AutorizacionAdministrador = z.infer<typeof AutorizacionAdministrador>;
+
+export const AnulacionServicio = z.strictObject({
+  version: z.number().int(),
+  motivo: Motivo,
+  autorizacion: AutorizacionAdministrador.optional(),
+});
+export type AnulacionServicio = z.infer<typeof AnulacionServicio>;
+
+const Booleano = z.enum(['true', 'false']).transform((v) => v === 'true');
+
+/** RF-015: jornada o rango (≤ 31 días en pantalla, ≤ 366 al exportar) y filtros. */
+export const ConsultaServicios = ConsultaPaginada.extend({
+  jornada_id: Uuid.optional(),
+  desde: FechaLocal.optional(),
+  hasta: FechaLocal.optional(),
+  moto_id: Uuid.optional(),
+  estado: EstadoServicio.optional(),
+  motorista_id: Uuid.optional(),
+  vendedor_id: Uuid.optional(),
+  medio_pago_id: z.coerce.number().int().positive().optional(),
+  con_novedad: Booleano.optional(),
+  con_saldo: Booleano.optional(),
+  formato: z.enum(['json', 'xlsx']).default('json'),
+});
+export type ConsultaServicios = z.infer<typeof ConsultaServicios>;
+
+export const KpisServicios = z.object({
+  servicios: z.number().int(),
+  en_agua: z.number().int(),
+  valor_total: Monto,
+  pagado: Monto,
+  saldo: Monto,
+});
+
+export const ListadoServicios = z.object({
+  datos: z.array(ServicioRespuesta),
+  total: z.number().int().min(0),
+  pagina: z.number().int().min(1),
+  tamano: z.number().int(),
+  kpis: KpisServicios,
+});
+export type ListadoServicios = z.infer<typeof ListadoServicios>;
+
+// Eventos -------------------------------------------------------------------------------------
+
+export const EventoServicio = SobreEvento.extend(ServicioRespuesta.shape);
+export type EventoServicio = z.infer<typeof EventoServicio>;
+
+/** RF-019: «por_vencer» cuando faltan `alerta.minutos_previos`; «vencido» al cumplirse. */
+export const AlertaCronometro = z.object({
+  servicio_id: Uuid,
+  moto_id: Uuid,
+  tipo: z.enum(['por_vencer', 'vencido']),
+  minutos_restantes: z.number().int(),
+  minutos_exceso: z.number().int(),
+});
+export type AlertaCronometro = z.infer<typeof AlertaCronometro>;
+
+export const EventoCronometroAlerta = SobreEvento.extend(AlertaCronometro.shape);
+export type EventoCronometroAlerta = z.infer<typeof EventoCronometroAlerta>;

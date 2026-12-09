@@ -3,27 +3,30 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from "kysely";
+import type { ColumnType } from 'kysely';
 
-export type CargoEmpleado = "jefe_playa" | "motorista" | "planillero" | "vendedor";
+export type CargoEmpleado = 'jefe_playa' | 'motorista' | 'planillero' | 'vendedor';
 
-export type ConceptoPago = "ajuste" | "dron" | "exceso" | "plan";
+export type ConceptoPago = 'ajuste' | 'dron' | 'exceso' | 'plan';
 
-export type EstadoJornada = "abierta" | "cerrada" | "conciliada" | "en_cierre" | "revisada";
+export type EstadoJornada = 'abierta' | 'cerrada' | 'conciliada' | 'en_cierre' | 'revisada';
 
-export type EstadoMotoJornada = "disponible" | "en_agua" | "fuera_servicio" | "mantenimiento" | "tanqueando";
+export type EstadoMotoJornada =
+  'disponible' | 'en_agua' | 'fuera_servicio' | 'mantenimiento' | 'tanqueando';
 
-export type EstadoNovedad = "aprobada" | "rechazada" | "reportada";
+export type EstadoNovedad = 'aprobada' | 'rechazada' | 'reportada';
 
-export type EstadoServicio = "anulado" | "en_agua" | "finalizado" | "liquidado" | "pagado" | "vendido";
+export type EstadoServicio =
+  'anulado' | 'en_agua' | 'finalizado' | 'liquidado' | 'pagado' | 'vendido';
 
-export type EstadoTransferencia = "no_aplica" | "pendiente" | "retenido" | "transferido";
+export type EstadoTransferencia = 'no_aplica' | 'pendiente' | 'retenido' | 'transferido';
 
-export type EtapaFirma = "aprobacion" | "conciliacion" | "revision_jefe";
+export type EtapaFirma = 'aprobacion' | 'conciliacion' | 'revision_jefe';
 
-export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
-  ? ColumnType<S, I | undefined, U>
-  : ColumnType<T, T | undefined, T>;
+export type Generated<T> =
+  T extends ColumnType<infer S, infer I, infer U>
+    ? ColumnType<S, I | undefined, U>
+    : ColumnType<T, T | undefined, T>;
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
@@ -41,17 +44,35 @@ export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export type Numeric = ColumnType<string, number | string, number | string>;
 
-export type OrigenHora = "dispositivo" | "revision" | "servidor";
+export type OrigenHora = 'dispositivo' | 'revision' | 'servidor';
 
-export type ResultadoSync = "aplicada" | "conflicto" | "duplicada" | "rechazada";
+export type ResultadoSync = 'aplicada' | 'conflicto' | 'duplicada' | 'rechazada';
 
-export type RolUsuario = "administrador" | "dueno" | "jefe_playa" | "motorista" | "planillero" | "secretaria" | "vendedor";
+export type RolUsuario =
+  'administrador' | 'dueno' | 'jefe_playa' | 'motorista' | 'planillero' | 'secretaria' | 'vendedor';
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
-export type TipoArchivo = "comprobante_pago" | "foto_novedad" | "pdf_cierre" | "pdf_dueno" | "recibo_tanqueo" | "soporte_caja" | "soporte_gasto" | "soporte_transferencia";
+export type TipoArchivo =
+  | 'comprobante_pago'
+  | 'foto_novedad'
+  | 'pdf_cierre'
+  | 'pdf_dueno'
+  | 'recibo_tanqueo'
+  | 'soporte_caja'
+  | 'soporte_gasto'
+  | 'soporte_transferencia';
 
-export type TipoBeneficiario = "ahorro_motorista" | "costos_operacion" | "diferencia_gasolina" | "dueno" | "empresa" | "fondo_mantenimiento" | "motorista" | "operador_dron" | "planillero";
+export type TipoBeneficiario =
+  | 'ahorro_motorista'
+  | 'costos_operacion'
+  | 'diferencia_gasolina'
+  | 'dueno'
+  | 'empresa'
+  | 'fondo_mantenimiento'
+  | 'motorista'
+  | 'operador_dron'
+  | 'planillero';
 
 export interface Archivo {
   clave_objeto: string;
@@ -608,8 +629,8 @@ export interface VVentasMotoJornada {
 
 export interface DB {
   archivo: Archivo;
-  "auditoria.evento_seguridad": AuditoriaEventoSeguridad;
-  "auditoria.registro": AuditoriaRegistro;
+  'auditoria.evento_seguridad': AuditoriaEventoSeguridad;
+  'auditoria.registro': AuditoriaRegistro;
   cierre_caja: CierreCaja;
   cierre_caja_medio: CierreCajaMedio;
   compra_gasolina: CompraGasolina;

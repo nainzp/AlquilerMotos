@@ -1,5 +1,5 @@
 // T038 · Reparto del motorista de una moto entre varios motoristas (RN-11).
-import DecimalBase from 'decimal.js';
+import { Decimal as DecimalBase } from 'decimal.js';
 import {
   type EntradaDecimal,
   Decimal,

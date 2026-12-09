@@ -1,0 +1,625 @@
+// T102 · O-05 Detalle del servicio (SRS 7.4): panel lateral con línea de tiempo, pagos, novedades y
+// auditoría, y las acciones según el rol: cobrar, corregir hora, cambiar plan o moto y anular (con
+// motivo y, si el rol no anula, autorización de un administrador). Igual para anular un pago.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useState } from 'react';
+import {
+  type MedioPagoBreve,
+  PagoRespuesta,
+  ResultadoPago,
+  ServicioDetalle,
+  ServicioRespuesta,
+} from '@malibu/contratos';
+import { api } from '../../comun/api/cliente.js';
+import { Boton } from '../../comun/componentes/Boton.js';
+import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
+import { Icono } from '../../comun/componentes/Icono.js';
+import { useToast } from '../../comun/componentes/Toast.js';
+import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
+import { useSesion } from '../../comun/sesion/ContextoSesion.js';
+import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
+import { CorregirHoras } from '../../playa/DetalleServicio.js';
+import { useJornada } from '../../playa/hooks/useJornada.js';
+import { fechaNegocio, montoDigitado } from '../../playa/logica.js';
+
+export const TEXTO_ESTADO: Record<ServicioRespuesta['estado'], string> = {
+  vendido: 'Vendido',
+  pagado: 'Pagado',
+  en_agua: 'En el agua',
+  finalizado: 'Finalizado',
+  liquidado: 'Liquidado',
+  anulado: 'Anulado',
+};
+
+const HITO: Record<
+  ServicioDetalle['linea_tiempo'][number]['tipo'],
+  { texto: string; icono: string }
+> = {
+  venta: { texto: 'Venta', icono: 'shopping_cart' },
+  pago: { texto: 'Pago', icono: 'payments' },
+  pago_anulado: { texto: 'Pago anulado', icono: 'money_off' },
+  salida: { texto: 'Salida', icono: 'directions_boat' },
+  llegada: { texto: 'Llegada', icono: 'anchor' },
+  anulacion: { texto: 'Anulación', icono: 'block' },
+};
+
+/** Cuerpo de una anulación: motivo y, si el rol no anula por sí mismo, la autorización del ADM. */
+export function cuerpoAnulacion(
+  motivo: string,
+  autorizacion: { usuario: string; contrasena: string } | null,
+  version?: number,
+) {
+  return {
+    ...(version !== undefined ? { version } : {}),
+    motivo: motivo.trim(),
+    ...(autorizacion
+      ? {
+          autorizacion: {
+            usuario: autorizacion.usuario.trim(),
+            contrasena: autorizacion.contrasena,
+          },
+        }
+      : {}),
+  };
+}
+
+function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {titulo}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Modal de anulación (RF-014): motivo de 15 a 500 caracteres y, si hace falta, usuario y contraseña del ADM. */
+function ModalAnulacion({
+  titulo,
+  resumen,
+  pideAutorizacion,
+  cargando,
+  error,
+  alConfirmar,
+  alCancelar,
+}: {
+  titulo: string;
+  resumen: string;
+  pideAutorizacion: boolean;
+  cargando: boolean;
+  error: string | null;
+  alConfirmar: (
+    motivo: string,
+    autorizacion: { usuario: string; contrasena: string } | null,
+  ) => void;
+  alCancelar: () => void;
+}) {
+  const [motivo, setMotivo] = useState('');
+  const [usuario, setUsuario] = useState('');
+  const [contrasena, setContrasena] = useState('');
+  const valido =
+    motivo.trim().length >= 15 && (!pideAutorizacion || (usuario.trim() && contrasena));
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={titulo}
+        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+      >
+        <h2 className="text-lg font-semibold">{titulo}</h2>
+        <p className="mt-2 text-sm text-slate-600">{resumen}</p>
+        {error ? (
+          <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-2 text-sm text-rose-700">
+            {error}
+          </p>
+        ) : null}
+        <label className="mt-4 block text-sm">
+          <span className="font-medium text-slate-700">Motivo</span>
+          <textarea
+            rows={3}
+            maxLength={500}
+            className="mt-1 w-full rounded-lg border-slate-300 text-sm"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+          <span className="text-xs text-slate-500">Mínimo 15 caracteres.</span>
+        </label>
+        {pideAutorizacion ? (
+          <fieldset className="mt-3 space-y-2 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium text-slate-700">
+              Autorización del administrador
+            </legend>
+            <input
+              aria-label="Usuario del administrador"
+              placeholder="Usuario"
+              autoComplete="off"
+              className="w-full rounded-lg border-slate-300 text-sm"
+              value={usuario}
+              onChange={(e) => setUsuario(e.target.value)}
+            />
+            <input
+              aria-label="Contraseña del administrador"
+              placeholder="Contraseña"
+              type="password"
+              autoComplete="off"
+              className="w-full rounded-lg border-slate-300 text-sm"
+              value={contrasena}
+              onChange={(e) => setContrasena(e.target.value)}
+            />
+          </fieldset>
+        ) : null}
+        <div className="mt-6 flex justify-end gap-2">
+          <Boton variante="secundario" onClick={alCancelar}>
+            Cancelar
+          </Boton>
+          <Boton
+            variante="peligro"
+            disabled={!valido}
+            cargando={cargando}
+            onClick={() => alConfirmar(motivo, pideAutorizacion ? { usuario, contrasena } : null)}
+          >
+            Anular
+          </Boton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FormularioCobro({
+  servicio,
+  medios,
+  alTerminar,
+}: {
+  servicio: ServicioDetalle;
+  medios: readonly MedioPagoBreve[];
+  alTerminar: () => void;
+}) {
+  const toast = useToast();
+  const consultas = useQueryClient();
+  const [id] = useState(() => crypto.randomUUID());
+  const [medioId, setMedioId] = useState(medios[0]?.id ?? 0);
+  const [valor, setValor] = useState(String(Math.round(Number(servicio.saldo))));
+  const [referencia, setReferencia] = useState('');
+  const medio = medios.find((m) => m.id === medioId);
+  const cobrar = useMutation({
+    mutationFn: () =>
+      api.post(
+        '/pagos',
+        {
+          id,
+          servicio_id: servicio.id,
+          concepto:
+            servicio.estado === 'finalizado' && servicio.minutos_exceso > 0 ? 'exceso' : 'plan',
+          medio_pago_id: medioId,
+          valor: montoDigitado(valor),
+          referencia: medio?.requiere_referencia ? referencia.trim() : null,
+        },
+        { esquema: ResultadoPago },
+      ),
+    onSuccess: () => {
+      toast('exito', 'Pago registrado');
+      void consultas.invalidateQueries({ queryKey: ['servicios'] });
+      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      alTerminar();
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'No se pudo registrar el pago'),
+  });
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+      <div className="grid grid-cols-2 gap-2">
+        <select
+          aria-label="Medio de pago"
+          className="rounded-lg border-slate-200 text-sm"
+          value={medioId}
+          onChange={(e) => setMedioId(Number(e.target.value))}
+        >
+          {medios.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.nombre}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label="Valor"
+          inputMode="numeric"
+          className="cifra rounded-lg border-slate-200 text-sm"
+          value={valor}
+          onChange={(e) => setValor(e.target.value.replace(/[^\d]/g, ''))}
+        />
+      </div>
+      {medio?.requiere_referencia ? (
+        <input
+          aria-label="Referencia"
+          placeholder="Referencia"
+          maxLength={60}
+          className="w-full rounded-lg border-slate-200 text-sm"
+          value={referencia}
+          onChange={(e) => setReferencia(e.target.value)}
+        />
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <Boton variante="secundario" onClick={alTerminar}>
+          Cancelar
+        </Boton>
+        <Boton
+          cargando={cobrar.isPending}
+          disabled={
+            !montoDigitado(valor) || (medio?.requiere_referencia && referencia.trim().length < 4)
+          }
+          onClick={() => cobrar.mutate()}
+        >
+          Registrar pago
+        </Boton>
+      </div>
+    </div>
+  );
+}
+
+function CambioPlan({
+  servicio,
+  alTerminar,
+}: {
+  servicio: ServicioDetalle;
+  alTerminar: () => void;
+}) {
+  const { data: estado } = useJornada();
+  const toast = useToast();
+  const consultas = useQueryClient();
+  const [planId, setPlanId] = useState(servicio.plan.id);
+  const [motoId, setMotoId] = useState(servicio.moto.id);
+  const [adicionales, setAdicionales] = useState(servicio.minutos_adicionales);
+  const guardar = useMutation({
+    mutationFn: () => {
+      const cuerpo: Record<string, unknown> = { version: servicio.version };
+      if (planId !== servicio.plan.id) cuerpo.plan_tarifa_id = planId;
+      if (motoId !== servicio.moto.id) cuerpo.moto_id = motoId;
+      if (adicionales !== servicio.minutos_adicionales) cuerpo.minutos_adicionales = adicionales;
+      return api.patch(`/servicios/${servicio.id}`, cuerpo, { esquema: ServicioRespuesta });
+    },
+    onSuccess: () => {
+      toast('exito', 'Servicio actualizado');
+      void consultas.invalidateQueries({ queryKey: ['servicios'] });
+      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      alTerminar();
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'No se pudo actualizar'),
+  });
+  if (!estado || estado.jornada.id !== servicio.jornada_id) {
+    return (
+      <p className="text-sm text-slate-500">Solo se cambian servicios de la jornada en curso.</p>
+    );
+  }
+  const motos = estado.motos.filter(
+    (m) => m.estado === 'disponible' || m.moto_id === servicio.moto.id,
+  );
+  const sinCambios =
+    planId === servicio.plan.id &&
+    motoId === servicio.moto.id &&
+    adicionales === servicio.minutos_adicionales;
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+      <label className="block">
+        Plan
+        <select
+          className="mt-1 block w-full rounded-lg border-slate-200 text-sm"
+          value={planId}
+          onChange={(e) => setPlanId(Number(e.target.value))}
+        >
+          {estado.snapshot.planes.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nombre} · {p.minutos} min · {formatearMonto(p.valor)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        Minutos adicionales
+        <input
+          type="number"
+          min={0}
+          max={480}
+          className="cifra mt-1 block w-full rounded-lg border-slate-200 text-sm"
+          value={adicionales}
+          onChange={(e) =>
+            setAdicionales(Math.min(480, Math.max(0, Math.trunc(Number(e.target.value) || 0))))
+          }
+        />
+      </label>
+      <label className="block">
+        Moto
+        <select
+          className="mt-1 block w-full rounded-lg border-slate-200 text-sm"
+          value={motoId}
+          onChange={(e) => setMotoId(e.target.value)}
+        >
+          {motos.map((m) => (
+            <option key={m.moto_id} value={m.moto_id}>
+              {m.nombre}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex justify-end gap-2">
+        <Boton variante="secundario" onClick={alTerminar}>
+          Cancelar
+        </Boton>
+        <Boton disabled={sinCambios} cargando={guardar.isPending} onClick={() => guardar.mutate()}>
+          Guardar
+        </Boton>
+      </div>
+    </div>
+  );
+}
+
+type Anulando = { tipo: 'servicio' } | { tipo: 'pago'; pago: PagoRespuesta };
+
+export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => void }) {
+  const { tienePermiso } = useSesion();
+  const toast = useToast();
+  const consultas = useQueryClient();
+  const { data: estado } = useJornada();
+  const [accion, setAccion] = useState<'cobrar' | 'plan' | 'horas' | null>(null);
+  const [anulando, setAnulando] = useState<Anulando | null>(null);
+  const [errorAnulacion, setErrorAnulacion] = useState<string | null>(null);
+  const consulta = useQuery({
+    queryKey: ['servicios', 'detalle', id],
+    queryFn: () => api.get(`/servicios/${id}`, { esquema: ServicioDetalle }),
+  });
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && !anulando && alCerrar();
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [alCerrar, anulando]);
+
+  const anular = useMutation({
+    mutationFn: ({
+      motivo,
+      autorizacion,
+    }: {
+      motivo: string;
+      autorizacion: { usuario: string; contrasena: string } | null;
+    }): Promise<unknown> =>
+      anulando?.tipo === 'pago'
+        ? api.post(`/pagos/${anulando.pago.id}/anular`, cuerpoAnulacion(motivo, autorizacion), {
+            esquema: PagoRespuesta,
+          })
+        : api.post(
+            `/servicios/${id}/anular`,
+            cuerpoAnulacion(motivo, autorizacion, consulta.data!.version),
+            {
+              esquema: ServicioRespuesta,
+            },
+          ),
+    onSuccess: () => {
+      toast('exito', anulando?.tipo === 'pago' ? 'Pago anulado' : 'Servicio anulado');
+      setAnulando(null);
+      void consultas.invalidateQueries({ queryKey: ['servicios'] });
+      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+    },
+    onError: (e) => setErrorAnulacion(e instanceof Error ? e.message : 'No se pudo anular'),
+  });
+
+  const s = consulta.data;
+  const abierto = s && !['anulado', 'liquidado'].includes(s.estado);
+  const conSaldo = s && Number(s.saldo) > 0;
+  const medios = estado?.medios_pago ?? [];
+
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onClick={alCerrar}>
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Detalle del servicio"
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full max-w-lg flex-col bg-white shadow-xl"
+      >
+        <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 className="text-base font-semibold">
+              {s ? `${s.moto.nombre} · ${s.plan.nombre}` : 'Servicio'}
+            </h2>
+            {s ? (
+              <p className="text-xs text-slate-500">
+                {formatearFecha(s.creado_en)} {formatearHora(s.creado_en)} ·{' '}
+                {TEXTO_ESTADO[s.estado]}
+              </p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={alCerrar}
+            className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+          >
+            <Icono nombre="close" />
+          </button>
+        </header>
+        {!s ? (
+          <div className="p-5">
+            <EsqueletoFilas />
+          </div>
+        ) : (
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            <dl className="grid grid-cols-3 gap-3 text-sm">
+              {[
+                ['Contratados', `${s.minutos_contratados} min`],
+                ['Reales', s.minutos_reales !== null ? `${s.minutos_reales} min` : '—'],
+                ['Exceso', `${s.minutos_exceso} min`],
+                ['Total', formatearMonto(s.valor_total)],
+                ['Pagado', formatearMonto(s.pagado)],
+                ['Saldo', formatearMonto(s.saldo)],
+              ].map(([r, v]) => (
+                <div key={r}>
+                  <dt className="text-xs text-slate-500">{r}</dt>
+                  <dd className="cifra font-semibold">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-sm text-slate-600">
+              Motorista: {s.motorista.nombre}
+              {s.vendedor ? ` · Vendedor: ${s.vendedor.nombre}` : ''}
+              {s.cliente_nombre ? ` · Cliente: ${s.cliente_nombre}` : ''}
+            </p>
+            {s.anulado_motivo ? (
+              <p className="rounded-lg bg-slate-100 p-2 text-sm">Anulado: {s.anulado_motivo}</p>
+            ) : null}
+
+            {abierto ? (
+              <div className="flex flex-wrap gap-2">
+                {conSaldo && tienePermiso('M08', 'C') ? (
+                  <Boton variante="secundario" icono="payments" onClick={() => setAccion('cobrar')}>
+                    Cobrar
+                  </Boton>
+                ) : null}
+                {tienePermiso('M09', 'A') && (s.salida_en || s.llegada_en) ? (
+                  <Boton
+                    variante="secundario"
+                    icono="edit_calendar"
+                    onClick={() => setAccion('horas')}
+                  >
+                    Corregir hora
+                  </Boton>
+                ) : null}
+                {tienePermiso('M07', 'A') && ['vendido', 'pagado'].includes(s.estado) ? (
+                  <Boton variante="secundario" icono="swap_horiz" onClick={() => setAccion('plan')}>
+                    Cambiar plan o moto
+                  </Boton>
+                ) : null}
+                {s.estado !== 'en_agua' &&
+                (tienePermiso('M07', 'N') || tienePermiso('M07', 'C')) ? (
+                  <Boton
+                    variante="peligro"
+                    icono="block"
+                    onClick={() => {
+                      setErrorAnulacion(null);
+                      setAnulando({ tipo: 'servicio' });
+                    }}
+                  >
+                    Anular
+                  </Boton>
+                ) : null}
+              </div>
+            ) : null}
+            {accion === 'cobrar' ? (
+              <FormularioCobro servicio={s} medios={medios} alTerminar={() => setAccion(null)} />
+            ) : null}
+            {accion === 'plan' ? (
+              <CambioPlan servicio={s} alTerminar={() => setAccion(null)} />
+            ) : null}
+            {accion === 'horas' ? (
+              <CorregirHoras
+                servicio={s}
+                fecha={fechaNegocio(s.salida_en ?? s.creado_en)}
+                alCerrar={() => {
+                  setAccion(null);
+                  void consultas.invalidateQueries({ queryKey: ['servicios'] });
+                }}
+              />
+            ) : null}
+
+            <Seccion titulo="Línea de tiempo">
+              <ol className="space-y-2">
+                {s.linea_tiempo.map((h, i) => (
+                  <li key={i} className="flex gap-3 text-sm">
+                    <Icono nombre={HITO[h.tipo].icono} className="!text-lg text-primario" />
+                    <span className="cifra w-12 text-slate-500">{formatearHora(h.en)}</span>
+                    <span>
+                      {HITO[h.tipo].texto}
+                      {h.detalle ? <span className="text-slate-500"> · {h.detalle}</span> : null}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </Seccion>
+
+            <Seccion titulo="Pagos">
+              {s.pagos.length === 0 ? (
+                <p className="text-sm text-slate-500">Sin pagos.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {s.pagos.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 py-2">
+                      <span className={p.anulado ? 'text-slate-400 line-through' : ''}>
+                        {p.medio_pago.nombre}
+                        {p.referencia ? ` · ${p.referencia}` : ''} ·{' '}
+                        {formatearHora(p.registrado_en)}
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span className="cifra font-semibold">{formatearMonto(p.valor)}</span>
+                        {!p.anulado &&
+                        abierto &&
+                        tienePermiso('M08', 'L') &&
+                        (tienePermiso('M08', 'N') || tienePermiso('M08', 'C')) ? (
+                          <button
+                            type="button"
+                            aria-label="Anular pago"
+                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                            onClick={() => {
+                              setErrorAnulacion(null);
+                              setAnulando({ tipo: 'pago', pago: p });
+                            }}
+                          >
+                            <Icono nombre="money_off" className="!text-lg" />
+                          </button>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Seccion>
+
+            <Seccion titulo="Novedades">
+              {s.novedades.length === 0 ? (
+                <p className="text-sm text-slate-500">Sin novedades.</p>
+              ) : (
+                <ul className="space-y-1 text-sm">
+                  {s.novedades.map((n) => (
+                    <li key={n.id}>
+                      {n.tipo} · {n.estado}: {n.descripcion}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Seccion>
+
+            <Seccion titulo="Auditoría">
+              <ul className="space-y-1 text-xs text-slate-600">
+                {s.auditoria.map((a, i) => (
+                  <li key={i}>
+                    <span className="cifra">
+                      {formatearFecha(a.en)} {formatearHora(a.en)}
+                    </span>{' '}
+                    · {a.usuario ?? 'Sistema'} ·{' '}
+                    {a.campos.join(', ') || (a.accion === 'I' ? 'creación' : '—')}
+                    {a.motivo ? ` · «${a.motivo}»` : ''}
+                  </li>
+                ))}
+              </ul>
+            </Seccion>
+          </div>
+        )}
+      </aside>
+      {anulando && s ? (
+        <div onClick={(e) => e.stopPropagation()}>
+          <ModalAnulacion
+            titulo={anulando.tipo === 'pago' ? 'Anular pago' : 'Anular servicio'}
+            resumen={
+              anulando.tipo === 'pago'
+                ? `Se anula el pago de ${formatearMonto(anulando.pago.valor)} en ${anulando.pago.medio_pago.nombre}. Si queda saldo, el servicio vuelve a «vendido».`
+                : `Se anula el servicio de ${s.moto.nombre} y sus pagos. Si se recibió dinero, se registra la devolución como novedad.`
+            }
+            pideAutorizacion={!tienePermiso(anulando.tipo === 'pago' ? 'M08' : 'M07', 'N')}
+            cargando={anular.isPending}
+            error={errorAnulacion}
+            alConfirmar={(motivo, autorizacion) => anular.mutate({ motivo, autorizacion })}
+            alCancelar={() => setAnulando(null)}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}

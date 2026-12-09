@@ -1,0 +1,76 @@
+// T090 · Endpoints de la jornada (contracts/api-rest.md §4): M06 de la matriz 3.3.
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  CambioMotoJornada,
+  CambioPlanillera,
+  ConsultaJornadas,
+  EstadoJornadaActual,
+  JornadaApertura,
+  JornadaRespuesta,
+  MotoJornada,
+  Paginado,
+  Uuid,
+} from '@malibu/contratos';
+import { Permiso } from '../../comun/permisos.js';
+import type { PeticionConSesion } from '../../comun/permisos.guard.js';
+import { Respuesta } from '../../comun/respuesta.decorator.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
+import { ValidacionZod } from '../../comun/validacion.pipe.js';
+import { JornadasService } from './jornadas.service.js';
+
+@Controller('jornadas')
+export class JornadasController {
+  constructor(private readonly jornadas: JornadasService) {}
+
+  @Post()
+  @Permiso('M06', 'C')
+  @Respuesta(JornadaRespuesta)
+  abrir(
+    @Body(new ValidacionZod(JornadaApertura)) a: JornadaApertura,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.jornadas.abrir(req.usuario as UsuarioSesion, a);
+  }
+
+  @Get('actual')
+  @Permiso('M06', 'L')
+  @Respuesta(JornadaRespuesta)
+  actual() {
+    return this.jornadas.actual();
+  }
+
+  @Get('actual/estado')
+  @Permiso('M06', 'L')
+  @Respuesta(EstadoJornadaActual)
+  estado() {
+    return this.jornadas.estado();
+  }
+
+  @Get()
+  @Permiso('M06', 'L')
+  @Respuesta(Paginado(JornadaRespuesta))
+  listar(@Query(new ValidacionZod(ConsultaJornadas)) c: ConsultaJornadas) {
+    return this.jornadas.listar(c);
+  }
+
+  @Patch(':id/motos/:moto_id')
+  @Permiso('M06', 'A')
+  @Respuesta(MotoJornada)
+  cambiarMoto(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Param('moto_id', new ValidacionZod(Uuid)) motoId: string,
+    @Body(new ValidacionZod(CambioMotoJornada)) c: CambioMotoJornada,
+  ) {
+    return this.jornadas.cambiarMoto(id, motoId, c);
+  }
+
+  @Patch(':id/planillera')
+  @Permiso('M06', 'A')
+  @Respuesta(JornadaRespuesta)
+  cambiarPlanillera(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(CambioPlanillera)) c: CambioPlanillera,
+  ) {
+    return this.jornadas.cambiarPlanillera(id, c.planillero_id);
+  }
+}

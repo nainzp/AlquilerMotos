@@ -1,5 +1,5 @@
 // T039 · Liquidación de la jornada completa (RN-10, RN-12, RN-15, RN-23, RN-24, P-L).
-import DecimalBase from 'decimal.js';
+import { Decimal as DecimalBase } from 'decimal.js';
 import { type EntradaDecimal, Decimal, aMonto, aTexto, sumar } from './decimal.js';
 import { liquidarDron } from './dron.js';
 import { EntradaInvalida } from './errores.js';

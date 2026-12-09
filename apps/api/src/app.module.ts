@@ -22,6 +22,10 @@ import { AuthModule } from './modulos/auth/auth.module.js';
 import { AutenticacionGuard } from './modulos/auth/autenticacion.guard.js';
 import { SaludModule } from './modulos/salud/salud.module.js';
 import { UsuariosModule } from './modulos/usuarios/usuarios.module.js';
+import { JornadasModule } from './modulos/jornadas/jornadas.module.js';
+import { PagosModule } from './modulos/pagos/pagos.module.js';
+import { ServiciosModule } from './modulos/servicios/servicios.module.js';
+import { PlanificadorModule } from './planificador/planificador.module.js';
 import { TiempoRealModule } from './tiempo-real/tiempo-real.module.js';
 import { TrabajosModule } from './trabajos/trabajos.module.js';
 
@@ -68,6 +72,10 @@ export class AppModule {
         CatalogosModule,
         UsuariosModule,
         AuditoriaModule,
+        JornadasModule,
+        ServiciosModule,
+        PagosModule,
+        PlanificadorModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: FiltroErrores },

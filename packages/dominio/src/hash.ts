@@ -1,7 +1,7 @@
 // T025 · Serialización JSON canónica (RFC 8785) y huella SHA-256 en hexadecimal (D-5).
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import DecimalBase from 'decimal.js';
+import { Decimal as DecimalBase } from 'decimal.js';
 import { aTexto } from './decimal.js';
 
 /**

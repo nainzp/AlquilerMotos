@@ -1,0 +1,252 @@
+// T092 · Salida, llegada y corrección de horas (RF-017, RF-020, RF-022, D-7, D-9). Las horas del
+// dispositivo se aceptan ya corregidas por su desfase; si difieren más de 2 minutos de la hora del
+// servidor quedan como «revision» para el jefe de playa (RNF-23).
+import { Inject, Injectable } from '@nestjs/common';
+import { calcularExceso } from '@malibu/dominio';
+import type {
+  CorreccionHoras,
+  MarcaLlegada,
+  MarcaSalida,
+  ServicioRespuesta,
+} from '@malibu/contratos';
+import type { z } from 'zod';
+import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { exigirAlcance } from '../../comun/alcance.js';
+import { ErrorNegocio } from '../../comun/errores.js';
+import { fechaLocal } from '../../comun/fecha.js';
+import type { Alcance } from '../../comun/permisos.js';
+import { pesos } from '../../comun/pesos.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
+import { CONFIG, type Configuracion } from '../../config.js';
+import { exigirAbierta, jornadaPorId, type JornadaVigente } from '../jornadas/jornada-actual.js';
+import { EventosOperacion } from './eventos.service.js';
+import { armarServicio, ServiciosLectura } from './lectura.service.js';
+import {
+  centavos,
+  ESTADO_INVALIDO,
+  exigirMotoDisponible,
+  exigirVersion,
+  propiedad,
+  VERSION_DESACTUALIZADA,
+} from './reglas.js';
+
+/** Diferencia máxima con la hora del servidor para aceptar una hora del dispositivo sin revisión. */
+export const DESFASE_MAXIMO_MS = 2 * 60_000;
+/** Duración a partir de la cual la llegada pide confirmación (RF-020). */
+export const MINUTOS_LARGA = 240;
+
+const HORA_INVALIDA = (mensaje: string) => new ErrorNegocio(422, 'HORA_INVALIDA', mensaje);
+
+type Salida = z.output<typeof import('@malibu/contratos').MarcaSalida>;
+type Llegada = z.output<typeof import('@malibu/contratos').MarcaLlegada>;
+
+/** Hora y origen de una marca: la del servidor o la del dispositivo (D-9). */
+export function horaDeMarca(
+  origen: 'servidor' | 'dispositivo',
+  declarada: string | undefined,
+  ahora: number,
+): { hora: Date; origen: 'servidor' | 'dispositivo' | 'revision' } {
+  if (origen === 'servidor' || !declarada) return { hora: new Date(ahora), origen: 'servidor' };
+  const hora = new Date(declarada);
+  if (hora.getTime() > ahora + DESFASE_MAXIMO_MS)
+    throw HORA_INVALIDA('La hora no puede ser posterior a la hora actual');
+  return {
+    hora,
+    origen: Math.abs(ahora - hora.getTime()) > DESFASE_MAXIMO_MS ? 'revision' : 'dispositivo',
+  };
+}
+
+function exceso(
+  j: JornadaVigente,
+  salida: Date,
+  llegada: Date,
+  contratados: number,
+  valorMinuto: string,
+) {
+  if (llegada.getTime() <= salida.getTime())
+    throw HORA_INVALIDA('La llegada debe ser posterior a la salida');
+  return calcularExceso({
+    salidaEn: salida.toISOString(),
+    llegadaEn: llegada.toISOString(),
+    minutosContratados: contratados,
+    params: {
+      valorMinuto,
+      toleranciaMinutos: j.snapshot.parametros['exceso.tolerancia_minutos'],
+      redondeo: 'arriba',
+    },
+  });
+}
+
+@Injectable()
+export class TiempoService {
+  constructor(
+    private readonly unidad: UnidadDeTrabajo,
+    private readonly lectura: ServiciosLectura,
+    private readonly eventos: EventosOperacion,
+    @Inject(CONFIG) private readonly config: Configuracion,
+  ) {}
+
+  async salida(
+    usuario: UsuarioSesion,
+    alcance: Alcance | undefined,
+    id: string,
+    m: MarcaSalida,
+  ): Promise<ServicioRespuesta> {
+    const marca = m as Salida;
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(id);
+    exigirAlcance(usuario, alcance, propiedad(f));
+    exigirVersion(f, marca.version);
+    const s = armarServicio(f);
+    if (s.estado !== 'pagado' && s.estado !== 'vendido') {
+      throw ESTADO_INVALIDO('Solo sale al agua un servicio vendido o pagado');
+    }
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    if (centavos(s.saldo) > 0n) {
+      const excepcion =
+        j.snapshot.parametros['salida.permite_sin_pago'] &&
+        (usuario.rol === 'jefe_playa' || usuario.rol === 'administrador');
+      if (!excepcion) {
+        throw new ErrorNegocio(422, 'SALDO_PENDIENTE', `Saldo pendiente: ${pesos(s.saldo)}`);
+      }
+      if (!marca.motivo) {
+        throw new ErrorNegocio(
+          422,
+          'MOTIVO_REQUERIDO',
+          'La salida con saldo pendiente exige un motivo',
+        );
+      }
+    }
+    await exigirMotoDisponible(bd, j.id, f.moto_id);
+    const { hora, origen } = horaDeMarca(marca.hora_origen, marca.salida_en, Date.now());
+
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({
+        estado: 'en_agua',
+        salida_en: hora,
+        salida_origen: origen,
+        version: eb('version', '+', 1),
+        actualizado_por: usuario.id,
+      }))
+      .where('id', '=', id)
+      .where('version', '=', marca.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    await bd
+      .updateTable('jornada_moto')
+      .set({ estado: 'en_agua' })
+      .where('jornada_id', '=', j.id)
+      .where('moto_id', '=', f.moto_id)
+      .execute();
+    await this.eventos.servicio(id);
+    await this.eventos.moto(j.id, f.moto_id);
+    return this.lectura.obtener(id);
+  }
+
+  async llegada(
+    usuario: UsuarioSesion,
+    alcance: Alcance | undefined,
+    id: string,
+    m: MarcaLlegada,
+  ): Promise<ServicioRespuesta> {
+    const marca = m as Llegada;
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(id);
+    exigirAlcance(usuario, alcance, propiedad(f));
+    exigirVersion(f, marca.version);
+    if (f.estado !== 'en_agua' || !f.salida_en)
+      throw ESTADO_INVALIDO('El servicio no está en el agua');
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    const { hora, origen } = horaDeMarca(marca.hora_origen, marca.llegada_en, Date.now());
+    const r = exceso(j, f.salida_en, hora, f.minutos_contratados, f.valor_minuto);
+    if (r.minutosReales > MINUTOS_LARGA && !marca.confirmar_larga) {
+      throw new ErrorNegocio(
+        422,
+        'CONFIRMAR_DURACION',
+        `El servicio duró ${r.minutosReales} minutos (más de 4 horas): confirme la llegada`,
+      );
+    }
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({
+        estado: 'finalizado',
+        llegada_en: hora,
+        llegada_origen: origen,
+        minutos_reales: r.minutosReales,
+        minutos_exceso: r.minutosExceso,
+        valor_exceso: r.valorExceso,
+        version: eb('version', '+', 1),
+        actualizado_por: usuario.id,
+      }))
+      .where('id', '=', id)
+      .where('version', '=', marca.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    await bd
+      .updateTable('jornada_moto')
+      .set({ estado: 'disponible' })
+      .where('jornada_id', '=', j.id)
+      .where('moto_id', '=', f.moto_id)
+      .where('estado', '=', 'en_agua')
+      .execute();
+    await this.eventos.servicio(id);
+    await this.eventos.moto(j.id, f.moto_id);
+    return this.lectura.obtener(id);
+  }
+
+  /** RF-022: el motivo va en `app.motivo` y queda en la auditoría con las horas antes y después (D-7). */
+  async corregir(
+    usuario: UsuarioSesion,
+    id: string,
+    c: CorreccionHoras,
+  ): Promise<ServicioRespuesta> {
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(id);
+    exigirVersion(f, c.version);
+    if (f.estado !== 'en_agua' && f.estado !== 'finalizado') {
+      throw ESTADO_INVALIDO('Solo se corrigen las horas de un servicio en el agua o finalizado');
+    }
+    if (c.llegada_en && f.estado !== 'finalizado') {
+      throw ESTADO_INVALIDO('El servicio todavía no tiene llegada');
+    }
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    const ahora = Date.now();
+    const revisar = (valor: string | undefined): Date | null => {
+      if (!valor) return null;
+      const hora = new Date(valor);
+      if (hora.getTime() > ahora)
+        throw HORA_INVALIDA('La hora corregida no puede ser posterior a la hora actual');
+      if (fechaLocal(this.config.TZ_NEGOCIO, hora) !== j.fecha) {
+        throw HORA_INVALIDA(
+          `La hora corregida debe estar dentro de la fecha de la jornada (${j.fecha})`,
+        );
+      }
+      return hora;
+    };
+    const salida = revisar(c.salida_en) ?? f.salida_en!;
+    const llegada = revisar(c.llegada_en) ?? f.llegada_en;
+    const cambios: Record<string, unknown> = { salida_en: salida };
+    if (llegada) {
+      const r = exceso(j, salida, llegada, f.minutos_contratados, f.valor_minuto);
+      Object.assign(cambios, {
+        llegada_en: llegada,
+        minutos_reales: r.minutosReales,
+        minutos_exceso: r.minutosExceso,
+        valor_exceso: r.valorExceso,
+      });
+    }
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({ ...cambios, version: eb('version', '+', 1), actualizado_por: usuario.id }))
+      .where('id', '=', id)
+      .where('version', '=', c.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    await this.eventos.servicio(id);
+    return this.lectura.obtener(id);
+  }
+}

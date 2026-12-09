@@ -1,0 +1,145 @@
+// T094 · Cobros (RF-012, RF-013, RF-021): uno o varios pagos por servicio, sin superar el saldo; con
+// saldo $0 un servicio «vendido» pasa a «pagado». En efectivo se calcula el cambio.
+import { Injectable } from '@nestjs/common';
+import type { PagoEntrada, ResultadoPago } from '@malibu/contratos';
+import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { exigirAlcance } from '../../comun/alcance.js';
+import { ErrorNegocio } from '../../comun/errores.js';
+import { noEncontrado } from '../../comun/listados.js';
+import type { Alcance } from '../../comun/permisos.js';
+import { pesos } from '../../comun/pesos.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
+import { EventosOperacion } from '../servicios/eventos.service.js';
+import { ServiciosLectura, restar } from '../servicios/lectura.service.js';
+import {
+  centavos,
+  dispositivoRegistrado,
+  ESTADO_INVALIDO,
+  propiedad,
+} from '../servicios/reglas.js';
+
+@Injectable()
+export class PagosService {
+  constructor(
+    private readonly unidad: UnidadDeTrabajo,
+    private readonly lectura: ServiciosLectura,
+    private readonly eventos: EventosOperacion,
+  ) {}
+
+  /** Registra el pago; si el identificador ya existe (reenvío), devuelve el existente. */
+  async crear(
+    usuario: UsuarioSesion,
+    alcance: Alcance | undefined,
+    p: PagoEntrada,
+    dispositivoId: string | null,
+  ): Promise<{ resultado: ResultadoPago; creado: boolean }> {
+    const bd = this.unidad.bd;
+    const previo = await bd
+      .selectFrom('pago')
+      .select(['id', 'servicio_id'])
+      .where('id', '=', p.id)
+      .executeTakeFirst();
+    if (previo) {
+      const saldo = previo.servicio_id
+        ? (await this.lectura.obtener(previo.servicio_id)).saldo
+        : '0.00';
+      return {
+        resultado: { pago: await this.lectura.pago(p.id), saldo, cambio: null },
+        creado: false,
+      };
+    }
+    if (!p.servicio_id) {
+      // Los cobros del dron llegan con la historia 3 (registro del dron, RF-031).
+      throw new ErrorNegocio(
+        422,
+        'DRON_NO_DISPONIBLE',
+        'El cobro del dron todavía no está disponible',
+      );
+    }
+    // Bloquea el servicio: dos cobros simultáneos no superan juntos el saldo.
+    const bloqueado = await bd
+      .selectFrom('servicio')
+      .select('id')
+      .where('id', '=', p.servicio_id)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!bloqueado) throw noEncontrado('El servicio');
+    const f = await this.lectura.fila(p.servicio_id);
+    exigirAlcance(usuario, alcance, propiedad(f));
+    if (f.estado === 'anulado')
+      throw new ErrorNegocio(409, 'SERVICIO_ANULADO', 'El servicio está anulado');
+    if (f.estado === 'liquidado') throw ESTADO_INVALIDO('El servicio ya está liquidado');
+
+    const medio = await bd
+      .selectFrom('medio_pago')
+      .select(['id', 'es_efectivo', 'requiere_referencia', 'activo'])
+      .where('id', '=', p.medio_pago_id)
+      .executeTakeFirst();
+    if (!medio || !medio.activo) {
+      throw new ErrorNegocio(422, 'MEDIO_INVALIDO', 'El medio de pago no existe o no está activo');
+    }
+    if (medio.requiere_referencia && !p.referencia) {
+      throw new ErrorNegocio(
+        422,
+        'REFERENCIA_REQUERIDA',
+        'Este medio de pago exige la referencia',
+        [{ campo: 'referencia', mensaje: 'Referencia de 4 a 60 caracteres' }],
+      );
+    }
+    const saldo = this.lectura.saldoDe(f);
+    if (centavos(p.valor) > centavos(saldo)) {
+      throw new ErrorNegocio(
+        422,
+        'PAGO_EXCEDE_SALDO',
+        `El pago supera el saldo de ${pesos(saldo)}`,
+      );
+    }
+    let cambio: string | null = null;
+    if (p.recibido) {
+      if (!medio.es_efectivo) {
+        throw new ErrorNegocio(
+          422,
+          'RECIBIDO_SOLO_EFECTIVO',
+          'El valor recibido solo aplica al efectivo',
+        );
+      }
+      if (centavos(p.recibido) < centavos(p.valor)) {
+        throw new ErrorNegocio(
+          422,
+          'RECIBIDO_INSUFICIENTE',
+          'El valor recibido es menor que el pago',
+        );
+      }
+      cambio = restar(p.recibido, p.valor);
+    }
+
+    await bd
+      .insertInto('pago')
+      .values({
+        id: p.id,
+        jornada_id: f.jornada_id,
+        servicio_id: f.id,
+        concepto: p.concepto,
+        medio_pago_id: medio.id,
+        valor: p.valor,
+        referencia: p.referencia ?? null,
+        comprobante_id: p.comprobante_id ?? null,
+        dispositivo_id: await dispositivoRegistrado(bd, dispositivoId),
+        registrado_por: usuario.id,
+      })
+      .execute();
+    const nuevoSaldo = restar(saldo, p.valor);
+    const estado = f.estado === 'vendido' && centavos(nuevoSaldo) === 0n ? 'pagado' : f.estado;
+    await bd
+      .updateTable('servicio')
+      .set((eb) => ({ estado, version: eb('version', '+', 1), actualizado_por: usuario.id }))
+      .where('id', '=', f.id)
+      .execute();
+    await this.eventos.servicio(f.id);
+    await this.eventos.caja(f.jornada_id);
+    return {
+      resultado: { pago: await this.lectura.pago(p.id), saldo: nuevoSaldo, cambio },
+      creado: true,
+    };
+  }
+}

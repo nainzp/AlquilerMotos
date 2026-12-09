@@ -2,7 +2,7 @@
 // de respuesta (@Respuesta) y su regla de acceso, llama a cada uno con un rol permitido y valida la
 // respuesta real contra el esquema. Un endpoint nuevo sin ejemplo aquí hace fallar la prueba: se vuelve
 // a correr al cerrar cada historia (plan.md, apps/api/test/contrato/).
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
@@ -14,6 +14,7 @@ import {
 } from '../../src/comun/permisos.js';
 import { ESQUEMA_RESPUESTA } from '../../src/comun/respuesta.decorator.js';
 import {
+  cargarSemillas,
   conSesion,
   crearUsuario,
   type Entorno,
@@ -22,6 +23,13 @@ import {
   levantarEntorno,
 } from '../apoyo/entorno.js';
 import { type Ruta, rutasRegistradas as rutasDeLaApp } from '../apoyo/rutas.js';
+import {
+  apertura as cuerpoApertura,
+  type Flota,
+  medio,
+  planes,
+  prepararFlota,
+} from '../apoyo/operacion.js';
 
 function rutasRegistradas(entorno: Entorno): Ruta[] {
   return rutasDeLaApp(entorno.app);
@@ -311,6 +319,199 @@ const EJEMPLOS_HISTORIA_1: Record<string, () => Promise<Response>> = {
   },
 };
 
+// Datos de ejemplo de la historia 2 (jornada, servicios, tiempo y cobros) ------------------------
+let flota: Promise<Flota> | null = null;
+let apertura: Promise<Response> | null = null;
+const laFlota = () => (flota ??= prepararFlota(e, 6));
+/** Abre la jornada de hoy una sola vez; el ejemplo de POST /jornadas devuelve esa misma respuesta. */
+const laJornada = () =>
+  (apertura ??= laFlota().then((fl) =>
+    e.http().post('/api/v1/jornadas').set(fl.jefe.auth).send(cuerpoApertura(fl)),
+  ));
+const jornadaId = async () => (await laJornada()).body.id as string;
+
+async function vendido(
+  moto: number,
+): Promise<{ id: string; version: number; valor_total: string }> {
+  const fl = await laFlota();
+  await laJornada();
+  const { de15 } = await planes(e);
+  const r = await e
+    .http()
+    .post('/api/v1/servicios')
+    .set(fl.jefe.auth)
+    .send({ id: randomUUID(), moto_id: fl.motos[moto]!.id, plan_tarifa_id: de15 });
+  return r.body;
+}
+
+async function pagadoEjemplo(moto: number): Promise<{ id: string; version: number }> {
+  const fl = await laFlota();
+  const s = await vendido(moto);
+  await e
+    .http()
+    .post('/api/v1/pagos')
+    .set(fl.jefe.auth)
+    .send({
+      id: randomUUID(),
+      servicio_id: s.id,
+      concepto: 'plan',
+      medio_pago_id: await medio(e, 'efectivo'),
+      valor: s.valor_total,
+    });
+  return (await e.http().get(`/api/v1/servicios/${s.id}`).set(fl.jefe.auth)).body;
+}
+
+async function enElAgua(moto: number): Promise<{ id: string; version: number; salida_en: string }> {
+  const fl = await laFlota();
+  const s = await pagadoEjemplo(moto);
+  return (
+    await e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/salida`)
+      .set(fl.jefe.auth)
+      .send({ version: s.version })
+  ).body;
+}
+
+const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
+  'POST /jornadas': () => laJornada(),
+  'GET /jornadas/actual': async () => {
+    await laJornada();
+    return e
+      .http()
+      .get('/api/v1/jornadas/actual')
+      .set((await laFlota()).jefe.auth);
+  },
+  'GET /jornadas/actual/estado': async () => {
+    await laJornada();
+    return e
+      .http()
+      .get('/api/v1/jornadas/actual/estado')
+      .set((await laFlota()).planillero.auth);
+  },
+  'GET /jornadas': async () => {
+    await laJornada();
+    return e
+      .http()
+      .get('/api/v1/jornadas')
+      .set(await como('secretaria'));
+  },
+  'PATCH /jornadas/:id/motos/:moto_id': async () => {
+    const fl = await laFlota();
+    return e
+      .http()
+      .patch(`/api/v1/jornadas/${await jornadaId()}/motos/${fl.motos[5]!.id}`)
+      .set(fl.jefe.auth)
+      .send({ motorista_id: fl.motoristas[0]!.empleadoId });
+  },
+  'PATCH /jornadas/:id/planillera': async () => {
+    const fl = await laFlota();
+    return e
+      .http()
+      .patch(`/api/v1/jornadas/${await jornadaId()}/planillera`)
+      .set(fl.jefe.auth)
+      .send({ planillero_id: fl.planillero.empleadoId });
+  },
+  'POST /servicios': async () => {
+    const fl = await laFlota();
+    await laJornada();
+    const { de60 } = await planes(e);
+    return e.http().post('/api/v1/servicios').set(fl.jefe.auth).send({
+      id: randomUUID(),
+      moto_id: fl.motos[0]!.id,
+      plan_tarifa_id: de60,
+      minutos_adicionales: 30,
+    });
+  },
+  'GET /servicios': async () => {
+    await vendido(0);
+    return e
+      .http()
+      .get('/api/v1/servicios')
+      .query({ jornada_id: await jornadaId() })
+      .set(await como('administrador'));
+  },
+  'GET /servicios/:id': async () => {
+    const s = await pagadoEjemplo(0);
+    return e
+      .http()
+      .get(`/api/v1/servicios/${s.id}`)
+      .set(await como('administrador'));
+  },
+  'PATCH /servicios/:id': async () => {
+    const s = await vendido(0);
+    return e
+      .http()
+      .patch(`/api/v1/servicios/${s.id}`)
+      .set((await laFlota()).jefe.auth)
+      .send({ version: s.version, minutos_adicionales: 10 });
+  },
+  'POST /servicios/:id/salida': async () => {
+    const s = await pagadoEjemplo(1);
+    return e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/salida`)
+      .set((await laFlota()).planillero.auth)
+      .send({ version: s.version });
+  },
+  'POST /servicios/:id/llegada': async () => {
+    const s = await enElAgua(2);
+    return e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/llegada`)
+      .set((await laFlota()).planillero.auth)
+      .send({ version: s.version });
+  },
+  'PATCH /servicios/:id/horas': async () => {
+    const fl = await laFlota();
+    const s = await enElAgua(3);
+    return e
+      .http()
+      .patch(`/api/v1/servicios/${s.id}/horas`)
+      .set(fl.jefe.auth)
+      .send({
+        version: s.version,
+        salida_en: new Date(Date.parse(s.salida_en) - 60_000).toISOString(),
+        motivo: 'La salida se marcó un minuto tarde',
+      });
+  },
+  'POST /servicios/:id/anular': async () => {
+    const s = await vendido(4);
+    return e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/anular`)
+      .set(await como('administrador'))
+      .send({ version: s.version, motivo: 'Cliente desistió antes de salir' });
+  },
+  'POST /pagos': async () => {
+    const s = await vendido(4);
+    return e
+      .http()
+      .post('/api/v1/pagos')
+      .set((await laFlota()).jefe.auth)
+      .send({
+        id: randomUUID(),
+        servicio_id: s.id,
+        concepto: 'plan',
+        medio_pago_id: await medio(e, 'efectivo'),
+        valor: s.valor_total,
+        recibido: '150000',
+      });
+  },
+  'POST /pagos/:id/anular': async () => {
+    const s = await pagadoEjemplo(4);
+    const detalle = await e
+      .http()
+      .get(`/api/v1/servicios/${s.id}`)
+      .set(await como('administrador'));
+    return e
+      .http()
+      .post(`/api/v1/pagos/${detalle.body.pagos[0].id}/anular`)
+      .set(await como('administrador'))
+      .send({ motivo: 'Se registró en el medio equivocado' });
+  },
+};
+
 /** Llamada de ejemplo de cada endpoint con un rol permitido. */
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
   'GET /salud': () => e.http().get('/api/v1/salud'),
@@ -352,6 +553,7 @@ const EJEMPLOS: Record<string, () => Promise<Response>> = {
     return e.http().get(`/api/v1/archivos/${respuesta.body.archivo_id}/url`).set(auth);
   },
   ...EJEMPLOS_HISTORIA_1,
+  ...EJEMPLOS_HISTORIA_2,
 };
 
 async function archivoSolicitado() {
@@ -372,6 +574,8 @@ async function archivoSolicitado() {
 
 beforeAll(async () => {
   e = await levantarEntorno();
+  // La jornada congela parámetros, planes y tramos vigentes: se cargan los datos iniciales.
+  await cargarSemillas(e);
 }, 180_000);
 
 afterAll(async () => {

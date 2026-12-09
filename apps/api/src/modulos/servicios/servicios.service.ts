@@ -1,0 +1,230 @@
+// T091 · Venta, consultas y cambios antes de la salida (RF-010, RF-011, RF-015, RF-016).
+import { Inject, Injectable } from '@nestjs/common';
+import { valorContratado } from '@malibu/dominio';
+import type { ServicioCambios, ServicioEntradaValida, ServicioRespuesta } from '@malibu/contratos';
+import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { exigirAlcance } from '../../comun/alcance.js';
+import { ErrorNegocio } from '../../comun/errores.js';
+import { fechaLocal } from '../../comun/fecha.js';
+import type { Alcance } from '../../comun/permisos.js';
+import { pesos } from '../../comun/pesos.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
+import { CONFIG, type Configuracion } from '../../config.js';
+import { exigirEmpleado } from '../jornadas/jornadas.service.js';
+import {
+  exigirAbierta,
+  jornadaActual,
+  jornadaPorId,
+  type JornadaVigente,
+} from '../jornadas/jornada-actual.js';
+import { EventosOperacion } from './eventos.service.js';
+import { ServiciosLectura, restar } from './lectura.service.js';
+import {
+  centavos,
+  dispositivoRegistrado,
+  ESTADO_INVALIDO,
+  exigirMotoDisponible,
+  exigirVersion,
+  propiedad,
+  VERSION_DESACTUALIZADA,
+} from './reglas.js';
+
+/** Valores contratados con el plan y los parámetros congelados en el snapshot de la jornada (RN-01). */
+export function calcularContratado(
+  j: JornadaVigente,
+  planId: number,
+  adicionales: number,
+  valorMinuto?: string,
+) {
+  const plan = j.snapshot.planes.find((p) => p.id === planId);
+  if (!plan)
+    throw new ErrorNegocio(
+      422,
+      'PLAN_NO_VIGENTE',
+      'El plan no está activo ni vigente en la jornada',
+    );
+  const minuto = valorMinuto ?? j.snapshot.parametros['tarifa.valor_minuto'];
+  const r = valorContratado({
+    plan: { minutos: plan.minutos, valor: plan.valor },
+    minutosAdicionales: adicionales,
+    params: {
+      valorMinuto: minuto,
+      repiteBloque60: j.snapshot.parametros['tarifa.repite_bloque_60'],
+    },
+  });
+  return { plan, minuto, ...r };
+}
+
+/** Saldo a favor del cliente: queda la devolución como novedad (RF-016, D-4). */
+export async function novedadDevolucion(
+  bd: UnidadDeTrabajo['bd'],
+  d: {
+    jornadaId: string;
+    motoId: string;
+    servicioId: string;
+    usuarioId: string;
+    descripcion: string;
+  },
+): Promise<void> {
+  const tipo = await bd
+    .selectFrom('tipo_novedad')
+    .select('id')
+    .where('codigo', '=', 'devolucion')
+    .executeTakeFirst();
+  if (!tipo)
+    throw new ErrorNegocio(
+      422,
+      'TIPO_NOVEDAD_INEXISTENTE',
+      'Falta el tipo de novedad «devolucion»',
+    );
+  await bd
+    .insertInto('novedad')
+    .values({
+      id: crypto.randomUUID(),
+      jornada_id: d.jornadaId,
+      tipo_novedad_id: tipo.id,
+      moto_id: d.motoId,
+      servicio_id: d.servicioId,
+      descripcion: d.descripcion.slice(0, 1000),
+      reportado_por: d.usuarioId,
+    })
+    .execute();
+}
+
+@Injectable()
+export class ServiciosService {
+  constructor(
+    private readonly unidad: UnidadDeTrabajo,
+    private readonly lectura: ServiciosLectura,
+    private readonly eventos: EventosOperacion,
+    @Inject(CONFIG) private readonly config: Configuracion,
+  ) {}
+
+  /** Crea el servicio; si el identificador ya existe (reenvío), devuelve el existente. */
+  async crear(
+    usuario: UsuarioSesion,
+    e: ServicioEntradaValida,
+    dispositivoId: string | null,
+  ): Promise<{ servicio: ServicioRespuesta; creado: boolean }> {
+    const bd = this.unidad.bd;
+    const previo = await bd
+      .selectFrom('servicio')
+      .select('id')
+      .where('id', '=', e.id)
+      .executeTakeFirst();
+    if (previo) return { servicio: await this.lectura.obtener(e.id), creado: false };
+
+    const j = await jornadaActual(bd, fechaLocal(this.config.TZ_NEGOCIO));
+    exigirAbierta(j);
+    const jm = await exigirMotoDisponible(bd, j.id, e.moto_id);
+    const c = calcularContratado(j, e.plan_tarifa_id, e.minutos_adicionales);
+    const motoristaId = e.motorista_id ?? jm.motorista_id;
+    if (!motoristaId)
+      throw new ErrorNegocio(422, 'MOTORISTA_INVALIDO', 'La moto no tiene motorista asignado');
+    await exigirEmpleado(bd, motoristaId, 'motorista');
+    let vendedorId: string | null = e.vendedor_id ?? null;
+    if (usuario.rol === 'vendedor') vendedorId = usuario.empleadoId;
+    else if (vendedorId) {
+      const v = await bd
+        .selectFrom('empleado')
+        .select('id')
+        .where('id', '=', vendedorId)
+        .where('cargo', '=', 'vendedor')
+        .where('activo', '=', true)
+        .executeTakeFirst();
+      if (!v)
+        throw new ErrorNegocio(422, 'VENDEDOR_INVALIDO', 'El vendedor no existe o no está activo');
+    }
+
+    await bd
+      .insertInto('servicio')
+      .values({
+        id: e.id,
+        jornada_id: j.id,
+        moto_id: e.moto_id,
+        plan_tarifa_id: c.plan.id,
+        minutos_adicionales: e.minutos_adicionales,
+        minutos_contratados: c.minutosContratados,
+        valor_plan: c.valorPlan,
+        valor_minuto: c.minuto,
+        valor_adicional: c.valorAdicional,
+        motorista_id: motoristaId,
+        vendedor_id: vendedorId,
+        cliente_nombre: e.cliente_nombre ?? null,
+        cliente_telefono: e.cliente_telefono ?? null,
+        personas: e.personas,
+        dispositivo_id: await dispositivoRegistrado(bd, dispositivoId),
+        creado_por: usuario.id,
+        actualizado_por: usuario.id,
+      })
+      .execute();
+    await this.eventos.servicio(e.id, true);
+    await this.eventos.moto(j.id, e.moto_id);
+    return { servicio: await this.lectura.obtener(e.id), creado: true };
+  }
+
+  async actualizar(
+    usuario: UsuarioSesion,
+    alcance: Alcance | undefined,
+    id: string,
+    c: ServicioCambios,
+  ): Promise<ServicioRespuesta> {
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(id);
+    exigirAlcance(usuario, alcance, propiedad(f));
+    exigirVersion(f, c.version);
+    if (f.estado !== 'vendido' && f.estado !== 'pagado') {
+      throw ESTADO_INVALIDO('Solo se modifica un servicio vendido o pagado, antes de la salida');
+    }
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    const motoId = c.moto_id ?? f.moto_id;
+    if (motoId !== f.moto_id) await exigirMotoDisponible(bd, j.id, motoId);
+    const motoristaId = c.motorista_id ?? f.motorista_id;
+    if (c.motorista_id) await exigirEmpleado(bd, c.motorista_id, 'motorista');
+    const r = calcularContratado(
+      j,
+      c.plan_tarifa_id ?? f.plan_id,
+      c.minutos_adicionales ?? f.minutos_adicionales,
+      f.valor_minuto,
+    );
+    const total = restar(
+      restar(r.valorContratado, restar('0.00', f.valor_exceso)),
+      restar('0.00', f.valor_ajuste),
+    );
+    const saldo = restar(total, f.pagado);
+    const estado = centavos(saldo) > 0n ? 'vendido' : 'pagado';
+
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({
+        moto_id: motoId,
+        plan_tarifa_id: r.plan.id,
+        minutos_adicionales: c.minutos_adicionales ?? f.minutos_adicionales,
+        minutos_contratados: r.minutosContratados,
+        valor_plan: r.valorPlan,
+        valor_adicional: r.valorAdicional,
+        motorista_id: motoristaId,
+        estado,
+        version: eb('version', '+', 1),
+        actualizado_por: usuario.id,
+      }))
+      .where('id', '=', id)
+      .where('version', '=', c.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    if (centavos(saldo) < 0n) {
+      await novedadDevolucion(bd, {
+        jornadaId: j.id,
+        motoId,
+        servicioId: id,
+        usuarioId: usuario.id,
+        descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', saldo))} tras cambiar el servicio`,
+      });
+    }
+    await this.eventos.servicio(id);
+    await this.eventos.moto(j.id, f.moto_id);
+    if (motoId !== f.moto_id) await this.eventos.moto(j.id, motoId);
+    return this.lectura.obtener(id);
+  }
+}

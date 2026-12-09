@@ -1,0 +1,272 @@
+// T101 · M-06 Moto en el agua (RF-018, RF-020, RF-022): cronómetro grande (transcurrido, contratado y
+// restante); «Marcar llegada» de un toque con confirmación; resumen de minutos, exceso y valor con
+// acceso al cobro y a «Reportar novedad»; corrección de horas para JP y ADM con motivo.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ServicioDetalle, ServicioRespuesta } from '@malibu/contratos';
+import { api } from '../comun/api/cliente.js';
+import { Boton } from '../comun/componentes/Boton.js';
+import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
+import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
+import { HojaInferior } from '../comun/componentes/HojaInferior.js';
+import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
+import { useToast } from '../comun/componentes/Toast.js';
+import { formatearCronometro, formatearHora, formatearMonto } from '../comun/formato.js';
+import { useSesion } from '../comun/sesion/ContextoSesion.js';
+import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+import { useCronometro } from './hooks/useCronometro.js';
+import { useJornada } from './hooks/useJornada.js';
+import { useMarcas } from './hooks/useMarcas.js';
+import { accionDe, instanteLocal, TEXTO_ACCION } from './logica.js';
+
+const ESTADO: Record<ServicioRespuesta['estado'], string> = {
+  vendido: 'Vendido',
+  pagado: 'Pagado',
+  en_agua: 'En el agua',
+  finalizado: 'Finalizado',
+  liquidado: 'Liquidado',
+  anulado: 'Anulado',
+};
+
+const TONO = { normal: 'text-slate-900', por_vencer: 'text-amber-700', vencido: 'text-rose-700' };
+
+function Dato({ rotulo, valor }: { rotulo: string; valor: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-slate-500">{rotulo}</dt>
+      <dd className="cifra text-base font-semibold">{valor}</dd>
+    </div>
+  );
+}
+
+export function CorregirHoras({
+  servicio,
+  fecha,
+  alCerrar,
+}: {
+  servicio: ServicioRespuesta;
+  fecha: string;
+  alCerrar: () => void;
+}) {
+  const toast = useToast();
+  const consultas = useQueryClient();
+  const [salida, setSalida] = useState(servicio.salida_en ? formatearHora(servicio.salida_en) : '');
+  const [llegada, setLlegada] = useState(
+    servicio.llegada_en ? formatearHora(servicio.llegada_en) : '',
+  );
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const corregir = useMutation({
+    mutationFn: () => {
+      const cuerpo: Record<string, unknown> = { version: servicio.version, motivo: motivo.trim() };
+      if (servicio.salida_en && salida !== formatearHora(servicio.salida_en))
+        cuerpo.salida_en = instanteLocal(fecha, salida);
+      if (servicio.llegada_en && llegada !== formatearHora(servicio.llegada_en))
+        cuerpo.llegada_en = instanteLocal(fecha, llegada);
+      return api.patch(`/servicios/${servicio.id}/horas`, cuerpo, { esquema: ServicioRespuesta });
+    },
+    onSuccess: () => {
+      toast('exito', 'Horas corregidas');
+      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      alCerrar();
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo corregir'),
+  });
+  return (
+    <HojaInferior
+      abierta
+      titulo="Corregir horas"
+      alCerrar={alCerrar}
+      pie={
+        <Boton
+          tactil
+          className="w-full"
+          disabled={motivo.trim().length < 15}
+          cargando={corregir.isPending}
+          onClick={() => corregir.mutate()}
+        >
+          Guardar corrección
+        </Boton>
+      }
+    >
+      <div className="space-y-3 p-4">
+        {error ? (
+          <p role="alert" className="rounded-lg bg-rose-50 p-2 text-sm text-rose-700">
+            {error}
+          </p>
+        ) : null}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-sm">
+            Salida
+            <input
+              type="time"
+              className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+              value={salida}
+              disabled={!servicio.salida_en}
+              onChange={(e) => setSalida(e.target.value)}
+            />
+          </label>
+          <label className="text-sm">
+            Llegada
+            <input
+              type="time"
+              className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+              value={llegada}
+              disabled={!servicio.llegada_en}
+              onChange={(e) => setLlegada(e.target.value)}
+            />
+          </label>
+        </div>
+        <label className="block text-sm">
+          Motivo
+          <textarea
+            rows={3}
+            className="mt-1 block w-full rounded-lg border-slate-200"
+            value={motivo}
+            maxLength={500}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+          <span className="text-xs text-slate-500">
+            Mínimo 15 caracteres; queda en la auditoría.
+          </span>
+        </label>
+      </div>
+    </HojaInferior>
+  );
+}
+
+export default function DetalleServicio() {
+  const { id = '' } = useParams();
+  const navegar = useNavigate();
+  const { tienePermiso } = useSesion();
+  const { data: estado } = useJornada();
+  const consulta = useQuery({
+    queryKey: [...CLAVE_JORNADA, 'servicio', id],
+    queryFn: () => api.get(`/servicios/${id}`, { esquema: ServicioDetalle }),
+  });
+  const marcas = useMarcas();
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const s = consulta.data;
+  const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
+  const crono = useCronometro(
+    s?.estado === 'en_agua' ? s.salida_en : null,
+    s?.minutos_contratados ?? 0,
+    previos,
+  );
+
+  if (consulta.isLoading) return <EsqueletoTarjetas cantidad={2} />;
+  if (!s) return <EstadoVacio icono="search_off" titulo="Servicio no encontrado" />;
+  const accion = accionDe(s);
+  const fecha = estado?.jornada.id === s.jornada_id ? estado.jornada.fecha : null;
+
+  return (
+    <div className="space-y-4 pb-8">
+      <header className="flex items-baseline justify-between">
+        <h1 className="text-lg font-semibold">{s.moto.nombre}</h1>
+        <span className="text-sm text-slate-500">{ESTADO[s.estado]}</span>
+      </header>
+
+      {crono ? (
+        <section className="superficie p-5 text-center">
+          <p className={`cifra text-6xl font-bold ${TONO[crono.tono]}`}>
+            {crono.tono === 'vencido'
+              ? `+${formatearCronometro(-crono.restanteS)}`
+              : formatearCronometro(crono.transcurridoS)}
+          </p>
+          <p className="mt-2 text-sm text-slate-600">
+            {crono.tono === 'vencido'
+              ? `Exceso de ${crono.excesoMin} min`
+              : `Quedan ${formatearCronometro(crono.restanteS)}`}{' '}
+            · contratados {s.minutos_contratados} min
+          </p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+            <div
+              className={`h-full rounded-full ${crono.tono === 'vencido' ? 'bg-peligro' : crono.tono === 'por_vencer' ? 'bg-alerta' : 'bg-primario'}`}
+              style={{ width: `${Math.round(crono.progreso * 100)}%` }}
+            />
+          </div>
+        </section>
+      ) : null}
+
+      <dl className="superficie grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
+        <Dato
+          rotulo="Plan"
+          valor={`${s.plan.nombre}${s.minutos_adicionales ? ` + ${s.minutos_adicionales} min` : ''}`}
+        />
+        <Dato rotulo="Contratados" valor={`${s.minutos_contratados} min`} />
+        <Dato rotulo="Salida" valor={s.salida_en ? formatearHora(s.salida_en) : '—'} />
+        <Dato rotulo="Llegada" valor={s.llegada_en ? formatearHora(s.llegada_en) : '—'} />
+        <Dato
+          rotulo="Minutos reales"
+          valor={s.minutos_reales !== null ? `${s.minutos_reales} min` : '—'}
+        />
+        <Dato
+          rotulo="Exceso"
+          valor={`${s.minutos_exceso} min · ${formatearMonto(s.valor_exceso)}`}
+        />
+        <Dato rotulo="Valor total" valor={formatearMonto(s.valor_total)} />
+        <Dato rotulo="Pagado" valor={formatearMonto(s.pagado)} />
+        <Dato rotulo="Saldo" valor={formatearMonto(s.saldo)} />
+      </dl>
+      <p className="text-sm text-slate-600">Motorista: {s.motorista.nombre}</p>
+      {s.salida_origen === 'revision' || s.llegada_origen === 'revision' ? (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
+          La hora del dispositivo difería de la del servidor: quedó marcada para revisión.
+        </p>
+      ) : null}
+
+      <div className="flex flex-col gap-2">
+        {accion === 'cobrar' && tienePermiso('M08', 'C') ? (
+          <Boton tactil icono="payments" onClick={() => navegar(`/playa/servicios/${s.id}/cobro`)}>
+            {TEXTO_ACCION.cobrar}
+          </Boton>
+        ) : (accion === 'salida' || accion === 'llegada') && tienePermiso('M09', 'C') ? (
+          <Boton
+            tactil
+            icono={accion === 'salida' ? 'directions_boat' : 'anchor'}
+            onClick={() => marcas.pedir(accion, s)}
+          >
+            {TEXTO_ACCION[accion]}
+          </Boton>
+        ) : null}
+        {tienePermiso('M12', 'C') && s.estado !== 'anulado' ? (
+          <Boton
+            tactil
+            variante="secundario"
+            icono="report"
+            onClick={() => navegar(`/playa/registrar?servicio=${s.id}`)}
+          >
+            Reportar novedad
+          </Boton>
+        ) : null}
+        {tienePermiso('M09', 'A') &&
+        fecha &&
+        (s.salida_en || s.llegada_en) &&
+        s.estado !== 'liquidado' ? (
+          <Boton
+            tactil
+            variante="secundario"
+            icono="edit_calendar"
+            onClick={() => setCorrigiendo(true)}
+          >
+            Corregir horas
+          </Boton>
+        ) : null}
+      </div>
+
+      {corrigiendo && fecha ? (
+        <CorregirHoras servicio={s} fecha={fecha} alCerrar={() => setCorrigiendo(false)} />
+      ) : null}
+      <ModalConfirmacion
+        abierto={marcas.pendiente !== null}
+        titulo={marcas.titulo}
+        resumen={marcas.resumen}
+        textoConfirmar={marcas.titulo}
+        cargando={marcas.cargando}
+        alConfirmar={marcas.confirmar}
+        alCancelar={marcas.cancelar}
+      />
+    </div>
+  );
+}

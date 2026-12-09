@@ -64,7 +64,7 @@ const POR_CODIGO_PG: Record<string, [number, string, string]> = {
 
 /** Índices y restricciones únicas con un código propio (23505). */
 const POR_RESTRICCION_UNICA: Record<string, [string, string]> = {
-  ux_pago_referencia: ['REFERENCIA_DUPLICADA', 'Ya existe un pago con esa referencia en ese medio'],
+  ux_pago_referencia: ['REFERENCIA_DUPLICADA', 'Referencia ya registrada'],
   ux_servicio_moto_en_agua: ['MOTO_NO_DISPONIBLE', 'La moto ya tiene un servicio en el agua'],
   uq_dueno_documento: ['DOCUMENTO_DUPLICADO', 'Ya existe un dueño con ese documento'],
   uq_empleado_documento: ['DOCUMENTO_DUPLICADO', 'Ya existe un empleado con ese documento'],

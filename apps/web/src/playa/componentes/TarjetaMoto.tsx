@@ -1,0 +1,140 @@
+// T097 · Tarjeta de una moto en M-02 (y en O-03, T165): nombre, insignia, cronómetro de 30 px, barra de
+// 6 px azul/ámbar/carmesí, gasolina inicial, motorista y la acción contextual.
+import type { MotoJornada, ServicioRespuesta } from '@malibu/contratos';
+import { Boton } from '../../comun/componentes/Boton.js';
+import { Icono } from '../../comun/componentes/Icono.js';
+import { type EstadoInsignia, Insignia } from '../../comun/componentes/Insignia.js';
+import { formatearCronometro, formatearMonto } from '../../comun/formato.js';
+import { useCronometro } from '../hooks/useCronometro.js';
+import { type AccionTarjeta, accionDe, TEXTO_ACCION, type TonoCronometro } from '../logica.js';
+
+const BARRA: Record<TonoCronometro, string> = {
+  normal: 'bg-primario',
+  por_vencer: 'bg-alerta',
+  vencido: 'bg-peligro',
+};
+
+function insigniaDe(
+  moto: MotoJornada,
+  tono: TonoCronometro | null,
+): { estado: EstadoInsignia; texto?: string } {
+  if (tono === 'vencido') return { estado: 'vencido' };
+  if (tono === 'por_vencer') return { estado: 'por_vencer' };
+  if (moto.estado === 'fuera_servicio')
+    return { estado: 'mantenimiento', texto: 'Fuera de servicio' };
+  return { estado: moto.estado };
+}
+
+export function TarjetaMoto({
+  moto,
+  servicio,
+  minutosPrevios,
+  alAccion,
+  alAbrir,
+  acciones = true,
+}: {
+  moto: MotoJornada;
+  servicio: ServicioRespuesta | null;
+  minutosPrevios: number;
+  alAccion: (accion: Exclude<AccionTarjeta, null>, servicio: ServicioRespuesta) => void;
+  alAbrir: (servicio: ServicioRespuesta) => void;
+  /** Sin permiso de marcar o cobrar, la tarjeta es solo de consulta. */
+  acciones?: boolean;
+}) {
+  const enAgua = servicio?.estado === 'en_agua' ? servicio : null;
+  const crono = useCronometro(
+    enAgua?.salida_en ?? null,
+    enAgua?.minutos_contratados ?? 0,
+    minutosPrevios,
+  );
+  const accion = accionDe(servicio);
+  const insignia = insigniaDe(moto, crono?.tono ?? null);
+  const tonoTexto =
+    crono?.tono === 'vencido'
+      ? 'text-rose-700'
+      : crono?.tono === 'por_vencer'
+        ? 'text-amber-700'
+        : 'text-slate-900';
+
+  return (
+    <article
+      data-moto={moto.codigo}
+      className={`superficie flex flex-col gap-3 p-4 ${crono?.tono === 'vencido' ? 'ring-2 ring-peligro/60' : ''}`}
+    >
+      <header className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-semibold">{moto.nombre}</h2>
+          <p className="text-xs text-slate-500">{moto.codigo}</p>
+        </div>
+        <Insignia {...insignia} />
+      </header>
+
+      {crono && enAgua ? (
+        <button type="button" className="text-left" onClick={() => alAbrir(enAgua)}>
+          <p
+            className={`cifra text-[30px] font-semibold leading-none ${tonoTexto}`}
+            aria-live="off"
+          >
+            {crono.tono === 'vencido'
+              ? `+${formatearCronometro(-crono.restanteS)}`
+              : formatearCronometro(crono.transcurridoS)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {crono.tono === 'vencido'
+              ? `Exceso de ${crono.excesoMin} min · contratados ${enAgua.minutos_contratados} min`
+              : `Quedan ${formatearCronometro(crono.restanteS)} de ${enAgua.minutos_contratados} min`}
+          </p>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+            <div
+              className={`h-full rounded-full ${BARRA[crono.tono]}`}
+              style={{ width: `${Math.round(crono.progreso * 100)}%` }}
+            />
+          </div>
+        </button>
+      ) : servicio ? (
+        <button
+          type="button"
+          className="text-left text-sm text-slate-600"
+          onClick={() => alAbrir(servicio)}
+        >
+          {servicio.plan.nombre}
+          {servicio.minutos_adicionales > 0 ? ` + ${servicio.minutos_adicionales} min` : ''} ·{' '}
+          <span className="cifra">{formatearMonto(servicio.valor_total)}</span>
+          {Number(servicio.saldo) > 0 ? (
+            <span className="block text-amber-700">
+              Saldo <span className="cifra">{formatearMonto(servicio.saldo)}</span>
+            </span>
+          ) : null}
+        </button>
+      ) : moto.observacion ? (
+        <p className="text-sm text-slate-500">{moto.observacion}</p>
+      ) : null}
+
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+        <div className="flex items-center gap-1">
+          <Icono nombre="local_gas_station" className="!text-base" />
+          <dt className="sr-only">Gasolina inicial</dt>
+          <dd className="cifra">{moto.gasolina_inicial_pct} %</dd>
+        </div>
+        <div className="flex min-w-0 items-center gap-1">
+          <Icono nombre="person" className="!text-base" />
+          <dt className="sr-only">Motorista</dt>
+          <dd className="truncate">{moto.motorista?.nombre ?? 'Sin motorista'}</dd>
+        </div>
+      </dl>
+
+      {acciones && accion && servicio ? (
+        <Boton
+          tactil
+          variante={accion === 'cobrar' ? 'secundario' : 'primario'}
+          icono={
+            accion === 'salida' ? 'directions_boat' : accion === 'llegada' ? 'anchor' : 'payments'
+          }
+          onClick={() => alAccion(accion, servicio)}
+        >
+          {TEXTO_ACCION[accion]}
+        </Boton>
+      ) : null}
+    </article>
+  );
+}

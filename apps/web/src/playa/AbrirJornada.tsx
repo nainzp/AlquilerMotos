@@ -1,0 +1,303 @@
+// T098 · M-03 Abrir jornada (RF-006): asistente de 3 pasos con barra de progreso. 1) motos que operan
+// hoy (interruptores); 2) gasolina inicial con deslizador 0–100 %; 3) motorista por moto y planillera,
+// con el resumen. Si la jornada anterior sigue abierta, solo el administrador fuerza con motivo.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  EmpleadoRespuesta,
+  type JornadaApertura,
+  JornadaRespuesta,
+  MotoRespuesta,
+  Paginado,
+} from '@malibu/contratos';
+import { api, ErrorApi } from '../comun/api/cliente.js';
+import { Boton } from '../comun/componentes/Boton.js';
+import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
+import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
+import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
+import { useToast } from '../comun/componentes/Toast.js';
+import { useYo } from '../comun/sesion/ContextoSesion.js';
+import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+
+export interface MotoElegida {
+  incluida: boolean;
+  gasolina: number;
+  motoristaId: string;
+}
+
+/** Cuerpo de POST /jornadas, o el primer problema que impide enviarlo. */
+export function cuerpoApertura(
+  elegidas: Record<string, MotoElegida>,
+  planilleroId: string,
+): { cuerpo: JornadaApertura } | { problema: string } {
+  const motos = Object.entries(elegidas).filter(([, m]) => m.incluida);
+  if (motos.length === 0) return { problema: 'Seleccione al menos una moto' };
+  if (motos.some(([, m]) => !m.motoristaId)) return { problema: 'Asigne un motorista a cada moto' };
+  if (!planilleroId) return { problema: 'Elija la planillera de la jornada' };
+  return {
+    cuerpo: {
+      motos: motos.map(([id, m]) => ({
+        moto_id: id,
+        gasolina_inicial_pct: Math.min(100, Math.max(0, Math.round(m.gasolina))),
+        motorista_id: m.motoristaId,
+      })),
+      planillero_id: planilleroId,
+    },
+  };
+}
+
+const PASOS = ['Motos', 'Gasolina', 'Personal'] as const;
+
+const empleados = (cargo: string) =>
+  api.get(`/empleados?cargo=${cargo}&estado=activos&tamano=50`, {
+    esquema: Paginado(EmpleadoRespuesta),
+  });
+
+export default function AbrirJornada() {
+  const yo = useYo();
+  const navegar = useNavigate();
+  const toast = useToast();
+  const consultas = useQueryClient();
+  const [paso, setPaso] = useState(0);
+  const [elegidas, setElegidas] = useState<Record<string, MotoElegida>>({});
+  const [planillero, setPlanillero] = useState('');
+  const [forzar, setForzar] = useState(false);
+
+  const motos = useQuery({
+    queryKey: ['apertura', 'motos'],
+    queryFn: () => api.get('/motos?estado=activos&tamano=50', { esquema: Paginado(MotoRespuesta) }),
+  });
+  const motoristas = useQuery({
+    queryKey: ['apertura', 'motoristas'],
+    queryFn: () => empleados('motorista'),
+  });
+  const planilleros = useQuery({
+    queryKey: ['apertura', 'planilleros'],
+    queryFn: () => empleados('planillero'),
+  });
+
+  useEffect(() => {
+    if (!motos.data) return;
+    setElegidas((previas) =>
+      Object.fromEntries(
+        motos.data.datos.map((m) => [
+          m.id,
+          previas[m.id] ?? { incluida: true, gasolina: 100, motoristaId: '' },
+        ]),
+      ),
+    );
+  }, [motos.data]);
+  useEffect(() => {
+    const unica = planilleros.data?.datos;
+    if (unica?.length === 1 && !planillero) setPlanillero(unica[0]!.id);
+  }, [planilleros.data, planillero]);
+
+  const armado = useMemo(() => cuerpoApertura(elegidas, planillero), [elegidas, planillero]);
+  const abrir = useMutation({
+    mutationFn: (motivo: string | null) =>
+      api.post(
+        '/jornadas',
+        {
+          ...('cuerpo' in armado ? armado.cuerpo : {}),
+          ...(motivo ? { forzar_motivo: motivo } : {}),
+        },
+        { esquema: JornadaRespuesta },
+      ),
+    onSuccess: () => {
+      setForzar(false);
+      toast('exito', 'Jornada abierta');
+      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      navegar('/playa');
+    },
+    onError: (error) => {
+      if (error instanceof ErrorApi && error.codigo === 'JORNADA_EXISTENTE') {
+        toast('info', 'La jornada de hoy ya estaba abierta');
+        navegar('/playa');
+      } else if (
+        error instanceof ErrorApi &&
+        error.codigo === 'JORNADA_ANTERIOR_ABIERTA' &&
+        yo.rol === 'administrador'
+      ) {
+        setForzar(true);
+      } else {
+        setForzar(false);
+        toast('error', error instanceof Error ? error.message : 'No se pudo abrir la jornada');
+      }
+    },
+  });
+
+  if (motos.isLoading || motoristas.isLoading || planilleros.isLoading)
+    return <EsqueletoTarjetas />;
+  if (motos.isError || motoristas.isError || planilleros.isError) {
+    return <EstadoVacio icono="cloud_off" titulo="No se pudieron cargar la flota y el personal" />;
+  }
+  const lista = motos.data?.datos ?? [];
+  const incluidas = lista.filter((m) => elegidas[m.id]?.incluida);
+  const cambiar = (id: string, cambio: Partial<MotoElegida>) =>
+    setElegidas((e) => ({ ...e, [id]: { ...e[id]!, ...cambio } }));
+  const nombreDe = (id: string, lista?: { id: string; nombre_completo: string }[]) =>
+    lista?.find((x) => x.id === id)?.nombre_completo ?? '—';
+
+  return (
+    <div className="space-y-4 pb-20">
+      <header>
+        <h1 className="text-lg font-semibold">Abrir jornada</h1>
+        <ol className="mt-3 grid grid-cols-3 gap-2" aria-label="Pasos">
+          {PASOS.map((p, i) => (
+            <li key={p} aria-current={i === paso ? 'step' : undefined}>
+              <div className={`h-1.5 rounded-full ${i <= paso ? 'bg-primario' : 'bg-slate-200'}`} />
+              <span
+                className={`mt-1 block text-xs ${i === paso ? 'font-semibold text-primario' : 'text-slate-500'}`}
+              >
+                {i + 1}. {p}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </header>
+
+      {paso === 0 ? (
+        <section className="space-y-2">
+          <p className="text-sm text-slate-600">¿Qué motos operan hoy?</p>
+          {lista.map((m) => (
+            <label
+              key={m.id}
+              className="superficie flex min-h-tactil items-center justify-between gap-3 p-4"
+            >
+              <span>
+                <span className="font-medium">{m.nombre}</span>
+                <span className="block text-xs text-slate-500">
+                  {m.codigo} · {m.dueno}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="h-6 w-6 rounded border-slate-300 text-primario"
+                checked={elegidas[m.id]?.incluida ?? false}
+                onChange={(e) => cambiar(m.id, { incluida: e.target.checked })}
+              />
+            </label>
+          ))}
+        </section>
+      ) : paso === 1 ? (
+        <section className="space-y-2">
+          <p className="text-sm text-slate-600">Gasolina inicial de cada moto.</p>
+          {incluidas.map((m) => (
+            <label key={m.id} className="superficie block p-4">
+              <span className="flex justify-between text-sm">
+                <span className="font-medium">{m.nombre}</span>
+                <span className="cifra">{elegidas[m.id]!.gasolina} %</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                className="mt-2 w-full accent-sky-600"
+                value={elegidas[m.id]!.gasolina}
+                onChange={(e) => cambiar(m.id, { gasolina: Number(e.target.value) })}
+              />
+            </label>
+          ))}
+        </section>
+      ) : (
+        <section className="space-y-3">
+          {incluidas.map((m) => (
+            <label key={m.id} className="block text-sm">
+              <span className="font-medium">{m.nombre}</span>
+              <select
+                className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+                value={elegidas[m.id]!.motoristaId}
+                onChange={(e) => cambiar(m.id, { motoristaId: e.target.value })}
+              >
+                <option value="">Elija el motorista</option>
+                {motoristas.data?.datos.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nombre_completo}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <label className="block text-sm">
+            <span className="font-medium">Planillera</span>
+            <select
+              className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+              value={planillero}
+              onChange={(e) => setPlanillero(e.target.value)}
+            >
+              <option value="">Elija la planillera</option>
+              {planilleros.data?.datos.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nombre_completo}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="superficie p-4 text-sm">
+            <h2 className="font-semibold">Resumen</h2>
+            <ul className="mt-2 space-y-1 text-slate-600">
+              {incluidas.map((m) => (
+                <li key={m.id} className="flex justify-between gap-2">
+                  <span>{m.nombre}</span>
+                  <span className="truncate">
+                    <span className="cifra">{elegidas[m.id]!.gasolina} %</span> ·{' '}
+                    {nombreDe(elegidas[m.id]!.motoristaId, motoristas.data?.datos)}
+                  </span>
+                </li>
+              ))}
+              <li>Planillera: {nombreDe(planillero, planilleros.data?.datos)}</li>
+            </ul>
+          </div>
+          {'problema' in armado ? (
+            <p className="text-sm text-amber-700">{armado.problema}</p>
+          ) : null}
+        </section>
+      )}
+
+      <footer className="fixed inset-x-0 bottom-16 z-20 flex gap-2 border-t border-slate-200 bg-white p-3">
+        <Boton
+          tactil
+          variante="secundario"
+          className="flex-1"
+          onClick={() => (paso === 0 ? navegar('/playa') : setPaso(paso - 1))}
+        >
+          {paso === 0 ? 'Cancelar' : 'Atrás'}
+        </Boton>
+        {paso < 2 ? (
+          <Boton
+            tactil
+            className="flex-1"
+            disabled={incluidas.length === 0}
+            onClick={() => setPaso(paso + 1)}
+          >
+            Siguiente
+          </Boton>
+        ) : (
+          <Boton
+            tactil
+            className="flex-1"
+            disabled={'problema' in armado}
+            cargando={abrir.isPending && !forzar}
+            onClick={() => abrir.mutate(null)}
+          >
+            Abrir jornada
+          </Boton>
+        )}
+      </footer>
+
+      <ModalConfirmacion
+        abierto={forzar}
+        titulo="La jornada anterior no está cerrada"
+        resumen="Como administrador puede abrir la de hoy de todos modos. Quedará registrado con su motivo y se notificará a la administración."
+        textoConfirmar="Abrir de todos modos"
+        pedirMotivo
+        cargando={abrir.isPending}
+        alConfirmar={(motivo) => abrir.mutate(motivo)}
+        alCancelar={() => setForzar(false)}
+      />
+    </div>
+  );
+}

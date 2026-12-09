@@ -7,3 +7,6 @@ export * from './eventos.js';
 export * from './catalogos.js';
 export * from './configuracion.js';
 export * from './usuarios.js';
+export * from './pagos.js';
+export * from './servicios.js';
+export * from './jornadas.js';

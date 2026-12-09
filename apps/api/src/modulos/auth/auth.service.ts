@@ -211,6 +211,59 @@ export class AuthService {
     };
   }
 
+  /**
+   * RF-014 y RN-18: usuario y contraseña de un administrador activo y no bloqueado, digitados en el
+   * dispositivo de quien pide la anulación. Un fallo cuenta para el bloqueo de ese usuario y queda
+   * registrado aunque la operación se revierta. Devuelve el id del administrador.
+   */
+  async autorizarAdministrador(
+    datos: { usuario: string; contrasena: string },
+    origen: Origen & { solicitadoPor: string },
+  ): Promise<string> {
+    const evento = {
+      usuarioIntentado: datos.usuario,
+      ip: origen.ip,
+      userAgent: origen.userAgent,
+    };
+    const invalida = () =>
+      new ErrorNegocio(
+        403,
+        'AUTORIZACION_INVALIDA',
+        'La autorización del administrador no es válida',
+      );
+    if ((await this.fallosRecientes(datos.usuario)) >= MAX_FALLOS) {
+      await registrarEventoSeguridad(this.bd, {
+        ...evento,
+        tipo: 'login_fallido',
+        detalle: { motivo: 'bloqueado', autorizacion_para: origen.solicitadoPor },
+      });
+      throw invalida();
+    }
+    const admin = await this.bd
+      .selectFrom('usuario')
+      .select(['id', 'rol', 'activo', 'password_hash', 'bloqueado_hasta'])
+      .where('usuario', '=', datos.usuario)
+      .executeTakeFirst();
+    const valida = await this.contrasenas.verificar(admin?.password_hash, datos.contrasena);
+    const bloqueado = !!admin?.bloqueado_hasta && admin.bloqueado_hasta.getTime() > Date.now();
+    if (!admin || !valida || !admin.activo || bloqueado || admin.rol !== 'administrador') {
+      await registrarEventoSeguridad(this.bd, {
+        ...evento,
+        tipo: 'login_fallido',
+        usuarioId: admin?.id ?? null,
+        detalle: { motivo: 'autorizacion', autorizacion_para: origen.solicitadoPor },
+      });
+      throw invalida();
+    }
+    await registrarEventoSeguridad(this.bd, {
+      ...evento,
+      tipo: 'autorizacion',
+      usuarioId: admin.id,
+      detalle: { autorizacion_para: origen.solicitadoPor },
+    });
+    return admin.id;
+  }
+
   async salir(usuario: UsuarioSesion): Promise<void> {
     await this.tokens.revocarFamiliaDe(usuario.sesionId);
   }

@@ -1,9 +1,15 @@
-// Rutas de la playa, con el bloqueo por inactividad y PIN (RF-059). M-02 a M-11 llegan con sus
-// historias de usuario.
+// Rutas de la playa, con el bloqueo por inactividad y PIN (RF-059). M-02 a M-06 son de la historia 2;
+// las demás llegan con sus historias de usuario.
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { LayoutPlaya, PESTANAS_PLAYA } from './LayoutPlaya.js';
+import AbrirJornada from './AbrirJornada.js';
+import Cobro from './Cobro.js';
+import DetalleServicio from './DetalleServicio.js';
 import Mas from './Mas.js';
+import NuevoAlquiler from './NuevoAlquiler.js';
+import PlayaHoy from './PlayaHoy.js';
+import ServiciosHoy from './ServiciosHoy.js';
 import { BloqueoPin } from './sesion/BloqueoPin.js';
 
 function PantallaPendiente() {
@@ -25,6 +31,12 @@ export default function RutasPlaya() {
     <BloqueoPin>
       <LayoutPlaya>
         <Routes>
+          <Route index element={<PlayaHoy />} />
+          <Route path="abrir" element={<AbrirJornada />} />
+          <Route path="nuevo" element={<NuevoAlquiler />} />
+          <Route path="servicios" element={<ServiciosHoy />} />
+          <Route path="servicios/:id" element={<DetalleServicio />} />
+          <Route path="servicios/:id/cobro" element={<Cobro />} />
           <Route path="mas" element={<Mas />} />
           <Route path="*" element={<PantallaPendiente />} />
         </Routes>

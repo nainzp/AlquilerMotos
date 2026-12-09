@@ -1,5 +1,5 @@
 // T037 · Liquidación de una moto en la jornada (RN-05 a RN-09, RN-22).
-import DecimalBase from 'decimal.js';
+import { Decimal as DecimalBase } from 'decimal.js';
 import {
   type EntradaDecimal,
   Decimal,

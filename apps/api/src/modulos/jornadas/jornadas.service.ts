@@ -1,0 +1,370 @@
+// T090 · Apertura de la jornada, estado completo y reasignaciones (RF-006, RF-007, RF-003).
+import { Inject, Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
+import type {
+  CambioMotoJornada,
+  ConsultaJornadas,
+  EstadoJornadaActual,
+  JornadaApertura,
+  JornadaRespuesta,
+  MotoJornada,
+  Paginado,
+} from '@malibu/contratos';
+import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { ErrorNegocio } from '../../comun/errores.js';
+import { fechaLocal } from '../../comun/fecha.js';
+import { desplazamiento, iso, noEncontrado } from '../../comun/listados.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
+import { CONFIG, type Configuracion } from '../../config.js';
+import { TiempoRealGateway } from '../../tiempo-real/tiempo-real.gateway.js';
+import { SnapshotService } from '../configuracion/snapshot.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
+import { EventosOperacion } from '../servicios/eventos.service.js';
+import { ServiciosLectura, motosDeJornada } from '../servicios/lectura.service.js';
+import { alertaDe } from '../../planificador/alertas.js';
+import { exigirAbierta, jornadaActual, jornadaPorId } from './jornada-actual.js';
+
+/** Empleados activos con el cargo pedido; los demás ids se devuelven como inválidos. */
+async function invalidos(
+  bd: UnidadDeTrabajo['bd'],
+  ids: string[],
+  cargo: 'motorista' | 'planillero',
+): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const validos = await bd
+    .selectFrom('empleado')
+    .select('id')
+    .where('id', 'in', ids)
+    .where('cargo', '=', cargo)
+    .where('activo', '=', true)
+    .execute();
+  const ok = new Set(validos.map((v) => v.id));
+  return ids.filter((id) => !ok.has(id));
+}
+
+export async function exigirEmpleado(
+  bd: UnidadDeTrabajo['bd'],
+  id: string,
+  cargo: 'motorista' | 'planillero',
+): Promise<void> {
+  if ((await invalidos(bd, [id], cargo)).length > 0) {
+    throw cargo === 'motorista'
+      ? new ErrorNegocio(
+          422,
+          'MOTORISTA_INVALIDO',
+          'El motorista no existe, no está activo o no tiene ese cargo',
+        )
+      : new ErrorNegocio(
+          422,
+          'PLANILLERO_INVALIDO',
+          'La planillera no existe, no está activa o no tiene ese cargo',
+        );
+  }
+}
+
+@Injectable()
+export class JornadasService {
+  constructor(
+    private readonly unidad: UnidadDeTrabajo,
+    private readonly snapshots: SnapshotService,
+    private readonly notificaciones: NotificacionesService,
+    private readonly lectura: ServiciosLectura,
+    private readonly eventos: EventosOperacion,
+    private readonly tiempoReal: TiempoRealGateway,
+    @Inject(CONFIG) private readonly config: Configuracion,
+  ) {}
+
+  hoy(): string {
+    return fechaLocal(this.config.TZ_NEGOCIO);
+  }
+
+  private consulta() {
+    return this.unidad.bd
+      .selectFrom('jornada as j')
+      .innerJoin('usuario as u', 'u.id', 'j.abierta_por')
+      .leftJoin('empleado as p', 'p.id', 'j.planillero_id')
+      .select([
+        'j.id',
+        sql<string>`to_char(j.fecha, 'YYYY-MM-DD')`.as('fecha'),
+        'j.estado',
+        'j.version',
+        'j.version_liquidacion',
+        'j.planillero_id',
+        'p.nombre_completo as planillero',
+        'u.nombre_completo as abierta_por',
+        'j.abierta_en',
+        'j.cerrada_en',
+        'j.apertura_forzada_motivo',
+      ]);
+  }
+
+  private static armar(
+    j: Awaited<ReturnType<ReturnType<JornadasService['consulta']>['execute']>>[number],
+  ): JornadaRespuesta {
+    return {
+      id: j.id,
+      fecha: j.fecha,
+      estado: j.estado,
+      version: j.version,
+      version_liquidacion: j.version_liquidacion,
+      planillero: j.planillero_id ? { id: j.planillero_id, nombre: j.planillero ?? '' } : null,
+      abierta_por: j.abierta_por,
+      abierta_en: iso(j.abierta_en)!,
+      cerrada_en: iso(j.cerrada_en),
+      apertura_forzada_motivo: j.apertura_forzada_motivo,
+    };
+  }
+
+  async obtener(id: string): Promise<JornadaRespuesta> {
+    const j = await this.consulta().where('j.id', '=', id).executeTakeFirst();
+    if (!j) throw noEncontrado('La jornada');
+    return JornadasService.armar(j);
+  }
+
+  async abrir(usuario: UsuarioSesion, a: JornadaApertura): Promise<JornadaRespuesta> {
+    const bd = this.unidad.bd;
+    const hoy = this.hoy();
+    const existente = await bd
+      .selectFrom('jornada')
+      .select('id')
+      .where(sql<boolean>`fecha = ${hoy}::date`)
+      .executeTakeFirst();
+    if (existente) {
+      throw new ErrorNegocio(409, 'JORNADA_EXISTENTE', 'La jornada de hoy ya está abierta', [
+        { campo: 'jornada_id', mensaje: existente.id },
+      ]);
+    }
+    const anterior = await bd
+      .selectFrom('jornada')
+      .select(sql<string>`to_char(fecha, 'YYYY-MM-DD')`.as('fecha'))
+      .where('estado', '<>', 'cerrada')
+      .where(sql<boolean>`fecha < ${hoy}::date`)
+      .orderBy('fecha', 'desc')
+      .executeTakeFirst();
+    if (anterior) {
+      if (!a.forzar_motivo) {
+        throw new ErrorNegocio(
+          409,
+          'JORNADA_ANTERIOR_ABIERTA',
+          `La jornada del ${anterior.fecha} no está cerrada: el administrador puede forzar la apertura con un motivo`,
+        );
+      }
+      if (usuario.rol !== 'administrador') {
+        throw new ErrorNegocio(
+          403,
+          'SOLO_ADMINISTRADOR',
+          'Solo el administrador puede forzar la apertura',
+        );
+      }
+    }
+
+    const motoIds = a.motos.map((m) => m.moto_id);
+    const activas = await bd
+      .selectFrom('moto')
+      .select('id')
+      .where('id', 'in', motoIds)
+      .where('activo', '=', true)
+      .execute();
+    const ok = new Set(activas.map((m) => m.id));
+    const inactivas = motoIds.filter((id) => !ok.has(id));
+    if (inactivas.length > 0) {
+      throw new ErrorNegocio(
+        422,
+        'MOTO_INACTIVA',
+        'Hay motos que no existen o no están activas',
+        inactivas.map((id) => ({ campo: 'motos', mensaje: id })),
+      );
+    }
+    const malos = await invalidos(
+      bd,
+      [...new Set(a.motos.map((m) => m.motorista_id))],
+      'motorista',
+    );
+    if (malos.length > 0) {
+      throw new ErrorNegocio(
+        422,
+        'MOTORISTA_INVALIDO',
+        'Cada moto necesita un motorista activo',
+        malos.map((id) => ({ campo: 'motos', mensaje: id })),
+      );
+    }
+    await exigirEmpleado(bd, a.planillero_id, 'planillero');
+
+    const snapshot = await this.snapshots.vigente(hoy);
+    const forzada = anterior ? (a.forzar_motivo ?? null) : null;
+    const jornada = await bd
+      .insertInto('jornada')
+      .values({
+        fecha: sql<Date>`${hoy}::date`,
+        planillero_id: a.planillero_id,
+        parametros_snapshot: JSON.stringify(snapshot),
+        abierta_por: usuario.id,
+        apertura_forzada_motivo: forzada,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await bd
+      .insertInto('jornada_moto')
+      .values(
+        a.motos.map((m) => ({
+          jornada_id: jornada.id,
+          moto_id: m.moto_id,
+          gasolina_inicial_pct: m.gasolina_inicial_pct,
+          motorista_id: m.motorista_id,
+        })),
+      )
+      .execute();
+    if (forzada) {
+      await this.notificaciones.crear({
+        rol_destino: 'administrador',
+        tipo: 'apertura_forzada',
+        titulo: 'Jornada abierta con la anterior sin cerrar',
+        cuerpo: `La jornada del ${anterior!.fecha} sigue sin cerrar. Motivo: ${forzada}`.slice(
+          0,
+          500,
+        ),
+        jornada_id: jornada.id,
+      });
+    }
+    const respuesta = await this.obtener(jornada.id);
+    this.unidad.alConfirmar(() => this.tiempoReal.incorporarAJornada(jornada.id));
+    this.eventos.jornada({
+      id: respuesta.id,
+      estado: respuesta.estado,
+      version: respuesta.version,
+      version_liquidacion: respuesta.version_liquidacion,
+    });
+    return respuesta;
+  }
+
+  async actual(): Promise<JornadaRespuesta> {
+    return this.obtener((await jornadaActual(this.unidad.bd, this.hoy())).id);
+  }
+
+  async estado(): Promise<EstadoJornadaActual> {
+    const bd = this.unidad.bd;
+    const vigente = await jornadaActual(bd, this.hoy());
+    const [jornada, motos, servicios, medios] = await Promise.all([
+      this.obtener(vigente.id),
+      motosDeJornada(bd, vigente.id),
+      this.lectura.deJornada(vigente.id),
+      bd
+        .selectFrom('medio_pago')
+        .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia'])
+        .where('activo', '=', true)
+        .orderBy('orden')
+        .orderBy('id')
+        .execute(),
+    ]);
+    const ahora = Date.now();
+    const previos = vigente.snapshot.parametros['alerta.minutos_previos'];
+    const alertas = servicios
+      .filter((s) => s.estado === 'en_agua' && s.salida_en)
+      .map((s) =>
+        alertaDe(
+          {
+            servicio_id: s.id,
+            moto_id: s.moto.id,
+            salida_en: new Date(s.salida_en!),
+            minutos_contratados: s.minutos_contratados,
+          },
+          previos,
+          ahora,
+        ),
+      )
+      .filter((a) => a !== null);
+    return {
+      jornada,
+      motos,
+      servicios,
+      snapshot: vigente.snapshot,
+      alertas,
+      medios_pago: medios,
+      hora_servidor: new Date(ahora).toISOString(),
+      version: jornada.version,
+    };
+  }
+
+  async listar(c: ConsultaJornadas): Promise<Paginado<JornadaRespuesta>> {
+    let q = this.consulta();
+    if (c.desde) q = q.where(sql<boolean>`j.fecha >= ${c.desde}::date`);
+    if (c.hasta) q = q.where(sql<boolean>`j.fecha <= ${c.hasta}::date`);
+    if (c.estado) q = q.where('j.estado', '=', c.estado);
+    const [filas, total] = await Promise.all([
+      q
+        .orderBy('j.fecha', 'desc')
+        .limit(c.tamano)
+        .offset(desplazamiento(c.pagina, c.tamano))
+        .execute(),
+      q
+        .clearSelect()
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .executeTakeFirstOrThrow(),
+    ]);
+    return {
+      datos: filas.map(JornadasService.armar),
+      total: Number(total.n),
+      pagina: c.pagina,
+      tamano: c.tamano,
+    };
+  }
+
+  async cambiarMoto(jornadaId: string, motoId: string, c: CambioMotoJornada): Promise<MotoJornada> {
+    const bd = this.unidad.bd;
+    exigirAbierta(await jornadaPorId(bd, jornadaId));
+    const jm = await bd
+      .selectFrom('jornada_moto')
+      .select(['id', 'estado', 'observacion'])
+      .where('jornada_id', '=', jornadaId)
+      .where('moto_id', '=', motoId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!jm) throw noEncontrado('La moto en la jornada');
+    if (jm.estado === 'en_agua') {
+      throw new ErrorNegocio(
+        409,
+        'MOTO_EN_AGUA',
+        'La moto está en el agua: registre primero la llegada',
+      );
+    }
+    if (c.motorista_id) await exigirEmpleado(bd, c.motorista_id, 'motorista');
+    const estado = c.estado ?? jm.estado;
+    const observacion =
+      c.observacion !== undefined
+        ? c.observacion
+        : c.estado === 'disponible'
+          ? null
+          : jm.observacion;
+    if ((estado === 'mantenimiento' || estado === 'fuera_servicio') && !observacion) {
+      throw new ErrorNegocio(
+        422,
+        'OBSERVACION_REQUERIDA',
+        'La observación es obligatoria en mantenimiento o fuera de servicio',
+      );
+    }
+    await bd
+      .updateTable('jornada_moto')
+      .set({
+        estado,
+        observacion,
+        ...(c.motorista_id ? { motorista_id: c.motorista_id } : {}),
+      })
+      .where('id', '=', jm.id)
+      .execute();
+    await this.eventos.moto(jornadaId, motoId);
+    const [moto] = await motosDeJornada(bd, jornadaId, motoId);
+    return moto!;
+  }
+
+  async cambiarPlanillera(jornadaId: string, planilleroId: string): Promise<JornadaRespuesta> {
+    const bd = this.unidad.bd;
+    exigirAbierta(await jornadaPorId(bd, jornadaId));
+    await exigirEmpleado(bd, planilleroId, 'planillero');
+    await bd
+      .updateTable('jornada')
+      .set((eb) => ({ planillero_id: planilleroId, version: eb('version', '+', 1) }))
+      .where('id', '=', jornadaId)
+      .execute();
+    return this.obtener(jornadaId);
+  }
+}

@@ -10,6 +10,7 @@ import Duenos from './catalogos/Duenos.js';
 import Flota from './catalogos/Flota.js';
 import Personal from './catalogos/Personal.js';
 import TarifasParametros from './configuracion/TarifasParametros.js';
+import Servicios from './servicios/Servicios.js';
 import { LayoutOficina } from './LayoutOficina.js';
 import { entradaActiva } from './menu.js';
 
@@ -73,6 +74,14 @@ export default function RutasOficina() {
           element={
             <ConPermiso modulo="M01">
               <TarifasParametros />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="servicios"
+          element={
+            <ConPermiso modulo="M07">
+              <Servicios />
             </ConPermiso>
           }
         />

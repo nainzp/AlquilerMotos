@@ -1,0 +1,272 @@
+// T100 · M-05 Cobro (RF-012, RF-013): total y saldo grandes; un botón por medio de pago; en efectivo,
+// «Recibido» y «Cambio»; en los demás, referencia obligatoria y foto opcional del comprobante;
+// «Agregar otro medio» para pagos mixtos y «Confirmar cobro». Cada línea es un POST /pagos idempotente.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { type MedioPagoBreve, ResultadoPago, ServicioDetalle } from '@malibu/contratos';
+import { api } from '../comun/api/cliente.js';
+import { subirArchivo } from '../comun/archivos.js';
+import { Boton } from '../comun/componentes/Boton.js';
+import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
+import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
+import { Icono } from '../comun/componentes/Icono.js';
+import { useToast } from '../comun/componentes/Toast.js';
+import { formatearMonto } from '../comun/formato.js';
+import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+import { useJornada } from './hooks/useJornada.js';
+import { cambioDe, cuerpoPago, type LineaCobro, problemasCobro, saldoRestante } from './logica.js';
+
+const lineaNueva = (medio: MedioPagoBreve | undefined, valor: string): LineaCobro => ({
+  clave: crypto.randomUUID(),
+  medioId: medio?.id ?? null,
+  valor,
+  referencia: '',
+  recibido: '',
+  comprobanteId: null,
+});
+
+/** Monto decimal de la API → texto para el campo («80000»). */
+const paraCampo = (monto: string) => String(Math.max(0, Math.round(Number(monto))));
+
+export default function Cobro() {
+  const { id = '' } = useParams();
+  const navegar = useNavigate();
+  const toast = useToast();
+  const consultas = useQueryClient();
+  const { data: estado } = useJornada();
+  const servicio = useQuery({
+    queryKey: [...CLAVE_JORNADA, 'servicio', id],
+    queryFn: () => api.get(`/servicios/${id}`, { esquema: ServicioDetalle }),
+  });
+  const medios = estado?.medios_pago ?? [];
+  const [lineas, setLineas] = useState<LineaCobro[] | null>(null);
+  const [subiendo, setSubiendo] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const s = servicio.data;
+  const efectivo = medios.find((m) => m.es_efectivo);
+  const actuales = lineas ?? (s ? [lineaNueva(efectivo, paraCampo(s.saldo))] : []);
+
+  const cobrar = useMutation({
+    mutationFn: async () => {
+      // Secuencial: el saldo de cada pago depende del anterior. Una línea ya enviada se reenvía con el
+      // mismo id y la API responde 200 sin duplicarla.
+      let ultimo = null;
+      for (const l of actuales) {
+        const medio = medios.find((m) => m.id === l.medioId)!;
+        ultimo = await api.post('/pagos', cuerpoPago(s!, l, medio), { esquema: ResultadoPago });
+      }
+      return ultimo;
+    },
+    onSuccess: (r) => {
+      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      toast(
+        'exito',
+        r?.cambio && Number(r.cambio) > 0
+          ? `Cobro registrado. Cambio: ${formatearMonto(r.cambio)}`
+          : 'Cobro registrado',
+      );
+      navegar('/playa', { replace: true });
+    },
+    onError: (e) => {
+      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      setError(e instanceof Error ? e.message : 'No se pudo registrar el cobro');
+    },
+  });
+
+  if (servicio.isLoading || !estado) return <EsqueletoTarjetas cantidad={2} />;
+  if (!s) return <EstadoVacio icono="search_off" titulo="Servicio no encontrado" />;
+  if (Number(s.saldo) <= 0) {
+    return (
+      <EstadoVacio
+        icono="task_alt"
+        titulo="Este servicio no tiene saldo pendiente"
+        accion={<Boton onClick={() => navegar('/playa')}>Volver a la playa</Boton>}
+      />
+    );
+  }
+
+  const cambiar = (clave: string, cambio: Partial<LineaCobro>) =>
+    setLineas(actuales.map((l) => (l.clave === clave ? { ...l, ...cambio } : l)));
+  const restante = saldoRestante(s.saldo, actuales);
+  const problemas = problemasCobro(s.saldo, actuales, medios);
+
+  const adjuntar = async (clave: string, archivo: File | undefined) => {
+    if (!archivo) return;
+    setSubiendo(clave);
+    try {
+      cambiar(clave, {
+        comprobanteId: await subirArchivo(archivo, 'comprobante_pago', s.jornada_id),
+      });
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'No se pudo subir el comprobante');
+    } finally {
+      setSubiendo(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4 pb-40">
+      <header className="superficie p-4">
+        <p className="text-sm text-slate-500">
+          {s.moto.nombre} · {s.plan.nombre}
+          {s.minutos_adicionales > 0 ? ` + ${s.minutos_adicionales} min` : ''}
+          {s.minutos_exceso > 0 ? ` · exceso ${s.minutos_exceso} min` : ''}
+        </p>
+        <div className="mt-2 flex items-end justify-between gap-4">
+          <div>
+            <p className="text-xs text-slate-500">Total</p>
+            <p className="cifra text-2xl font-semibold">{formatearMonto(s.valor_total)}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-slate-500">Saldo</p>
+            <p className="cifra text-3xl font-bold text-primario">{formatearMonto(s.saldo)}</p>
+          </div>
+        </div>
+      </header>
+
+      {actuales.map((l, i) => {
+        const medio = medios.find((m) => m.id === l.medioId);
+        const cambio = medio?.es_efectivo ? cambioDe(l.valor, l.recibido) : null;
+        return (
+          <section key={l.clave} className="superficie space-y-3 p-4" aria-label={`Pago ${i + 1}`}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Pago {i + 1}</h2>
+              {actuales.length > 1 ? (
+                <button
+                  type="button"
+                  aria-label={`Quitar pago ${i + 1}`}
+                  className="rounded p-1 text-slate-500"
+                  onClick={() => setLineas(actuales.filter((x) => x.clave !== l.clave))}
+                >
+                  <Icono nombre="close" />
+                </button>
+              ) : null}
+            </div>
+            <div
+              className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+              role="group"
+              aria-label="Medio de pago"
+            >
+              {medios.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={l.medioId === m.id}
+                  onClick={() => cambiar(l.clave, { medioId: m.id })}
+                  className={`min-h-tactil rounded-lg border px-2 text-sm ${l.medioId === m.id ? 'border-primario bg-sky-50 font-semibold text-primario' : 'border-slate-200 bg-white'}`}
+                >
+                  {m.nombre}
+                </button>
+              ))}
+            </div>
+            <label className="block text-sm">
+              Valor
+              <input
+                inputMode="numeric"
+                className="cifra mt-1 block min-h-tactil w-full rounded-lg border-slate-200 text-lg"
+                value={l.valor}
+                onChange={(e) => cambiar(l.clave, { valor: e.target.value.replace(/[^\d]/g, '') })}
+              />
+            </label>
+            {medio?.es_efectivo ? (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block text-sm">
+                  Recibido
+                  <input
+                    inputMode="numeric"
+                    className="cifra mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+                    value={l.recibido}
+                    onChange={(e) =>
+                      cambiar(l.clave, { recibido: e.target.value.replace(/[^\d]/g, '') })
+                    }
+                  />
+                </label>
+                <div className="text-sm">
+                  Cambio
+                  <p className="cifra mt-1 flex min-h-tactil items-center text-lg font-semibold text-emerald-700">
+                    {cambio ? formatearMonto(cambio) : '—'}
+                  </p>
+                </div>
+              </div>
+            ) : medio ? (
+              <div className="space-y-2">
+                {medio.requiere_referencia ? (
+                  <label className="block text-sm">
+                    Referencia
+                    <input
+                      className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+                      maxLength={60}
+                      value={l.referencia}
+                      onChange={(e) => cambiar(l.clave, { referencia: e.target.value })}
+                    />
+                  </label>
+                ) : null}
+                <label className="flex min-h-tactil cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600">
+                  <Icono nombre={l.comprobanteId ? 'check_circle' : 'photo_camera'} />
+                  {subiendo === l.clave
+                    ? 'Subiendo…'
+                    : l.comprobanteId
+                      ? 'Comprobante adjunto'
+                      : 'Foto del comprobante (opcional)'}
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    capture="environment"
+                    className="sr-only"
+                    onChange={(e) => void adjuntar(l.clave, e.target.files?.[0])}
+                  />
+                </label>
+              </div>
+            ) : null}
+          </section>
+        );
+      })}
+
+      {restante.greaterThan(0) ? (
+        <Boton
+          tactil
+          variante="secundario"
+          icono="add"
+          className="w-full"
+          onClick={() =>
+            setLineas([
+              ...actuales,
+              lineaNueva(
+                medios.find((m) => !m.es_efectivo) ?? efectivo,
+                paraCampo(restante.toFixed(2)),
+              ),
+            ])
+          }
+        >
+          Agregar otro medio
+        </Boton>
+      ) : null}
+
+      <footer className="fixed inset-x-0 bottom-16 z-20 border-t border-slate-200 bg-white p-3">
+        {(error ?? problemas[0]) ? (
+          <p role="alert" className={`mb-2 text-sm ${error ? 'text-rose-700' : 'text-amber-700'}`}>
+            {error ?? problemas[0]}
+          </p>
+        ) : restante.greaterThan(0) ? (
+          <p className="mb-2 text-sm text-slate-600">
+            Queda por cobrar <span className="cifra font-semibold">{formatearMonto(restante)}</span>
+          </p>
+        ) : null}
+        <Boton
+          tactil
+          className="w-full"
+          disabled={problemas.length > 0 || subiendo !== null}
+          cargando={cobrar.isPending}
+          onClick={() => {
+            setError(null);
+            cobrar.mutate();
+          }}
+        >
+          Confirmar cobro
+        </Boton>
+      </footer>
+    </div>
+  );
+}

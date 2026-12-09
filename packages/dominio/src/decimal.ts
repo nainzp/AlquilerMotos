@@ -1,5 +1,5 @@
 // T024 · Aritmética decimal exacta del motor (principio III, RN-20). Nunca coma flotante para montos.
-import DecimalBase from 'decimal.js';
+import { Decimal as DecimalBase } from 'decimal.js';
 import { EntradaInvalida } from './errores.js';
 
 /** Decimal con redondeo ROUND_HALF_UP: las mitades se alejan de cero, igual que R(x) y round() de PostgreSQL. */

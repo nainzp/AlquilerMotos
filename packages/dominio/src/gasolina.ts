@@ -1,5 +1,5 @@
 // T035 · Diferencia de gasolina (RN-12) y precio real sugerido (S-11).
-import DecimalBase from 'decimal.js';
+import { Decimal as DecimalBase } from 'decimal.js';
 import { type EntradaDecimal, R, aGalones, aMonto, aTexto, sumar } from './decimal.js';
 import { EntradaInvalida } from './errores.js';
 
