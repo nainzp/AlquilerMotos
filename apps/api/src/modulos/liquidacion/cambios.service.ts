@@ -3,12 +3,17 @@
 // algún motorista ya firmó y su comisión o su ahorro cambiaron, la firma queda sin efecto y se le
 // notifica (RF-065); después del COMMIT se programa la publicación de la preliminar (D-6).
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import { huella } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
+import { TiempoRealGateway } from '../../tiempo-real/tiempo-real.gateway.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { type Calculo, CargadorLiquidacion, ahorroDe, comisionDe } from './cargador.service.js';
 import { PreliminarPublicador } from './preliminar.publicador.js';
+
+/** Jornadas ya revisadas por transacción (la clave es el objeto de la transacción). */
+const revisadas = new WeakMap<object, Set<string>>();
 
 /** Huella SHA-256 de lo que firma el motorista: su comisión y su ahorro del día (RF-065). */
 export function huellaFirma(
@@ -27,6 +32,7 @@ export class CambiosLiquidacion {
     private readonly cargador: CargadorLiquidacion,
     private readonly notificaciones: NotificacionesService,
     private readonly publicador: PreliminarPublicador,
+    private readonly tiempoReal: TiempoRealGateway,
   ) {}
 
   /** Revisa las firmas de la jornada y programa la publicación de la preliminar. */
@@ -57,7 +63,57 @@ export class CambiosLiquidacion {
         if (!vigente) await this.invalidarFirma(jornadaId, f.empleado_id, true);
       }
     }
+    await this.revisarCierre(jornadaId);
     this.publicar(jornadaId);
+  }
+
+  /**
+   * RF-043: si el trigger de la base dejó sin efecto firmas del cierre en esta transacción, avisa a
+   * quienes habían firmado y emite el nuevo estado de la jornada después del COMMIT. Una sola vez por
+   * jornada y transacción.
+   */
+  async revisarCierre(jornadaId: string): Promise<void> {
+    const bd = this.unidad.bd;
+    const vistas = revisadas.get(bd) ?? new Set<string>();
+    revisadas.set(bd, vistas);
+    if (vistas.has(jornadaId)) return;
+    const firmas = await bd
+      .selectFrom('firma_jornada')
+      .select(['usuario_id', 'etapa'])
+      .where('jornada_id', '=', jornadaId)
+      .where('invalidada_en', '=', sql<Date>`now()`)
+      .execute();
+    if (firmas.length === 0) return;
+    vistas.add(jornadaId);
+    const j = await bd
+      .selectFrom('jornada')
+      .select(['id', 'estado', 'version', 'version_liquidacion'])
+      .where('id', '=', jornadaId)
+      .executeTakeFirstOrThrow();
+    for (const usuarioId of new Set(firmas.map((f) => f.usuario_id))) {
+      await this.notificaciones.crear({
+        usuario_id: usuarioId,
+        tipo: 'firma_cierre_invalidada',
+        titulo: 'Firma del cierre sin efecto',
+        cuerpo:
+          'Cambiaron datos de la jornada después de su firma: el cierre volvió a «En cierre».',
+        enlace: '/admin/cierre',
+        datos: { jornada_id: jornadaId },
+        jornada_id: jornadaId,
+      });
+    }
+    this.unidad.alConfirmar(() =>
+      this.tiempoReal.emitir(
+        'jornada.estado',
+        {
+          id: j.id,
+          estado: j.estado,
+          version: j.version,
+          version_liquidacion: j.version_liquidacion,
+        },
+        { jornadaId },
+      ),
+    );
   }
 
   /** Programa la publicación de la preliminar después del COMMIT. */

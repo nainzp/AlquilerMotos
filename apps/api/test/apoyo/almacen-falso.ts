@@ -20,6 +20,10 @@ export class AlmacenFalso implements AlmacenObjetos {
     return this.objetos.get(clave) ?? null;
   }
 
+  async guardar(clave: string, _mime: string, contenido: Uint8Array) {
+    this.objetos.set(clave, contenido);
+  }
+
   async borrar(clave: string) {
     this.objetos.delete(clave);
     this.borrados.push(clave);

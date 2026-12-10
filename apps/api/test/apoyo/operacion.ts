@@ -134,7 +134,7 @@ export const JPEG_PRUEBA = new Uint8Array([
 export async function subirArchivo(
   e: Entorno,
   s: Sesion,
-  tipo: 'foto_novedad' | 'recibo_tanqueo' | 'soporte_gasto' | 'comprobante_pago',
+  tipo: 'foto_novedad' | 'recibo_tanqueo' | 'soporte_gasto' | 'comprobante_pago' | 'soporte_caja',
 ): Promise<string> {
   const { createHash } = await import('node:crypto');
   const contenido = new Uint8Array([...JPEG_PRUEBA, Math.floor(Math.random() * 255)]);

@@ -22,6 +22,8 @@ export interface AlmacenObjetos {
   firmarLectura(clave: string, segundos: number): Promise<string>;
   /** Contenido del objeto, o `null` si no existe. */
   leer(clave: string): Promise<Uint8Array | null>;
+  /** Guarda un objeto que genera la propia API (los PDF del cierre). */
+  guardar(clave: string, mime: string, contenido: Uint8Array): Promise<void>;
   borrar(clave: string): Promise<void>;
 }
 
@@ -75,6 +77,12 @@ export class AlmacenS3 implements AlmacenObjetos {
       if (noExiste(error)) return null;
       throw error;
     }
+  }
+
+  async guardar(clave: string, mime: string, contenido: Uint8Array): Promise<void> {
+    await this.cliente.send(
+      new PutObjectCommand({ Bucket: this.bucket, Key: clave, ContentType: mime, Body: contenido }),
+    );
   }
 
   async borrar(clave: string): Promise<void> {

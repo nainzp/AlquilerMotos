@@ -16,6 +16,7 @@ import {
 } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
+import { leerCaja, totalesCaja } from '../caja/lectura-caja.js';
 import { precioSugerido } from '../gasolina/precio-sugerido.js';
 
 const texto = (v: string | number | null | undefined) => aTexto(new Decimal(v ?? 0));
@@ -247,6 +248,8 @@ export class CargadorLiquidacion {
         .filter(([, m]) => !new Decimal(m.ahorro).isZero())
         .map(([motoristaId, m]) => ({ motoristaId, valor: m.ahorro })),
       snapshot: parametros,
+      // RN-15: con el arqueo completo, el resumen final trae el descuadre y el control de caja.
+      caja: totalesCaja(await leerCaja(bd, jornadaId)),
     };
 
     return {

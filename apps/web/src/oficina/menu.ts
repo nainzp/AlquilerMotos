@@ -76,6 +76,7 @@ export const MENU_OFICINA: readonly GrupoMenu[] = [
         etiqueta: 'Jornadas',
         icono: 'calendar_month',
         ruta: '/admin/jornadas',
+        modulos: ['M06'],
         roles: ['administrador', 'secretaria'],
       },
     ],

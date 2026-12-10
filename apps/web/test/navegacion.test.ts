@@ -26,6 +26,7 @@ describe('menú de la oficina', () => {
     permisos: {
       M01: { L: 'todo' },
       M03: { L: 'todo' },
+      M06: { L: 'todo' },
       M07: { L: 'todo' },
       M14: { C: 'todo', L: 'todo' },
       M17: { L: 'todo' },

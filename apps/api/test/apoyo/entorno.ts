@@ -11,6 +11,7 @@ import type { OpcionesInfra } from '../../src/infra/infra.module.js';
 import { type Configuracion, leerConfiguracion } from '../../src/config.js';
 import { ContrasenasService } from '../../src/modulos/auth/contrasenas.service.js';
 import { AlmacenFalso } from './almacen-falso.js';
+import { GeneradorPdfFalso } from './pdf-falso.js';
 
 const CLAVE_RUNTIME = 'runtime-de-prueba';
 export const CLAVE_PRUEBA = 'Clave-de-prueba-2026';
@@ -24,6 +25,8 @@ export interface Entorno {
   app: INestApplication;
   /** Almacenamiento de objetos en memoria que usa la aplicación (en lugar de S3). */
   almacen: AlmacenFalso;
+  /** Generador de PDF en memoria (no abre un navegador). */
+  pdf: GeneradorPdfFalso;
   http: () => ReturnType<typeof request>;
   /**
    * Crea otra aplicación sobre la misma base con otra configuración (se cierra en `cerrar`). Usa
@@ -41,7 +44,7 @@ function configuracion(urlRuntime: string, cambios: Record<string, string> = {})
     DATABASE_URL: urlRuntime,
     JWT_CLAVE: randomBytes(32).toString('hex'),
     JWT_KID: 'prueba-1',
-    LOG_NIVEL: 'silent',
+    LOG_NIVEL: process.env.LOG_PRUEBA ?? 'silent',
     LIMITE_INGRESO_MIN: '1000',
     LIMITE_API_MIN: '10000',
     TRABAJOS_DESACTIVADOS: 'true',
@@ -61,7 +64,8 @@ export async function levantarEntorno(): Promise<Entorno> {
 
   const config = configuracion(urlRuntime);
   const almacen = new AlmacenFalso();
-  const app = await crearAplicacion(config, { almacen });
+  const pdf = new GeneradorPdfFalso();
+  const app = await crearAplicacion(config, { almacen, pdf });
   await app.init();
   const extras: INestApplication[] = [];
 
@@ -72,8 +76,9 @@ export async function levantarEntorno(): Promise<Entorno> {
     config,
     app,
     almacen,
+    pdf,
     http: () => request(app.getHttpServer()),
-    otraApp: async (cambios, opciones = { almacen }) => {
+    otraApp: async (cambios, opciones = { almacen, pdf }) => {
       const otra = await crearAplicacion(
         configuracion(urlRuntime, cambios as Record<string, string>),
         opciones,

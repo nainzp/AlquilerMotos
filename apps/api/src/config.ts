@@ -16,6 +16,8 @@ const Esquema = z.object({
   S3_REGION: z.string().default('us-east-1'),
   /** Desactiva la cola de trabajos (pg-boss), por ejemplo en pruebas que no la usan. */
   TRABAJOS_DESACTIVADOS: z.enum(['true', 'false']).default('false'),
+  /** Navegador para los PDF (RF-045); sin él, el de Playwright, Chrome o Edge. */
+  PDF_NAVEGADOR: z.string().optional(),
   NODE_ENV: z.string().default('development'),
   /** Límites por minuto (R-18): inicio de sesión por IP y resto de la API por usuario. */
   LIMITE_INGRESO_MIN: z.coerce.number().int().positive().default(10),

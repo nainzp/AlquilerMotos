@@ -6,9 +6,15 @@ import { JornadaRespuesta, Paginado } from '@malibu/contratos';
 import { api } from '../../comun/api/cliente.js';
 import { fechaNegocio } from '../../playa/logica.js';
 
+/** Fecha inicial: la de `?fecha=AAAA-MM-DD` (enlaces desde O-19 Jornadas) o la de hoy. */
+export function fechaInicial(busqueda: string, hoy: string): string {
+  const f = new URLSearchParams(busqueda).get('fecha');
+  return f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f <= hoy ? f : hoy;
+}
+
 export function useJornadaDelDia() {
   const hoy = fechaNegocio(new Date());
-  const [fecha, setFecha] = useState(hoy);
+  const [fecha, setFecha] = useState(() => fechaInicial(window.location.search, hoy));
   const consulta = useQuery({
     queryKey: ['jornadas', 'dia', fecha],
     queryFn: async () => {

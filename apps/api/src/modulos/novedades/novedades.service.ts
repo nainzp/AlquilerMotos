@@ -178,7 +178,7 @@ export class NovedadesService {
 
     const tipo = await bd
       .selectFrom('tipo_novedad')
-      .select(['id', 'nombre', 'requiere_foto', 'permite_ajuste_valor', 'activo'])
+      .select(['id', 'codigo', 'nombre', 'requiere_foto', 'permite_ajuste_valor', 'activo'])
       .where('id', '=', e.tipo_novedad_id)
       .executeTakeFirst();
     if (!tipo || !tipo.activo) {
@@ -236,6 +236,21 @@ export class NovedadesService {
         [{ campo: 'archivos', mensaje: 'Agregue al menos una foto' }],
       );
     }
+    const descuadre = tipo.codigo === 'descuadre';
+    if (descuadre && (!e.medio_pago_id || !e.responsable)) {
+      // RF-041: el descuadre dice en qué medio, quién responde y por qué.
+      throw new ErrorNegocio(
+        422,
+        'DESCUADRE_INCOMPLETO',
+        'La novedad de descuadre exige el medio de pago y el responsable',
+        [
+          ...(e.medio_pago_id ? [] : [{ campo: 'medio_pago_id', mensaje: 'Seleccione el medio' }]),
+          ...(e.responsable
+            ? []
+            : [{ campo: 'responsable', mensaje: 'Seleccione el responsable' }]),
+        ],
+      );
+    }
     await exigirAdjuntos(bd, e.archivos, 'foto_novedad');
     if (e.medio_pago_id) await exigirMedio(bd, e.medio_pago_id);
     if (e.responsable) {
@@ -269,9 +284,19 @@ export class NovedadesService {
         .values(e.archivos.map((archivo_id) => ({ novedad_id: e.id, archivo_id })))
         .execute();
     }
+    if (descuadre) {
+      // Queda vinculada al arqueo del medio, si ya se guardó (RF-041).
+      await bd
+        .updateTable('cierre_caja_medio')
+        .set({ novedad_id: e.id })
+        .where('jornada_id', '=', j.id)
+        .where('medio_pago_id', '=', e.medio_pago_id!)
+        .execute();
+    }
     const novedad = await this.obtener(e.id);
     await this.notificaciones.crear({
-      rol_destino: 'jefe_playa',
+      // RN-14: el descuadre lo aprueba el administrador.
+      rol_destino: descuadre ? 'administrador' : 'jefe_playa',
       tipo: 'novedad',
       titulo: `Novedad: ${tipo.nombre}${novedad.moto ? ` · ${novedad.moto.nombre}` : ''}`,
       cuerpo: e.descripcion.slice(0, 200),
@@ -281,6 +306,7 @@ export class NovedadesService {
     });
     this.emitir('novedad.creada', novedad);
     if (servicio) await this.eventos.servicio(servicio.id);
+    await this.cambios.revisarCierre(j.id);
     return { novedad, creado: true };
   }
 
@@ -343,6 +369,8 @@ export class NovedadesService {
         'estado',
         'valor_ajuste',
         'reportado_por',
+        sql<boolean>`EXISTS (SELECT 1 FROM alquiler.tipo_novedad t
+                       WHERE t.id = tipo_novedad_id AND t.codigo = 'descuadre')`.as('descuadre'),
       ])
       .where('id', '=', id)
       .forUpdate()
@@ -360,6 +388,13 @@ export class NovedadesService {
     }
     const j = await jornadaPorId(bd, n.jornada_id);
     if (j.estado === 'cerrada') throw JORNADA_CERRADA();
+    if (n.descuadre && usuario.rol !== 'administrador') {
+      throw new ErrorNegocio(
+        403,
+        'DESCUADRE_SOLO_ADMINISTRADOR',
+        'Solo el administrador resuelve una novedad de descuadre de caja',
+      );
+    }
     const ajuste = new Decimal(n.valor_ajuste);
     const aplicaAjuste = r.decision === 'aprobar' && !ajuste.isZero();
     if (aplicaAjuste && usuario.rol !== 'administrador') {
@@ -433,6 +468,7 @@ export class NovedadesService {
       jornada_id: n.jornada_id,
     });
     this.emitir('novedad.resuelta', novedad);
+    await this.cambios.revisarCierre(n.jornada_id);
     return novedad;
   }
 }

@@ -784,6 +784,184 @@ const EJEMPLOS_HISTORIA_4: Record<string, () => Promise<Response>> = {
   },
 };
 
+// Datos de ejemplo de la historia 5 (caja y cierre) ------------------------------------------------
+// Cada ejemplo del cierre usa su propia jornada de días anteriores, sin operación, para no alterar la
+// jornada de hoy que comparten los demás ejemplos.
+let diasAtras = 9;
+async function jornadaVacia(): Promise<string> {
+  // La de hoy se abre antes: con una anterior sin cerrar, la apertura pediría forzarla.
+  await laJornada();
+  const fl = await laFlota();
+  const adm = await conSesion(e, 'administrador');
+  diasAtras += 1;
+  const fecha = fechaLocal(-diasAtras);
+  // Los parámetros de las semillas rigen desde hoy: se congela el snapshot de hoy.
+  const snapshot = await e.app.get(SnapshotService).vigente(fechaLocal());
+  const { rows } = await e.db.query<{ id: string }>(
+    `INSERT INTO alquiler.jornada (fecha, parametros_snapshot, abierta_por, planillero_id)
+     VALUES ($1, $2, $3, $4) RETURNING id`,
+    [fecha, JSON.stringify(snapshot), adm.id, fl.planillero.empleadoId],
+  );
+  return rows[0]!.id;
+}
+
+const CLAVE = 'Clave-de-prueba-2026';
+const hashDe = async (id: string, auth: Record<string, string>) =>
+  (await e.http().get(`/api/v1/jornadas/${id}/cierre/verificacion`).set(auth)).body
+    .hash_resumen as string;
+
+/** Lleva una jornada vacía hasta el estado pedido con la cadena de firmas. */
+async function cierreHasta(
+  hasta: 'en_cierre' | 'revisada' | 'conciliada' | 'cerrada',
+): Promise<string> {
+  const id = await jornadaVacia();
+  const fl = await laFlota();
+  const sec = await como('secretaria');
+  const paso = async (r: Promise<Response>) => {
+    const x = await r;
+    if (x.status !== 200)
+      throw new Error(`Cierre de ejemplo (${x.status}): ${JSON.stringify(x.body)}`);
+  };
+  await paso(e.http().post(`/api/v1/jornadas/${id}/cierre/iniciar`).set(sec).send({ version: 1 }));
+  if (hasta === 'en_cierre') return id;
+  await paso(
+    e
+      .http()
+      .post(`/api/v1/jornadas/${id}/cierre/firmas`)
+      .set(fl.jefe.auth)
+      .send({
+        etapa: 'revision_jefe',
+        credencial: { contrasena: CLAVE },
+        hash_resumen: await hashDe(id, fl.jefe.auth),
+      }),
+  );
+  if (hasta === 'revisada') return id;
+  await paso(
+    e
+      .http()
+      .put(`/api/v1/jornadas/${id}/caja/arqueo`)
+      .set(sec)
+      .send({ medios: [{ medio_pago_id: await medio(e, 'efectivo'), valor_contado: '0' }] }),
+  );
+  await paso(
+    e
+      .http()
+      .post(`/api/v1/jornadas/${id}/cierre/firmas`)
+      .set(sec)
+      .send({
+        etapa: 'conciliacion',
+        credencial: { contrasena: CLAVE },
+        hash_resumen: await hashDe(id, sec),
+      }),
+  );
+  if (hasta === 'conciliada') return id;
+  const adm = await como('administrador');
+  await paso(
+    e
+      .http()
+      .post(`/api/v1/jornadas/${id}/cierre/aprobar`)
+      .set(adm)
+      .send({ contrasena: CLAVE, hash_resumen: await hashDe(id, adm) }),
+  );
+  return id;
+}
+
+/** Recibe el cuerpo binario (PDF) como bytes. */
+const binario = (res: Response, cb: (err: Error | null, body: unknown) => void) => {
+  const flujo = res as unknown as NodeJS.ReadableStream;
+  const partes: Buffer[] = [];
+  flujo.on('data', (c: Buffer) => partes.push(c));
+  flujo.on('end', () => cb(null, Buffer.concat(partes)));
+};
+
+const EJEMPLOS_HISTORIA_5: Record<string, () => Promise<Response>> = {
+  'GET /jornadas/:id/caja': async () =>
+    e
+      .http()
+      .get(`/api/v1/jornadas/${await jornadaId()}/caja`)
+      .set(await como('jefe_playa')),
+  'PUT /jornadas/:id/caja/arqueo': async () =>
+    e
+      .http()
+      .put(`/api/v1/jornadas/${await jornadaVacia()}/caja/arqueo`)
+      .set(await como('secretaria'))
+      .send({ medios: [{ medio_pago_id: await medio(e, 'efectivo'), valor_contado: '0' }] }),
+  'GET /jornadas/:id/cierre/verificacion': async () =>
+    e
+      .http()
+      .get(`/api/v1/jornadas/${await jornadaId()}/cierre/verificacion`)
+      .set(await como('secretaria')),
+  'POST /jornadas/:id/cierre/iniciar': async () =>
+    e
+      .http()
+      .post(`/api/v1/jornadas/${await jornadaVacia()}/cierre/iniciar`)
+      .set(await como('administrador'))
+      .send({ version: 1 }),
+  'POST /jornadas/:id/cierre/firmas': async () => {
+    const id = await cierreHasta('en_cierre');
+    const jefe = (await laFlota()).jefe.auth;
+    return e
+      .http()
+      .post(`/api/v1/jornadas/${id}/cierre/firmas`)
+      .set(jefe)
+      .send({
+        etapa: 'revision_jefe',
+        credencial: { contrasena: CLAVE },
+        comentario: 'Revisado',
+        hash_resumen: await hashDe(id, jefe),
+      });
+  },
+  'POST /jornadas/:id/cierre/aprobar': async () => {
+    const id = await cierreHasta('conciliada');
+    const adm = await como('administrador');
+    return e
+      .http()
+      .post(`/api/v1/jornadas/${id}/cierre/aprobar`)
+      .set(adm)
+      .send({ contrasena: CLAVE, hash_resumen: await hashDe(id, adm) });
+  },
+  'POST /jornadas/:id/cierre/devolver': async () =>
+    e
+      .http()
+      .post(`/api/v1/jornadas/${await cierreHasta('revisada')}/cierre/devolver`)
+      .set(await como('secretaria'))
+      .send({ destino: 'en_cierre', motivo: 'Revisar los tiempos otra vez' }),
+  'POST /jornadas/:id/reabrir': async () =>
+    e
+      .http()
+      .post(`/api/v1/jornadas/${await cierreHasta('cerrada')}/reabrir`)
+      .set(await como('administrador'))
+      .send({ motivo: 'Reapertura de ejemplo para corregir un dato del día', contrasena: CLAVE }),
+  'GET /jornadas/:id/reportes/cierre.pdf': async () => {
+    await laDefinitiva();
+    const { rows } = await e.db.query<{ id: string }>(
+      `SELECT id FROM alquiler.jornada WHERE fecha = $1`,
+      [fechaLocal(-1)],
+    );
+    return e
+      .http()
+      .get(`/api/v1/jornadas/${rows[0]!.id}/reportes/cierre.pdf`)
+      .set(await como('secretaria'))
+      .buffer(true)
+      .parse(binario);
+  },
+  'GET /jornadas/:id/reportes/duenos/:dueno_id.pdf': async () => {
+    await laDefinitiva();
+    const fl = await laFlota();
+    const { rows } = await e.db.query<{ id: string; dueno_id: string }>(
+      `SELECT j.id, m.dueno_id FROM alquiler.jornada j, alquiler.moto m
+       WHERE j.fecha = $1 AND m.id = $2`,
+      [fechaLocal(-1), fl.motos[0]!.id],
+    );
+    return e
+      .http()
+      .get(`/api/v1/jornadas/${rows[0]!.id}/reportes/duenos/${rows[0]!.dueno_id}.pdf`)
+      .set(await como('administrador'))
+      .buffer(true)
+      .parse(binario);
+  },
+};
+
 /** Llamada de ejemplo de cada endpoint con un rol permitido. */
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
   'GET /salud': () => e.http().get('/api/v1/salud'),
@@ -828,6 +1006,7 @@ const EJEMPLOS: Record<string, () => Promise<Response>> = {
   ...EJEMPLOS_HISTORIA_2,
   ...EJEMPLOS_HISTORIA_3,
   ...EJEMPLOS_HISTORIA_4,
+  ...EJEMPLOS_HISTORIA_5,
 };
 
 async function archivoSolicitado() {

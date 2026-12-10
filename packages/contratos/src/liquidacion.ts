@@ -164,6 +164,10 @@ export const ResumenFinalLiquidacion = z.object({
   pago_planillera: Monto,
   costos_operacion: Monto,
   novedades_con_ajuste: Monto,
+  /** RN-15: con el arqueo completo; nulos mientras no lo haya. */
+  descuadre_caja: Monto.nullable(),
+  total_recaudado: Monto.nullable(),
+  control_caja: z.boolean().nullable(),
 });
 export type ResumenFinalLiquidacion = z.infer<typeof ResumenFinalLiquidacion>;
 

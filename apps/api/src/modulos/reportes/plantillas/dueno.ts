@@ -1,0 +1,87 @@
+// T140 · Plantilla del reporte diario del dueño (RF-045, propuesta comercial): sus motos con la
+// liquidación del día, lo que se le transfiere y las firmas del cierre con la huella.
+import type { FirmaCierre, LineaBeneficiario, LiquidacionMoto } from '@malibu/contratos';
+import { Decimal, aTexto } from '@malibu/dominio';
+import { bloqueFirmas, cabecera } from './cierre.js';
+import { cop, documento, esc, fechaHora } from './comun.js';
+
+export interface DatosDuenoPdf {
+  fecha: string;
+  version: number;
+  zona: string;
+  dueno: { id: string; nombre: string };
+  motos: LiquidacionMoto[];
+  lineas: LineaBeneficiario[];
+  /** Fondo de mantenimiento, bolsa común (P-K): aporte del día de sus motos y saldo de la bolsa. */
+  fondo: { por_moto: { moto: string; aporte_dia: string }[]; saldo: string } | null;
+  firmas: FirmaCierre[];
+  hash: string;
+  generado_en: Date;
+}
+
+const FILAS: [keyof LiquidacionMoto, string, boolean][] = [
+  ['valor_venta', 'Valor de venta', false],
+  ['ingreso_empresa', 'Empresa', true],
+  ['neto', 'Neto valor de venta', false],
+  ['gasolina', 'Gasolina', true],
+  ['otros_playa', 'Otros gastos de playa', true],
+  ['planillera', 'Planillera', true],
+  ['almuerzo', 'Almuerzo', true],
+  ['base_calculo', 'Base de cálculo', false],
+  ['motorista', 'Motorista (20 % de la base)', true],
+  ['ingreso_dueno', 'Ingreso del dueño', false],
+];
+
+export function plantillaDueno(d: DatosDuenoPdf): string {
+  const total = aTexto(d.motos.reduce((t, m) => t.plus(m.ingreso_dueno), new Decimal(0)));
+  const tablas = d.motos.length
+    ? d.motos
+        .map(
+          (m) => `<section><h2>${esc(m.moto.nombre)} · ${m.servicios} servicio${
+            m.servicios === 1 ? '' : 's'
+          }, ${m.minutos_facturados} min, ${esc(m.galones)} gal</h2>
+<table class="kv"><tbody>${FILAS.map(
+            ([c, n, resta]) =>
+              `<tr><td>${resta ? '− ' : ''}${esc(n)}</td><td class="n">${cop(m[c] as string)}</td></tr>`,
+          ).join('')}</tbody></table>${
+            m.dueno_retenido
+              ? '<p class="alerta">El pago de esta moto está retenido por la oficina.</p>'
+              : ''
+          }</section>`,
+        )
+        .join('')
+    : '<p class="vacio">Sus motos no operaron en la jornada.</p>';
+  const lineas = d.lineas.filter((l) => l.tipo === 'dueno');
+  const transferencias = lineas.length
+    ? `<table><thead><tr><th>Concepto</th><th class="n">Valor</th><th>Estado</th></tr></thead><tbody>${lineas
+        .map(
+          (l) =>
+            `<tr><td>${esc(l.moto?.nombre ?? 'Ingreso del dueño')}</td><td class="n">${cop(
+              l.valor,
+            )}</td><td>${esc(l.estado_transferencia)}</td></tr>`,
+        )
+        .join('')}</tbody></table>`
+    : '<p class="vacio">Sin transferencias.</p>';
+  const cuerpo = `${cabecera(`Liquidación diaria · ${d.dueno.nombre}`, d.fecha, d.version)}
+${tablas}
+<section><h2>Total del día</h2><table class="kv"><tbody><tr><td>Ingreso del dueño</td>
+<td class="n">${cop(total)}</td></tr></tbody></table>${transferencias}</section>
+${fondo(d.fondo)}
+${bloqueFirmas(d.firmas, d.hash, d.zona)}
+<p class="sub">Generado el ${esc(fechaHora(d.generado_en, d.zona))}.</p>`;
+  return documento(`Liquidación ${d.dueno.nombre} ${d.fecha}`, cuerpo);
+}
+
+/** Aporte del día de cada moto del dueño al fondo común y saldo de la bolsa de toda la flota (P-K). */
+function fondo(f: DatosDuenoPdf['fondo']): string {
+  if (!f) return '';
+  const filas = f.por_moto
+    .map(
+      (m) =>
+        `<tr><td>Aporte del día · ${esc(m.moto)}</td><td class="n">${cop(m.aporte_dia)}</td></tr>`,
+    )
+    .join('');
+  return `<section><h2>Fondo de mantenimiento</h2><table class="kv"><tbody>${filas}
+<tr><td>Saldo de la bolsa común de la flota</td><td class="n">${cop(f.saldo)}</td></tr></tbody></table>
+<p class="sub">El fondo es común a todas las motos; si no alcanza para reparar una moto, la diferencia la asume el ingreso de su dueño.</p></section>`;
+}

@@ -10,7 +10,8 @@ import {
 import { api } from '../api/cliente.js';
 import { comprimirImagen, sha256Hex } from './comprimir.js';
 
-export type TipoArchivo = 'foto_novedad' | 'recibo_tanqueo' | 'comprobante_pago' | 'soporte_gasto';
+export type TipoArchivo =
+  'foto_novedad' | 'recibo_tanqueo' | 'comprobante_pago' | 'soporte_gasto' | 'soporte_caja';
 
 const MIMES = MimeArchivo.options as readonly string[];
 

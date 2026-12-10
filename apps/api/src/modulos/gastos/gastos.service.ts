@@ -12,7 +12,7 @@ import type { Alcance } from '../../comun/permisos.js';
 import { YA_ANULADO, exigirAdjuntos, exigirAnulable, exigirMedio } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
-import { exigirAbierta, jornadaActual } from '../jornadas/jornada-actual.js';
+import { jornadaActual } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { dispositivoRegistrado } from '../servicios/reglas.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
@@ -106,7 +106,11 @@ export class GastosService {
     if (previo) return { gasto: await this.obtener(e.id), creado: false };
 
     const j = await jornadaActual(bd, this.hoy());
-    exigirAbierta(j);
+    // Fase 7: un gasto que aparece al contar la caja se registra también durante el cierre; si ya
+    // había firmas, la base de datos las deja sin efecto (RF-043).
+    if (j.estado === 'cerrada') {
+      throw new ErrorNegocio(409, 'JORNADA_CERRADA', 'La jornada está cerrada: use la reapertura');
+    }
     const tipo = await bd
       .selectFrom('tipo_gasto')
       .select(['id', 'nombre', 'columna_liquidacion', 'activo'])

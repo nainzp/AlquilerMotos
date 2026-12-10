@@ -10,6 +10,7 @@ import type {
   LiquidacionMoto,
   LiquidacionMotorista,
   MiDia,
+  ResumenFinalLiquidacion,
   ParteMotoristaMoto,
   ServicioMiDia,
   TransferenciaMiDia,
@@ -46,6 +47,30 @@ interface Version {
   lineas: LineaBase[];
   /** Filas guardadas por moto (definitiva). */
   motos: Map<string, Record<string, string | number>> | null;
+}
+
+/** RN-15 desde el cálculo del motor (con el arqueo, si está completo). */
+export function resumenFinal(c: Calculo): ResumenFinalLiquidacion {
+  const r = c.salida.resumenFinal;
+  return {
+    total_vendido: r.totalVendido,
+    producido_dron: r.producidoDron,
+    ingreso_duenos: r.ingresoDuenos,
+    ingreso_empresa_motos: r.ingresoEmpresaMotos,
+    ingreso_empresa_dron: r.ingresoEmpresaDron,
+    diferencia_gasolina: r.diferenciaGasolina,
+    comision_motoristas: r.comisionMotoristas,
+    fondo_mantenimiento: r.fondoMantenimiento,
+    pago_neto_motoristas: r.pagoNetoMotoristas,
+    ahorro_empleados: r.ahorroEmpleados,
+    transferencia_motoristas: r.transferenciaMotoristas,
+    pago_planillera: r.pagoPlanillera,
+    costos_operacion: r.costosOperacion,
+    novedades_con_ajuste: r.novedadesConAjuste,
+    descuadre_caja: r.descuadreCaja,
+    total_recaudado: r.totalRecaudado,
+    control_caja: r.controlCaja,
+  };
 }
 
 @Injectable()
@@ -309,23 +334,7 @@ export class LiquidacionService {
   }
 
   private resumen(c: Calculo): LiquidacionJornada['resumen_final'] {
-    const r = c.salida.resumenFinal;
-    return {
-      total_vendido: r.totalVendido,
-      producido_dron: r.producidoDron,
-      ingreso_duenos: r.ingresoDuenos,
-      ingreso_empresa_motos: r.ingresoEmpresaMotos,
-      ingreso_empresa_dron: r.ingresoEmpresaDron,
-      diferencia_gasolina: r.diferenciaGasolina,
-      comision_motoristas: r.comisionMotoristas,
-      fondo_mantenimiento: r.fondoMantenimiento,
-      pago_neto_motoristas: r.pagoNetoMotoristas,
-      ahorro_empleados: r.ahorroEmpleados,
-      transferencia_motoristas: r.transferenciaMotoristas,
-      pago_planillera: r.pagoPlanillera,
-      costos_operacion: r.costosOperacion,
-      novedades_con_ajuste: r.novedadesConAjuste,
-    };
+    return resumenFinal(c);
   }
 
   private advertencias(c: Calculo, v: Version): LiquidacionJornada['advertencias'] {

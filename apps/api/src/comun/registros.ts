@@ -32,7 +32,8 @@ type TipoAdjunto =
   | 'recibo_tanqueo'
   | 'soporte_gasto'
   | 'comprobante_pago'
-  | 'soporte_transferencia';
+  | 'soporte_transferencia'
+  | 'soporte_caja';
 
 /** Cada archivo existe, ya se confirmó (T048) y es del tipo esperado. */
 export async function exigirAdjuntos(

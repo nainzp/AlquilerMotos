@@ -2,6 +2,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type {
+  JornadaHistorial,
   CambioMotoJornada,
   ConsultaJornadas,
   EstadoJornadaActual,
@@ -304,8 +305,22 @@ export class JornadasService {
     };
   }
 
-  async listar(c: ConsultaJornadas): Promise<Paginado<JornadaRespuesta>> {
-    let q = this.consulta();
+  /** O-19: la jornada con sus servicios, lo vendido, la diferencia de caja y quién la cerró. */
+  async listar(c: ConsultaJornadas): Promise<Paginado<JornadaHistorial>> {
+    let q = this.consulta().select([
+      sql<string>`(SELECT count(*) FROM alquiler.servicio s
+                     WHERE s.jornada_id = j.id AND s.estado <> 'anulado')`.as('servicios'),
+      sql<string>`(SELECT coalesce(sum(s.valor_total), 0)::numeric(14,2)::text
+                     FROM alquiler.servicio s
+                     WHERE s.jornada_id = j.id AND s.estado <> 'anulado')`.as('vendido'),
+      sql<string | null>`(SELECT c.diferencia_total::numeric(14,2)::text
+                     FROM alquiler.cierre_caja c WHERE c.jornada_id = j.id)`.as('diferencia_caja'),
+      sql<string | null>`(SELECT uc.nombre_completo FROM alquiler.firma_jornada f
+                     JOIN alquiler.usuario uc ON uc.id = f.usuario_id
+                     WHERE f.jornada_id = j.id AND f.etapa = 'aprobacion'
+                       AND f.version_liquidacion = j.version_liquidacion AND j.estado = 'cerrada'
+                     ORDER BY f.firmado_en DESC LIMIT 1)`.as('cerrada_por'),
+    ]);
     if (c.desde) q = q.where(sql<boolean>`j.fecha >= ${c.desde}::date`);
     if (c.hasta) q = q.where(sql<boolean>`j.fecha <= ${c.hasta}::date`);
     if (c.estado) q = q.where('j.estado', '=', c.estado);
@@ -321,7 +336,13 @@ export class JornadasService {
         .executeTakeFirstOrThrow(),
     ]);
     return {
-      datos: filas.map(JornadasService.armar),
+      datos: filas.map((f) => ({
+        ...JornadasService.armar(f),
+        servicios: Number(f.servicios),
+        vendido: f.vendido,
+        diferencia_caja: f.diferencia_caja,
+        cerrada_por: f.cerrada_por,
+      })),
       total: Number(total.n),
       pagina: c.pagina,
       tamano: c.tamano,

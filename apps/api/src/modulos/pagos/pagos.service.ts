@@ -9,6 +9,7 @@ import { noEncontrado } from '../../comun/listados.js';
 import type { Alcance } from '../../comun/permisos.js';
 import { pesos } from '../../comun/pesos.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
+import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { ServiciosLectura, restar } from '../servicios/lectura.service.js';
 import {
@@ -24,6 +25,7 @@ export class PagosService {
     private readonly unidad: UnidadDeTrabajo,
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
+    private readonly cambios: CambiosLiquidacion,
   ) {}
 
   /** Registra el pago; si el identificador ya existe (reenvío), devuelve el existente. */
@@ -137,6 +139,7 @@ export class PagosService {
       .execute();
     await this.eventos.servicio(f.id);
     await this.eventos.caja(f.jornada_id);
+    await this.cambios.revisarCierre(f.jornada_id);
     return {
       resultado: { pago: await this.lectura.pago(p.id), saldo: nuevoSaldo, cambio },
       creado: true,

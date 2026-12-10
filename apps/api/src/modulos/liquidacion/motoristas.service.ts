@@ -110,6 +110,7 @@ export class MotoristasService {
       // Lo firmado ya no corresponde: si lo cambió otro, se le avisa al motorista.
       await this.cambios.invalidarFirma(jornadaId, empleadoId, usuario.empleadoId !== empleadoId);
     }
+    await this.cambios.revisarCierre(jornadaId);
     this.cambios.publicar(jornadaId);
     return this.fila(jornadaId, empleadoId);
   }

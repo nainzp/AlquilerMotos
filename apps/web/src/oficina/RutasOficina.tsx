@@ -9,6 +9,9 @@ import Usuarios from './administracion/Usuarios.js';
 import Duenos from './catalogos/Duenos.js';
 import Flota from './catalogos/Flota.js';
 import Personal from './catalogos/Personal.js';
+import Caja from './cierre/Caja.js';
+import CierreDia from './cierre/CierreDia.js';
+import Jornadas from './cierre/Jornadas.js';
 import TarifasParametros from './configuracion/TarifasParametros.js';
 import Dron from './dron/Dron.js';
 import Gasolina from './gasolina/Gasolina.js';
@@ -110,6 +113,30 @@ export default function RutasOficina() {
           element={
             <ConPermiso modulo="M13">
               <Dron />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="caja"
+          element={
+            <ConPermiso modulo="M14">
+              <Caja />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="cierre"
+          element={
+            <ConPermiso modulo="M15">
+              <CierreDia />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="jornadas"
+          element={
+            <ConPermiso modulo="M06">
+              <Jornadas />
             </ConPermiso>
           }
         />

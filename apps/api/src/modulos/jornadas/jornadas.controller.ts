@@ -1,14 +1,17 @@
 // T090 · Endpoints de la jornada (contracts/api-rest.md §4): M06 de la matriz 3.3.
-import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import {
   CambioMotoJornada,
   CambioPlanillera,
+  EstadoCierreRespuesta,
   ConsultaJornadas,
   EstadoJornadaActual,
   JornadaApertura,
+  JornadaHistorial,
   JornadaRespuesta,
   MotoJornada,
   Paginado,
+  ReaperturaEntrada,
   Uuid,
 } from '@malibu/contratos';
 import { Permiso } from '../../comun/permisos.js';
@@ -16,11 +19,28 @@ import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { ValidacionZod } from '../../comun/validacion.pipe.js';
+import { origen } from '../auth/auth.controller.js';
 import { JornadasService } from './jornadas.service.js';
+import { ReaperturaService } from './reapertura.service.js';
 
 @Controller('jornadas')
 export class JornadasController {
-  constructor(private readonly jornadas: JornadasService) {}
+  constructor(
+    private readonly jornadas: JornadasService,
+    private readonly reapertura: ReaperturaService,
+  ) {}
+
+  @Post(':id/reabrir')
+  @HttpCode(200)
+  @Permiso('M19', 'P')
+  @Respuesta(EstadoCierreRespuesta)
+  reabrir(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(ReaperturaEntrada)) e: ReaperturaEntrada,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.reapertura.reabrir(req.usuario as UsuarioSesion, id, e, origen(req));
+  }
 
   @Post()
   @Permiso('M06', 'C')
@@ -48,7 +68,7 @@ export class JornadasController {
 
   @Get()
   @Permiso('M06', 'L')
-  @Respuesta(Paginado(JornadaRespuesta))
+  @Respuesta(Paginado(JornadaHistorial))
   listar(@Query(new ValidacionZod(ConsultaJornadas)) c: ConsultaJornadas) {
     return this.jornadas.listar(c);
   }

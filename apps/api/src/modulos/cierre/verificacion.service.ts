@@ -1,0 +1,401 @@
+// T134 · Verificación del cierre (RF-042): bloqueantes con enlace a la pantalla donde se resuelven,
+// advertencias que no bloquean, dispositivos con pendientes, firmas de la versión en curso, huella del
+// resumen que se firma (D-5) y las acciones que puede hacer quien consulta. La lista depende de la
+// etapa: el arqueo completo y las novedades de descuadre aprobadas se exigen desde la conciliación.
+import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
+import type {
+  FirmaCierre,
+  PuntoVerificacion,
+  ResumenFinalLiquidacion,
+  VerificacionCierre,
+} from '@malibu/contratos';
+import { Decimal, aTexto, huella } from '@malibu/dominio';
+import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { ErrorNegocio } from '../../comun/errores.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
+import { arqueoCompleto, hayDescuadre, leerCaja, serviciosConSaldo } from '../caja/lectura-caja.js';
+import { toleranciaDe } from '../caja/caja.service.js';
+import { type JornadaVigente, jornadaPorId } from '../jornadas/jornada-actual.js';
+import { type Calculo, CargadorLiquidacion } from '../liquidacion/cargador.service.js';
+import { resumenFinal } from '../liquidacion/liquidacion.service.js';
+
+export type Etapa = 'revision_jefe' | 'conciliacion' | 'aprobacion';
+
+/** Etapa que sigue según el estado de la jornada (RN-17). */
+export const ETAPA_SIGUIENTE: Record<JornadaVigente['estado'], Etapa | null> = {
+  abierta: null,
+  en_cierre: 'revision_jefe',
+  revisada: 'conciliacion',
+  conciliada: 'aprobacion',
+  cerrada: null,
+};
+
+/** Rol dueño de cada etapa (RF-043). */
+export const ROL_ETAPA: Record<Etapa, 'jefe_playa' | 'secretaria' | 'administrador'> = {
+  revision_jefe: 'jefe_playa',
+  conciliacion: 'secretaria',
+  aprobacion: 'administrador',
+};
+
+const ESTADOS_ACTIVOS: Record<string, string> = {
+  vendido: 'vendido',
+  pagado: 'pagado',
+  en_agua: 'en el agua',
+};
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** Lo que se firma: el cálculo y la caja de la versión en curso, más el resumen final. */
+export interface Situacion {
+  jornada: JornadaVigente & { versionLiquidacion: number };
+  calculo: Calculo | null;
+  errorCalculo: string | null;
+  resumen: ResumenFinalLiquidacion;
+  hash: string;
+  bloqueantes: PuntoVerificacion[];
+  advertencias: PuntoVerificacion[];
+}
+
+const RESUMEN_VACIO: ResumenFinalLiquidacion = {
+  total_vendido: '0.00',
+  producido_dron: '0.00',
+  ingreso_duenos: '0.00',
+  ingreso_empresa_motos: '0.00',
+  ingreso_empresa_dron: '0.00',
+  diferencia_gasolina: '0.00',
+  comision_motoristas: '0.00',
+  fondo_mantenimiento: '0.00',
+  pago_neto_motoristas: '0.00',
+  ahorro_empleados: '0.00',
+  transferencia_motoristas: '0.00',
+  pago_planillera: '0.00',
+  costos_operacion: '0.00',
+  novedades_con_ajuste: '0.00',
+  descuadre_caja: null,
+  total_recaudado: null,
+  control_caja: null,
+};
+
+@Injectable()
+export class VerificacionService {
+  constructor(
+    private readonly unidad: UnidadDeTrabajo,
+    private readonly cargador: CargadorLiquidacion,
+  ) {}
+
+  /**
+   * Evalúa la jornada para la etapa dada (o la siguiente según su estado; para iniciar el cierre,
+   * `revision_jefe`).
+   */
+  async situacion(jornadaId: string, etapa?: Etapa | null): Promise<Situacion> {
+    const bd = this.unidad.bd;
+    const base = await jornadaPorId(bd, jornadaId);
+    const extra = await bd
+      .selectFrom('jornada')
+      .select(['version_liquidacion', 'precio_real_galon'])
+      .where('id', '=', jornadaId)
+      .executeTakeFirstOrThrow();
+    const jornada = { ...base, versionLiquidacion: extra.version_liquidacion };
+    const paraEtapa = etapa ?? ETAPA_SIGUIENTE[base.estado] ?? 'revision_jefe';
+    const conCaja = paraEtapa !== 'revision_jefe';
+
+    const bloqueantes: PuntoVerificacion[] = [];
+    const advertencias: PuntoVerificacion[] = [];
+    const punto = (
+      lista: PuntoVerificacion[],
+      codigo: string,
+      mensaje: string,
+      detalle: string[],
+      enlace: string | null,
+      cantidad = detalle.length,
+    ) => lista.push({ codigo, mensaje, cantidad, enlace, detalle });
+
+    // Servicios sin finalizar.
+    const activos = await bd
+      .selectFrom('servicio as s')
+      .innerJoin('moto as m', 'm.id', 's.moto_id')
+      .select(['m.nombre', 's.estado'])
+      .where('s.jornada_id', '=', jornadaId)
+      .where('s.estado', 'in', ['vendido', 'pagado', 'en_agua'])
+      .orderBy('m.nombre')
+      .execute();
+    for (const estado of ['en_agua', 'pagado', 'vendido'] as const) {
+      const motos = activos.filter((a) => a.estado === estado).map((a) => a.nombre);
+      if (motos.length > 0) {
+        punto(
+          bloqueantes,
+          `SERVICIOS_${estado.toUpperCase()}`,
+          `${plural(motos.length, 'servicio', 'servicios')} ${ESTADOS_ACTIVOS[estado]}: ${motos.join(', ')}`,
+          motos,
+          '/admin/servicios',
+        );
+      }
+    }
+    // Servicios finalizados con saldo.
+    const conSaldo = (await serviciosConSaldo(bd, jornadaId)).filter(
+      (s) => s.estado === 'finalizado' || s.estado === 'liquidado',
+    );
+    if (conSaldo.length > 0) {
+      const motos = conSaldo.map((s) => s.moto);
+      punto(
+        bloqueantes,
+        'SALDOS_PENDIENTES',
+        `${plural(motos.length, 'servicio finalizado', 'servicios finalizados')} con saldo distinto de $0: ${motos.join(', ')}`,
+        motos,
+        '/admin/servicios',
+      );
+    }
+    // Novedades reportadas (las de descuadre van con la caja).
+    const novedades = await bd
+      .selectFrom('novedad as n')
+      .innerJoin('tipo_novedad as t', 't.id', 'n.tipo_novedad_id')
+      .leftJoin('moto as m', 'm.id', 'n.moto_id')
+      .select(['t.nombre as tipo', 't.codigo', 'm.nombre as moto'])
+      .where('n.jornada_id', '=', jornadaId)
+      .where('n.estado', '=', 'reportada')
+      .execute();
+    const operativas = novedades.filter((n) => n.codigo !== 'descuadre');
+    if (operativas.length > 0) {
+      const detalle = operativas.map((n) => (n.moto ? `${n.tipo} · ${n.moto}` : n.tipo));
+      punto(
+        bloqueantes,
+        'NOVEDADES_REPORTADAS',
+        `${plural(detalle.length, 'novedad', 'novedades')} sin resolver: ${detalle.join(', ')}`,
+        detalle,
+        '/admin/gastos-novedades',
+      );
+    }
+    // Tanqueos sin aprobar y precio real.
+    const tanqueos = await bd
+      .selectFrom('tanqueo as t')
+      .innerJoin('moto as m', 'm.id', 't.moto_id')
+      .select(['m.nombre', 't.aprobado_en'])
+      .where('t.jornada_id', '=', jornadaId)
+      .where('t.anulado', '=', false)
+      .orderBy('m.nombre')
+      .execute();
+    const sinAprobar = tanqueos.filter((t) => !t.aprobado_en).map((t) => t.nombre);
+    if (sinAprobar.length > 0) {
+      punto(
+        bloqueantes,
+        'TANQUEOS_SIN_APROBAR',
+        `${plural(sinAprobar.length, 'tanqueo', 'tanqueos')} sin aprobar: ${[...new Set(sinAprobar)].join(', ')}`,
+        sinAprobar,
+        '/admin/gasolina',
+      );
+    }
+    if (tanqueos.length > 0 && extra.precio_real_galon === null) {
+      punto(
+        bloqueantes,
+        'PRECIO_REAL_FALTANTE',
+        'Falta el precio real del galón de hoy',
+        [],
+        '/admin/gasolina',
+        1,
+      );
+    }
+    // Dispositivos que operaron la jornada con operaciones sin sincronizar (RF-063).
+    const dispositivos = await this.dispositivos(jornadaId);
+    const conPendientes = dispositivos.filter((d) => d.pendientes > 0);
+    if (conPendientes.length > 0) {
+      const detalle = conPendientes.map((d) => `${d.nombre} (${d.pendientes})`);
+      punto(
+        bloqueantes,
+        'DISPOSITIVOS_PENDIENTES',
+        `${plural(conPendientes.length, 'dispositivo', 'dispositivos')} con operaciones sin sincronizar: ${detalle.join(', ')}`,
+        detalle,
+        null,
+      );
+    }
+
+    // Caja.
+    const caja = await leerCaja(bd, jornadaId);
+    const tolerancia = toleranciaDe(base.snapshot);
+    const descuadres = caja.medios.filter((m) => hayDescuadre(m, tolerancia));
+    const sinNovedad = descuadres.filter((m) => !m.novedad).map((m) => m.medio.nombre);
+    if (sinNovedad.length > 0) {
+      punto(
+        bloqueantes,
+        'DESCUADRE_SIN_NOVEDAD',
+        `Descuadre sin novedad en: ${sinNovedad.join(', ')}`,
+        sinNovedad,
+        '/admin/caja',
+      );
+    }
+    if (conCaja) {
+      if (!arqueoCompleto(caja)) {
+        const faltan = caja.medios
+          .filter(
+            (m) =>
+              m.conMovimiento && (m.contado === null || (m.medio.requiereSoporte && !m.soporteId)),
+          )
+          .map((m) => m.medio.nombre);
+        punto(
+          bloqueantes,
+          'ARQUEO_INCOMPLETO',
+          caja.cierreId ? `Arqueo incompleto: ${faltan.join(', ')}` : 'Falta el arqueo de la caja',
+          faltan,
+          '/admin/caja',
+          Math.max(faltan.length, 1),
+        );
+      }
+      const porAprobar = descuadres
+        .filter((m) => m.novedad && m.novedad.estado !== 'aprobada')
+        .map((m) => m.medio.nombre);
+      if (porAprobar.length > 0) {
+        punto(
+          bloqueantes,
+          'DESCUADRE_POR_APROBAR',
+          `Novedad de descuadre sin aprobar por el administrador: ${porAprobar.join(', ')}`,
+          porAprobar,
+          '/admin/gastos-novedades',
+        );
+      }
+    }
+
+    // Cálculo de la liquidación.
+    let calculo: Calculo | null = null;
+    let errorCalculo: string | null = null;
+    try {
+      calculo = await this.cargador.liquidar(jornadaId);
+    } catch (error) {
+      if (!(error instanceof ErrorNegocio)) throw error;
+      errorCalculo = error.message;
+      punto(bloqueantes, 'LIQUIDACION_INVALIDA', error.message, [], '/admin/liquidaciones', 1);
+    }
+    if (calculo && calculo.excedidos.size > 0) {
+      const nombres = [...calculo.excedidos].map((id) => calculo!.datos.empleados.get(id) ?? id);
+      punto(
+        bloqueantes,
+        'AHORRO_SUPERA_NETO',
+        `Ahorro mayor que el pago neto: ${nombres.join(', ')}`,
+        nombres,
+        '/admin/liquidaciones',
+      );
+    }
+
+    // Advertencias: motoristas sin firmar y horas corregidas en la revisión.
+    if (calculo) {
+      const sinFirma = calculo.salida.motoristas
+        .filter((m) => !calculo!.datos.motoristas.get(m.motoristaId)?.firmadoEn)
+        .map((m) => calculo!.datos.empleados.get(m.motoristaId) ?? m.motoristaId);
+      if (sinFirma.length > 0) {
+        punto(
+          advertencias,
+          'MOTORISTAS_SIN_FIRMA',
+          `${plural(sinFirma.length, 'motorista', 'motoristas')} sin firmar su día: ${sinFirma.join(', ')}`,
+          sinFirma,
+          '/admin/liquidaciones',
+        );
+      }
+    }
+    const corregidas = await bd
+      .selectFrom('servicio as s')
+      .innerJoin('moto as m', 'm.id', 's.moto_id')
+      .select('m.nombre')
+      .where('s.jornada_id', '=', jornadaId)
+      .where('s.estado', '<>', 'anulado')
+      .where((eb) =>
+        eb.or([eb('s.salida_origen', '=', 'revision'), eb('s.llegada_origen', '=', 'revision')]),
+      )
+      .execute();
+    if (corregidas.length > 0) {
+      const motos = corregidas.map((c) => c.nombre);
+      punto(
+        advertencias,
+        'HORAS_CORREGIDAS',
+        `${plural(motos.length, 'servicio', 'servicios')} con horas corregidas en la revisión: ${motos.join(', ')}`,
+        motos,
+        '/admin/servicios',
+      );
+    }
+
+    const resumen = calculo ? resumenFinal(calculo) : RESUMEN_VACIO;
+    const hash = huella({
+      jornada_id: jornadaId,
+      fecha: base.fecha,
+      version: jornada.versionLiquidacion + 1,
+      hash_calculo: calculo?.salida.hashCalculo ?? null,
+      caja: caja.medios.map((m) => ({
+        medio_pago_id: m.medio.id,
+        esperado: aTexto(m.esperado),
+        contado: m.contado ? aTexto(m.contado) : null,
+      })),
+      resumen_final: resumen,
+    });
+    return { jornada, calculo, errorCalculo, resumen, hash, bloqueantes, advertencias };
+  }
+
+  async dispositivos(jornadaId: string): Promise<VerificacionCierre['dispositivos']> {
+    const r = await sql<{
+      id: string;
+      nombre: string;
+      usuario: string | null;
+      pendientes: number;
+      ultimo_latido: Date | null;
+    }>`
+      SELECT d.id, d.nombre, u.nombre_completo AS usuario, d.pendientes, d.ultimo_latido
+        FROM alquiler.dispositivo d LEFT JOIN alquiler.usuario u ON u.id = d.usuario_id
+       WHERE d.id IN (
+         SELECT dispositivo_id FROM alquiler.servicio WHERE jornada_id = ${jornadaId}
+         UNION SELECT dispositivo_id FROM alquiler.pago WHERE jornada_id = ${jornadaId}
+         UNION SELECT dispositivo_id FROM alquiler.tanqueo WHERE jornada_id = ${jornadaId}
+         UNION SELECT dispositivo_id FROM alquiler.gasto WHERE jornada_id = ${jornadaId}
+         UNION SELECT dispositivo_id FROM alquiler.novedad WHERE jornada_id = ${jornadaId})
+       ORDER BY d.nombre`.execute(this.unidad.bd);
+    return r.rows.map((d) => ({
+      id: d.id,
+      nombre: d.nombre,
+      usuario: d.usuario,
+      pendientes: Number(d.pendientes),
+      ultimo_latido: d.ultimo_latido ? new Date(d.ultimo_latido).toISOString() : null,
+    }));
+  }
+
+  /** Firmas vigentes de la versión en curso, en orden. */
+  async firmas(jornadaId: string, version: number): Promise<FirmaCierre[]> {
+    const filas = await this.unidad.bd
+      .selectFrom('firma_jornada as f')
+      .innerJoin('usuario as u', 'u.id', 'f.usuario_id')
+      .select([
+        'f.etapa',
+        'f.usuario_id',
+        'u.nombre_completo as nombre',
+        'u.rol',
+        'f.firmado_en',
+        'f.hash_resumen',
+        'f.comentario',
+      ])
+      .where('f.jornada_id', '=', jornadaId)
+      .where('f.version_liquidacion', '=', version)
+      .where('f.vigente', '=', true)
+      .orderBy('f.firmado_en')
+      .execute();
+    return filas.map((f) => ({
+      etapa: f.etapa,
+      firmante: { id: f.usuario_id, nombre: f.nombre },
+      firmado_en: new Date(f.firmado_en).toISOString(),
+      hash_resumen: f.hash_resumen,
+      comentario: f.comentario,
+      excepcion:
+        f.rol !== ROL_ETAPA[f.etapa] ||
+        filas.filter((x) => x.usuario_id === f.usuario_id).length > 1,
+    }));
+  }
+
+  /** Hay otro usuario activo con el rol, distinto de `usuarioId`. */
+  async hayOtroActivo(rol: UsuarioSesion['rol'], usuarioId: string): Promise<boolean> {
+    const fila = await this.unidad.bd
+      .selectFrom('usuario')
+      .select('id')
+      .where('rol', '=', rol)
+      .where('activo', '=', true)
+      .where('id', '<>', usuarioId)
+      .limit(1)
+      .executeTakeFirst();
+    return !!fila;
+  }
+}
+
+export const sumaDecimal = (xs: Decimal[]) => xs.reduce((t, x) => t.plus(x), new Decimal(0));
