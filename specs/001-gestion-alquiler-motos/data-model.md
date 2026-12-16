@@ -83,6 +83,7 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 | Entidad | Representa | Notas |
 |---|---|---|
 | `archivo` | Metadatos de fotos, soportes y PDF | `clave_objeto` en el *bucket* privado, MIME permitido, ≤ 10 MB, SHA-256. Los PDF del cierre y por dueño no se regeneran. |
+| `dispositivo_confirmacion` | Pendientes de un dispositivo aceptados para cerrar | Única por jornada y dispositivo; `pendientes`, `motivo`, quién y cuándo. Si los pendientes aumentan, deja de valer (RF-042). |
 | `operacion_sync` | Registro de cada operación recibida | El `id` es la clave de idempotencia del dispositivo; `resultado` (`aplicada`, `duplicada`, `conflicto`, `rechazada`); `detalle` con el error o el conflicto. |
 | `notificacion` | Centro de notificaciones | Destino por usuario o por rol; `leida_en`. |
 | `suscripcion_push` | Suscripción Web Push de un navegador (D-11) | Una por `endpoint`; se desactiva si el servicio de *push* responde 404 o 410. Solo JP y PLA, opcional por usuario. |

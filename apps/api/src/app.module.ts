@@ -31,6 +31,7 @@ import { NovedadesModule } from './modulos/novedades/novedades.module.js';
 import { DronModule } from './modulos/dron/dron.module.js';
 import { LiquidacionModule } from './modulos/liquidacion/liquidacion.module.js';
 import { CierreModule } from './modulos/cierre/cierre.module.js';
+import { SyncModule } from './modulos/sync/sync.module.js';
 import { ReportesModule } from './modulos/reportes/reportes.module.js';
 import { PlanificadorModule } from './planificador/planificador.module.js';
 import { TiempoRealModule } from './tiempo-real/tiempo-real.module.js';
@@ -89,6 +90,7 @@ export class AppModule {
         LiquidacionModule,
         CierreModule,
         ReportesModule,
+        SyncModule,
         PlanificadorModule,
       ],
       providers: [

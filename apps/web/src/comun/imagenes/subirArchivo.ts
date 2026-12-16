@@ -7,7 +7,7 @@ import {
   SolicitudArchivoRespuesta,
   TAMANO_MAXIMO_ARCHIVO,
 } from '@malibu/contratos';
-import { api } from '../api/cliente.js';
+import { api, ErrorApi, SIN_RED } from '../api/cliente.js';
 import { comprimirImagen, sha256Hex } from './comprimir.js';
 
 export type TipoArchivo =
@@ -22,14 +22,27 @@ export function problemaArchivo(archivo: { type: string; size: number }): string
   return null;
 }
 
+/** Valida y comprime en el dispositivo: no necesita señal. */
+export async function prepararArchivo(original: File): Promise<File> {
+  const problema = problemaArchivo(original);
+  if (problema) throw new Error(problema);
+  return comprimirImagen(original);
+}
+
 export async function subirArchivo(
   original: File,
   tipo: TipoArchivo,
   jornadaId?: string,
 ): Promise<string> {
-  const problema = problemaArchivo(original);
-  if (problema) throw new Error(problema);
-  const archivo = await comprimirImagen(original);
+  return subirPreparado(await prepararArchivo(original), tipo, jornadaId);
+}
+
+/** Sube un archivo ya comprimido. Sin señal falla con `SIN_CONEXION`. */
+export async function subirPreparado(
+  archivo: File,
+  tipo: TipoArchivo,
+  jornadaId?: string,
+): Promise<string> {
   const datos = await archivo.arrayBuffer();
   const solicitud = await api.post(
     '/archivos/solicitud',
@@ -47,8 +60,13 @@ export async function subirArchivo(
     method: 'PUT',
     headers: solicitud.cabeceras,
     body: datos,
+  }).catch(() => {
+    throw SIN_RED();
   });
-  if (!subida.ok) throw new Error('No se pudo subir el archivo; intente de nuevo');
+  if (!subida.ok) {
+    // La URL firmada vence o el almacenamiento falló: se vuelve a intentar más tarde con otra URL.
+    throw new ErrorApi(503, 'SUBIDA_FALLIDA', 'No se pudo subir el archivo; intente de nuevo');
+  }
   const confirmado = await api.post(`/archivos/${solicitud.archivo_id}/confirmar`, undefined, {
     esquema: ArchivoConfirmado,
   });

@@ -59,6 +59,12 @@ describe('arqueo', () => {
     ).toEqual({});
   });
 
+  it('en un día sin movimientos pide contar cero en efectivo en vez de enviar un arqueo vacío', () => {
+    const medios = [medio(2, { con_movimiento: false }), medio(1, { con_movimiento: false })];
+    expect(validarArqueo(medios, {})).toEqual({ 1: 'Digite 0 si no hubo movimiento' });
+    expect(validarArqueo(medios, { 1: { contado: '0', soporteId: null } })).toEqual({});
+  });
+
   it('rechaza negativos y centavos', () => {
     const medios = [medio(1), medio(2)];
     expect(

@@ -1,10 +1,10 @@
 // T101 · M-06 Moto en el agua (RF-018, RF-020, RF-022): cronómetro grande (transcurrido, contratado y
 // restante); «Marcar llegada» de un toque con confirmación; resumen de minutos, exceso y valor con
 // acceso al cobro y a «Reportar novedad»; corrección de horas para JP y ADM con motivo.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ServicioDetalle, ServicioRespuesta } from '@malibu/contratos';
+import { ServicioRespuesta } from '@malibu/contratos';
 import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
@@ -12,12 +12,15 @@ import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { HojaInferior } from '../comun/componentes/HojaInferior.js';
 import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
 import { useToast } from '../comun/componentes/Toast.js';
+import { useEnLinea } from '../comun/conexion.js';
 import { formatearCronometro, formatearHora, formatearMonto } from '../comun/formato.js';
 import { useSesion } from '../comun/sesion/ContextoSesion.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { useCronometro } from './hooks/useCronometro.js';
-import { useJornada } from './hooks/useJornada.js';
+import { AvisoPendiente, SoloConSenal } from './componentes/SinConexion.js';
+import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
 import { useMarcas } from './hooks/useMarcas.js';
+import { useServicio } from './hooks/useServicio.js';
 import { accionDe, instanteLocal, TEXTO_ACCION } from './logica.js';
 
 const ESTADO: Record<ServicioRespuesta['estado'], string> = {
@@ -141,13 +144,11 @@ export default function DetalleServicio() {
   const navegar = useNavigate();
   const { tienePermiso } = useSesion();
   const { data: estado } = useJornada();
-  const consulta = useQuery({
-    queryKey: [...CLAVE_JORNADA, 'servicio', id],
-    queryFn: () => api.get(`/servicios/${id}`, { esquema: ServicioDetalle }),
-  });
+  const { servicio: s, cargando } = useServicio(id);
+  const pendiente = useServiciosPendientes().has(id);
+  const enLinea = useEnLinea();
   const marcas = useMarcas();
   const [corrigiendo, setCorrigiendo] = useState(false);
-  const s = consulta.data;
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const crono = useCronometro(
     s?.estado === 'en_agua' ? s.salida_en : null,
@@ -155,7 +156,7 @@ export default function DetalleServicio() {
     previos,
   );
 
-  if (consulta.isLoading) return <EsqueletoTarjetas cantidad={2} />;
+  if (cargando) return <EsqueletoTarjetas cantidad={2} />;
   if (!s) return <EstadoVacio icono="search_off" titulo="Servicio no encontrado" />;
   const accion = accionDe(s);
   const fecha = estado?.jornada.id === s.jornada_id ? estado.jornada.fecha : null;
@@ -166,6 +167,7 @@ export default function DetalleServicio() {
         <h1 className="text-lg font-semibold">{s.moto.nombre}</h1>
         <span className="text-sm text-slate-500">{ESTADO[s.estado]}</span>
       </header>
+      {pendiente ? <AvisoPendiente /> : null}
 
       {crono ? (
         <section className="superficie p-5 text-center">
@@ -244,14 +246,19 @@ export default function DetalleServicio() {
         fecha &&
         (s.salida_en || s.llegada_en) &&
         s.estado !== 'liquidado' ? (
-          <Boton
-            tactil
-            variante="secundario"
-            icono="edit_calendar"
-            onClick={() => setCorrigiendo(true)}
-          >
-            Corregir horas
-          </Boton>
+          <>
+            <Boton
+              tactil
+              variante="secundario"
+              icono="edit_calendar"
+              // La corrección exige la versión del servidor: con operaciones en la cola, primero se envían.
+              disabled={!enLinea || pendiente}
+              onClick={() => setCorrigiendo(true)}
+            >
+              Corregir horas
+            </Boton>
+            <SoloConSenal accion="Corregir horas" />
+          </>
         ) : null}
       </div>
 

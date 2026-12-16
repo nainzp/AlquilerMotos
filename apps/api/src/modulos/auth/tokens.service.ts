@@ -10,6 +10,7 @@ import { ErrorNegocio } from '../../comun/errores.js';
 import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
+import { esUuid, registrarDispositivo } from './dispositivos.js';
 
 export const VIDA_ACCESO_SEGUNDOS = 15 * 60;
 const HORA = 60 * 60 * 1000;
@@ -105,11 +106,20 @@ export class TokensService {
   }): Promise<Renovacion> {
     const token = randomBytes(32).toString('base64url');
     const expiraEn = new Date(Date.now() + vidaSesionMs(e.rol));
+    // RF-062: al iniciar sesión (o cambiar de operador con el PIN) se registra el dispositivo.
+    const dispositivoId = esUuid(e.dispositivoId) ? e.dispositivoId : null;
+    if (dispositivoId) {
+      await registrarDispositivo(this.bd, {
+        id: dispositivoId,
+        usuarioId: e.usuarioId,
+        userAgent: e.userAgent,
+      });
+    }
     const fila = await this.bd
       .insertInto('sesion')
       .values({
         usuario_id: e.usuarioId,
-        dispositivo_id: e.dispositivoId ?? null,
+        dispositivo_id: dispositivoId,
         refresh_hash: hashToken(token),
         expira_en: expiraEn,
         ip: e.ip ?? null,

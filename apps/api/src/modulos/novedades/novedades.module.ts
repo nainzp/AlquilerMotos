@@ -11,6 +11,7 @@ import { NovedadesService } from './novedades.service.js';
   imports: [ServiciosModule, ArchivosModule, NotificacionesModule],
   controllers: [NovedadesController],
   providers: [NovedadesService],
+  exports: [NovedadesService],
 })
 export class NovedadesModule implements OnModuleInit {
   constructor(

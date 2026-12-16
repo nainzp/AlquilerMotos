@@ -23,17 +23,18 @@ test.describe('flujo A en la playa', () => {
   });
 
   test('venta, cobro, salida, alerta y llegada en ≤ 6 toques hasta cobrar', async ({ browser }) => {
-    const jefe = await dispositivo(browser, 'JP');
+    const jefe = await dispositivo(browser, 'JP', { relojSimulado: true });
     const planillera = await dispositivo(browser, 'PLA');
     const codigo = await motoDisponible(jefe);
     await planillera.goto('/playa');
     const tarjetaJefe = jefe.locator(`article[data-moto="${codigo}"]`);
     const tarjetaPla = planillera.locator(`article[data-moto="${codigo}"]`);
 
+    const nombre = (await tarjetaJefe.locator('h2').textContent())!.trim();
+
     // Venta de 60 min y cobro en efectivo: toques desde M-02 hasta «Confirmar cobro».
     const toques = contadorDeToques(jefe);
     await toques.tocar(jefe.getByRole('button', { name: 'Nuevo alquiler' }));
-    const nombre = (await tarjetaJefe.locator('h2').textContent())!.trim();
     await toques.tocar(jefe.getByRole('button', { name: new RegExp(`^${nombre}`) }));
     await toques.tocar(jefe.getByRole('button', { name: /60 min/ }).first());
     await toques.tocar(jefe.getByRole('button', { name: 'Continuar al cobro' }));
@@ -48,7 +49,6 @@ test.describe('flujo A en la playa', () => {
     });
 
     // Salida: 1 toque más la confirmación.
-    await jefe.clock.install();
     toques.reiniciar();
     await toques.tocar(tarjetaJefe.getByRole('button', { name: 'Marcar salida' }));
     await toques.tocar(jefe.getByRole('dialog').getByRole('button', { name: 'Marcar salida' }));

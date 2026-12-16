@@ -3,8 +3,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GastoRespuesta } from '@malibu/contratos';
-import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -18,6 +16,8 @@ import {
   MiniaturaLocal,
   useSubirFoto,
 } from './componentes/Formularios.js';
+import { nuevoId } from '../offline/cola.js';
+import { useOperacion } from '../offline/useOperacion.js';
 import { useJornada } from './hooks/useJornada.js';
 import { cuerpoGasto, type FormularioGasto, problemaGasto } from './registros.js';
 
@@ -36,7 +36,8 @@ export default function Gasto() {
   });
   const [soporte, setSoporte] = useState<FotoSubida | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const id = useRef(crypto.randomUUID());
+  const id = useRef(nuevoId());
+  const operar = useOperacion();
   const foto = useSubirFoto('soporte_gasto', estado?.jornada.id);
   const cambiar = (c: Partial<typeof f>) => setF((x) => ({ ...x, ...c }));
   // Efectivo queda elegido por defecto mientras no se toque otro medio.
@@ -45,16 +46,16 @@ export default function Gasto() {
 
   const guardar = useMutation({
     mutationFn: () =>
-      api.post(
-        '/gastos',
-        cuerpoGasto(id.current, { ...f, medioId, subiendo: false }, soporte?.id ?? null),
-        {
-          esquema: GastoRespuesta,
-        },
-      ),
-    onSuccess: (g) => {
+      operar({
+        tipo: 'gasto.crear',
+        entidadId: id.current,
+        carga: cuerpoGasto(id.current, { ...f, medioId, subiendo: false }, soporte?.id ?? null),
+      }),
+    onSuccess: (r) => {
       void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
-      toast('exito', `${g.tipo.nombre}: ${formatearMonto(g.valor)}`);
+      if (r.encolada)
+        toast('info', `${f.tipo?.nombre ?? 'Gasto'} guardado: se envía al volver la señal`);
+      else toast('exito', `${r.entidad.tipo.nombre}: ${formatearMonto(r.entidad.valor)}`);
       navegar('/playa/registrar', { replace: true });
     },
     onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo registrar el gasto'),

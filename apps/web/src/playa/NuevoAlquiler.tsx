@@ -4,8 +4,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ServicioRespuesta } from '@malibu/contratos';
-import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -13,6 +11,8 @@ import { Icono } from '../comun/componentes/Icono.js';
 import { useToast } from '../comun/componentes/Toast.js';
 import { formatearMonto } from '../comun/formato.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+import { nuevoId } from '../offline/cola.js';
+import { useOperacion } from '../offline/useOperacion.js';
 import { useJornada } from './hooks/useJornada.js';
 import { planesDeVenta, totalVenta } from './logica.js';
 
@@ -22,7 +22,8 @@ export default function NuevoAlquiler() {
   const toast = useToast();
   const consultas = useQueryClient();
   // Mismo id en los reintentos: la API responde 200 con el servicio ya creado (idempotencia).
-  const idVenta = useRef(crypto.randomUUID());
+  const idVenta = useRef(nuevoId());
+  const operar = useOperacion();
   const [motoId, setMotoId] = useState<string | null>(null);
   const [planId, setPlanId] = useState<number | null>(null);
   const [adicionales, setAdicionales] = useState(0);
@@ -37,9 +38,10 @@ export default function NuevoAlquiler() {
 
   const vender = useMutation({
     mutationFn: () =>
-      api.post(
-        '/servicios',
-        {
+      operar({
+        tipo: 'servicio.crear',
+        entidadId: idVenta.current,
+        carga: {
           id: idVenta.current,
           moto_id: motoId,
           plan_tarifa_id: planId,
@@ -48,12 +50,15 @@ export default function NuevoAlquiler() {
           cliente_telefono: cliente.telefono.trim() || null,
           personas: cliente.personas,
         },
-        { esquema: ServicioRespuesta },
-      ),
-    onSuccess: (s) => {
-      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
-      toast('exito', `Venta registrada: ${s.moto.nombre}`);
-      navegar(`/playa/servicios/${s.id}/cobro`, { replace: true });
+      }),
+    onSuccess: async (r) => {
+      toast(
+        r.encolada ? 'info' : 'exito',
+        `Venta registrada: ${moto?.nombre ?? ''}${r.encolada ? ' (pendiente de sincronizar)' : ''}`,
+      );
+      // El cobro toma el servicio del estado de la jornada: se espera a que ya lo traiga.
+      if (!r.encolada) await consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      navegar(`/playa/servicios/${idVenta.current}/cobro`, { replace: true });
     },
     onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo registrar la venta'),
   });

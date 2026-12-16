@@ -195,15 +195,31 @@ export class VerificacionService {
         1,
       );
     }
-    // Dispositivos que operaron la jornada con operaciones sin sincronizar (RF-063).
-    const dispositivos = await this.dispositivos(jornadaId);
-    const conPendientes = dispositivos.filter((d) => d.pendientes > 0);
-    if (conPendientes.length > 0) {
-      const detalle = conPendientes.map((d) => `${d.nombre} (${d.pendientes})`);
+    // Dispositivos de la jornada con operaciones sin sincronizar (RF-063). Bloquean hasta que lleguen o el
+    // jefe de playa los confirme (RF-042); la confirmación cubre el número de pendientes que aceptó.
+    const conPendientes = (await this.dispositivos(jornadaId)).filter((d) => d.pendientes > 0);
+    const sinConfirmar = conPendientes.filter(
+      (d) => d.pendientes > (d.confirmacion?.pendientes ?? 0),
+    );
+    const confirmados = conPendientes.filter((d) => !sinConfirmar.includes(d));
+    const conCantidad = (lista: typeof conPendientes) =>
+      lista.map((d) => `${d.nombre} (${d.pendientes})`);
+    if (sinConfirmar.length > 0) {
+      const detalle = conCantidad(sinConfirmar);
       punto(
         bloqueantes,
         'DISPOSITIVOS_PENDIENTES',
-        `${plural(conPendientes.length, 'dispositivo', 'dispositivos')} con operaciones sin sincronizar: ${detalle.join(', ')}`,
+        `${plural(sinConfirmar.length, 'dispositivo', 'dispositivos')} con operaciones sin sincronizar: ${detalle.join(', ')}`,
+        detalle,
+        null,
+      );
+    }
+    if (confirmados.length > 0) {
+      const detalle = conCantidad(confirmados);
+      punto(
+        advertencias,
+        'DISPOSITIVOS_CONFIRMADOS',
+        `Se cierra con operaciones sin sincronizar, confirmadas por ${[...new Set(confirmados.map((d) => d.confirmacion!.por))].join(' y ')}: ${detalle.join(', ')}`,
         detalle,
         null,
       );
@@ -327,6 +343,10 @@ export class VerificacionService {
     return { jornada, calculo, errorCalculo, resumen, hash, bloqueantes, advertencias };
   }
 
+  /**
+   * Dispositivos que registraron algo en la jornada y los que reportaron pendientes desde ese día: un
+   * celular que solo trabajó sin señal aún no tiene registros en el servidor.
+   */
   async dispositivos(jornadaId: string): Promise<VerificacionCierre['dispositivos']> {
     const r = await sql<{
       id: string;
@@ -334,10 +354,20 @@ export class VerificacionService {
       usuario: string | null;
       pendientes: number;
       ultimo_latido: Date | null;
+      confirmado_por: string | null;
+      confirmado_en: Date | null;
+      confirmados: number | null;
+      motivo: string | null;
     }>`
-      SELECT d.id, d.nombre, u.nombre_completo AS usuario, d.pendientes, d.ultimo_latido
-        FROM alquiler.dispositivo d LEFT JOIN alquiler.usuario u ON u.id = d.usuario_id
-       WHERE d.id IN (
+      SELECT d.id, d.nombre, u.nombre_completo AS usuario, d.pendientes, d.ultimo_latido,
+             c.confirmado_en, c.pendientes AS confirmados, c.motivo, uc.nombre_completo AS confirmado_por
+        FROM alquiler.dispositivo d
+        JOIN alquiler.jornada j ON j.id = ${jornadaId}
+        LEFT JOIN alquiler.usuario u ON u.id = d.usuario_id
+        LEFT JOIN alquiler.dispositivo_confirmacion c
+               ON c.dispositivo_id = d.id AND c.jornada_id = j.id
+        LEFT JOIN alquiler.usuario uc ON uc.id = c.confirmado_por
+       WHERE (d.pendientes > 0 AND d.ultimo_latido >= j.abierta_en) OR d.id IN (
          SELECT dispositivo_id FROM alquiler.servicio WHERE jornada_id = ${jornadaId}
          UNION SELECT dispositivo_id FROM alquiler.pago WHERE jornada_id = ${jornadaId}
          UNION SELECT dispositivo_id FROM alquiler.tanqueo WHERE jornada_id = ${jornadaId}
@@ -350,6 +380,14 @@ export class VerificacionService {
       usuario: d.usuario,
       pendientes: Number(d.pendientes),
       ultimo_latido: d.ultimo_latido ? new Date(d.ultimo_latido).toISOString() : null,
+      confirmacion: d.confirmado_en
+        ? {
+            por: d.confirmado_por!,
+            en: new Date(d.confirmado_en).toISOString(),
+            pendientes: Number(d.confirmados),
+            motivo: d.motivo!,
+          }
+        : null,
     }));
   }
 

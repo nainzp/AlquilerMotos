@@ -114,7 +114,7 @@ describe('tiempo real', () => {
     const { TokensService } = await import('../../src/modulos/auth/tokens.service.js');
     const tokens = e.app.get(TokensService);
     const { usuario } = await tokens.verificarAcceso(mot.token);
-    // Un token que vence en 1 s.
+    // Vence en 2 a 3 s (se redondea al segundo): con menos, puede vencer antes de conectar.
     const { SignJWT } = await import('jose');
     const corto = await new SignJWT({
       rol: usuario.rol,
@@ -125,11 +125,11 @@ describe('tiempo real', () => {
       .setProtectedHeader({ alg: 'HS256', kid: e.config.JWT_KID })
       .setSubject(usuario.id)
       .setIssuedAt()
-      .setExpirationTime(Math.floor(Date.now() / 1000) + 1)
+      .setExpirationTime(Math.floor(Date.now() / 1000) + 3)
       .setAudience('malibu-api')
       .sign(new TextEncoder().encode(e.config.JWT_CLAVE));
     const s = conectar(corto);
-    expect(await esperar<{ motivo: string }>(s, 'desconexion', 4000)).toEqual({
+    expect(await esperar<{ motivo: string }>(s, 'desconexion', 8000)).toEqual({
       motivo: 'token_vencido',
     });
   });

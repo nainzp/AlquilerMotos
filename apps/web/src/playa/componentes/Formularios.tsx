@@ -3,7 +3,15 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { useToast } from '../../comun/componentes/Toast.js';
-import { subirArchivo, type TipoArchivo } from '../../comun/imagenes/subirArchivo.js';
+import {
+  prepararArchivo,
+  subirPreparado,
+  type TipoArchivo,
+} from '../../comun/imagenes/subirArchivo.js';
+import { esSinConexion } from '../../comun/api/cliente.js';
+import { enLinea } from '../../comun/conexion.js';
+import { useSesion } from '../../comun/sesion/ContextoSesion.js';
+import { fotos, operaSinConexion } from '../../offline/offline.js';
 
 export interface Opcion<T> {
   valor: T;
@@ -73,15 +81,29 @@ export function useVistaPrevia() {
   };
 }
 
-/** Comprime y sube una foto; devuelve `null` si falló (ya avisó con un toast). */
+/**
+ * Comprime y sube una foto; devuelve `null` si falló (ya avisó con un toast). Sin señal la guarda cifrada
+ * en el dispositivo con un identificador local: se sube antes que la operación que la cite (T151).
+ */
 export function useSubirFoto(tipo: TipoArchivo, jornadaId: string | undefined) {
   const toast = useToast();
+  const { sesion } = useSesion();
+  const conCola = sesion.estado === 'activo' && operaSinConexion(sesion.yo.rol);
   const [subiendo, setSubiendo] = useState(0);
   const vistaPrevia = useVistaPrevia();
   const subir = async (archivo: File): Promise<FotoSubida | null> => {
     setSubiendo((n) => n + 1);
     try {
-      const id = await subirArchivo(archivo, tipo, jornadaId);
+      const lista = await prepararArchivo(archivo);
+      let id: string | null = null;
+      if (!conCola || enLinea()) {
+        try {
+          id = await subirPreparado(lista, tipo, jornadaId);
+        } catch (e) {
+          if (!conCola || !esSinConexion(e)) throw e;
+        }
+      }
+      id ??= await fotos.guardar(lista, tipo, jornadaId);
       return { id, vista: vistaPrevia(archivo) };
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'No se pudo subir la foto');

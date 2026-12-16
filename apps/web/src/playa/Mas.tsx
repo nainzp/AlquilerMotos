@@ -2,15 +2,20 @@
 // playa (con la contraseña actual, sin secuencias triviales), versión de la app y cierre de sesión.
 import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { pinTrivial } from '@malibu/contratos';
 import { api, ErrorApi } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { NOMBRE_ROL } from '../comun/componentes/Perfil.js';
 import { useToast } from '../comun/componentes/Toast.js';
-import { altoContrasteGuardado, aplicarAltoContraste } from '../comun/conexion.js';
+import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
+import { altoContrasteGuardado, aplicarAltoContraste, useEnLinea } from '../comun/conexion.js';
 import { fijarSilencio, sonidoSilenciado, VERSION_APP } from '../comun/preferencias.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
+import { pinSinConexion } from '../offline/offline.js';
+import { useCola } from '../offline/SincronizacionPlaya.js';
+import { SoloConSenal } from './componentes/SinConexion.js';
 
 /** Problema del PIN nuevo antes de enviarlo, o `null`. */
 export function problemaPin(pin: string, confirmacion: string): string | null {
@@ -50,6 +55,8 @@ function Ajuste({
 
 function CambiarPin() {
   const toast = useToast();
+  const yo = useYo();
+  const enLinea = useEnLinea();
   const [abierto, setAbierto] = useState(false);
   const [contrasena, setContrasena] = useState('');
   const [pin, setPin] = useState('');
@@ -59,6 +66,7 @@ function CambiarPin() {
     mutationFn: () => api.put('/auth/pin', { contrasena, pin }),
     onSuccess: () => {
       toast('exito', 'PIN actualizado');
+      void pinSinConexion.recordar(yo.id, pin).catch(() => undefined);
       setAbierto(false);
       setContrasena('');
       setPin('');
@@ -75,14 +83,18 @@ function CambiarPin() {
   const entrada = 'mt-1 block w-full rounded-lg border-slate-200 text-lg';
   if (!abierto) {
     return (
-      <button
-        type="button"
-        onClick={() => setAbierto(true)}
-        className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700"
-      >
-        <Icono nombre="pin" />
-        Cambiar PIN
-      </button>
+      <>
+        <button
+          type="button"
+          disabled={!enLinea}
+          onClick={() => setAbierto(true)}
+          className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700 disabled:opacity-50"
+        >
+          <Icono nombre="pin" />
+          Cambiar PIN
+        </button>
+        <SoloConSenal accion="Cambiar el PIN" />
+      </>
     );
   }
   return (
@@ -144,6 +156,8 @@ export default function Mas() {
   const { salir } = useSesion();
   const [contraste, setContraste] = useState(altoContrasteGuardado);
   const [silencio, setSilencio] = useState(sonidoSilenciado);
+  const [saliendo, setSaliendo] = useState(false);
+  const pendientes = useCola().operaciones.length;
   return (
     <div className="space-y-2">
       <div className="superficie p-4">
@@ -170,16 +184,37 @@ export default function Mas() {
           fijarSilencio(v);
         }}
       />
+      <Link
+        to="/playa/sincronizacion"
+        className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700"
+      >
+        <Icono nombre="sync" />
+        <span className="flex-1">Sincronización</span>
+        {pendientes > 0 ? (
+          <span className="cifra rounded-full bg-sky-50 px-2 text-sm text-sky-700">
+            {pendientes} por enviar
+          </span>
+        ) : null}
+      </Link>
       <CambiarPin />
       <p className="px-1 py-2 text-xs text-slate-500">Malibú Sky · versión {VERSION_APP}</p>
       <button
         type="button"
-        onClick={() => void salir()}
+        onClick={() => (pendientes > 0 ? setSaliendo(true) : void salir())}
         className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-rose-700"
       >
         <Icono nombre="logout" />
         Cerrar sesión
       </button>
+      <ModalConfirmacion
+        abierto={saliendo}
+        titulo="Hay operaciones sin enviar"
+        resumen={`Quedan ${pendientes} por sincronizar. Siguen guardadas en este dispositivo y se envían cuando alguien de la playa vuelva a ingresar aquí con señal; pasadas 24 horas el servidor ya no las acepta.`}
+        textoConfirmar="Cerrar sesión"
+        variante="peligro"
+        alConfirmar={() => void salir()}
+        alCancelar={() => setSaliendo(false)}
+      />
     </div>
   );
 }

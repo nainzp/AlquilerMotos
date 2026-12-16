@@ -8,7 +8,10 @@ import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
 import pg from 'pg';
 
-const ARCHIVO_CREDENCIALES = fileURLToPath(new URL('./credenciales.local.txt', import.meta.url));
+// Las e2e (e2e/correr.mjs) siembran su propia base y piden otro archivo.
+const ARCHIVO_CREDENCIALES =
+  process.env.ARCHIVO_CREDENCIALES ??
+  fileURLToPath(new URL('./credenciales.local.txt', import.meta.url));
 
 // Argon2id con los parámetros de T046 (RNF-13): m = 19 MiB, t = 2, p = 1.
 const OPCIONES_ARGON2 = {

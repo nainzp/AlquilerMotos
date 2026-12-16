@@ -1,12 +1,10 @@
 // T100 · M-05 Cobro (RF-012, RF-013): total y saldo grandes; un botón por medio de pago; en efectivo,
 // «Recibido» y «Cambio»; en los demás, referencia obligatoria y foto opcional del comprobante;
 // «Agregar otro medio» para pagos mixtos y «Confirmar cobro». Cada línea es un POST /pagos idempotente.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { type MedioPagoBreve, ResultadoPago, ServicioDetalle } from '@malibu/contratos';
-import { api } from '../comun/api/cliente.js';
-import { subirArchivo } from '../comun/imagenes/subirArchivo.js';
+import type { MedioPagoBreve } from '@malibu/contratos';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -14,11 +12,15 @@ import { Icono } from '../comun/componentes/Icono.js';
 import { useToast } from '../comun/componentes/Toast.js';
 import { formatearMonto } from '../comun/formato.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+import { nuevoId } from '../offline/cola.js';
+import { useOperacion } from '../offline/useOperacion.js';
+import { useSubirFoto } from './componentes/Formularios.js';
 import { useJornada } from './hooks/useJornada.js';
+import { useServicio } from './hooks/useServicio.js';
 import { cambioDe, cuerpoPago, type LineaCobro, problemasCobro, saldoRestante } from './logica.js';
 
 const lineaNueva = (medio: MedioPagoBreve | undefined, valor: string): LineaCobro => ({
-  clave: crypto.randomUUID(),
+  clave: nuevoId(),
   medioId: medio?.id ?? null,
   valor,
   referencia: '',
@@ -35,16 +37,14 @@ export default function Cobro() {
   const toast = useToast();
   const consultas = useQueryClient();
   const { data: estado } = useJornada();
-  const servicio = useQuery({
-    queryKey: [...CLAVE_JORNADA, 'servicio', id],
-    queryFn: () => api.get(`/servicios/${id}`, { esquema: ServicioDetalle }),
-  });
+  const { servicio: s, cargando } = useServicio(id);
+  const operar = useOperacion();
+  const foto = useSubirFoto('comprobante_pago', s?.jornada_id);
   const medios = estado?.medios_pago ?? [];
   const [lineas, setLineas] = useState<LineaCobro[] | null>(null);
   const [subiendo, setSubiendo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const s = servicio.data;
   const efectivo = medios.find((m) => m.es_efectivo);
   const actuales = lineas ?? (s ? [lineaNueva(efectivo, paraCampo(s.saldo))] : []);
 
@@ -52,20 +52,28 @@ export default function Cobro() {
     mutationFn: async () => {
       // Secuencial: el saldo de cada pago depende del anterior. Una línea ya enviada se reenvía con el
       // mismo id y la API responde 200 sin duplicarla.
-      let ultimo = null;
-      for (const l of actuales) {
+      let encolado = false;
+      let cambio: string | null = null;
+      for (const [i, l] of actuales.entries()) {
         const medio = medios.find((m) => m.id === l.medioId)!;
-        ultimo = await api.post('/pagos', cuerpoPago(s!, l, medio), { esquema: ResultadoPago });
+        const r = await operar({
+          tipo: 'pago.crear',
+          entidadId: s!.id,
+          carga: cuerpoPago(s!, l, medio),
+          // Cada pago sube en uno la versión del servicio.
+          versionPrevia: s!.version + i,
+        });
+        encolado ||= r.encolada;
+        cambio = medio.es_efectivo ? cambioDe(l.valor, l.recibido) : null;
       }
-      return ultimo;
+      return { encolado, cambio };
     },
-    onSuccess: (r) => {
+    onSuccess: ({ encolado, cambio }) => {
       void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+      const aviso = encolado ? 'Cobro registrado (pendiente de sincronizar)' : 'Cobro registrado';
       toast(
-        'exito',
-        r?.cambio && Number(r.cambio) > 0
-          ? `Cobro registrado. Cambio: ${formatearMonto(r.cambio)}`
-          : 'Cobro registrado',
+        encolado ? 'info' : 'exito',
+        cambio && Number(cambio) > 0 ? `${aviso}. Cambio: ${formatearMonto(cambio)}` : aviso,
       );
       navegar('/playa', { replace: true });
     },
@@ -75,9 +83,10 @@ export default function Cobro() {
     },
   });
 
-  if (servicio.isLoading || !estado) return <EsqueletoTarjetas cantidad={2} />;
+  if (cargando || !estado) return <EsqueletoTarjetas cantidad={2} />;
   if (!s) return <EstadoVacio icono="search_off" titulo="Servicio no encontrado" />;
-  if (Number(s.saldo) <= 0) {
+  // Mientras se confirma, el saldo ya baja con lo que quedó en la cola: la pantalla no cambia.
+  if (Number(s.saldo) <= 0 && !cobrar.isPending && !cobrar.isSuccess) {
     return (
       <EstadoVacio
         icono="task_alt"
@@ -95,15 +104,9 @@ export default function Cobro() {
   const adjuntar = async (clave: string, archivo: File | undefined) => {
     if (!archivo) return;
     setSubiendo(clave);
-    try {
-      cambiar(clave, {
-        comprobanteId: await subirArchivo(archivo, 'comprobante_pago', s.jornada_id),
-      });
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'No se pudo subir el comprobante');
-    } finally {
-      setSubiendo(null);
-    }
+    const subida = await foto.subir(archivo);
+    if (subida) cambiar(clave, { comprobanteId: subida.id });
+    setSubiendo(null);
   };
 
   return (

@@ -46,12 +46,14 @@ test.describe('descuadre de caja', () => {
       await sec.getByLabel(`Contado en ${m.medio_pago.nombre}`).fill(String(valor));
       if (m.medio_pago.requiere_soporte_cierre) {
         await sec.locator('input[type="file"]').first().setInputFiles(PNG_SOPORTE);
-        await expect(sec.getByText('Soporte', { exact: true })).toBeVisible();
+        await expect(sec.getByRole('main').getByText('Soporte', { exact: true })).toBeVisible();
       }
     }
-    await expect(sec.getByText('-$5.000', { exact: true })).toBeVisible();
+    await expect(sec.getByRole('main').getByText('-$5.000', { exact: true })).toBeVisible();
     await sec.getByRole('button', { name: 'Guardar arqueo' }).click();
-    await expect(sec.getByText('Descuadre sin novedad', { exact: true })).toBeVisible();
+    await expect(
+      sec.getByRole('main').getByText('Descuadre sin novedad', { exact: true }),
+    ).toBeVisible();
     expect((await verificacion(adm, id)).bloqueantes.map((b) => b.codigo)).toContain(
       'DESCUADRE_SIN_NOVEDAD',
     );
@@ -60,8 +62,10 @@ test.describe('descuadre de caja', () => {
     await sec.getByRole('button', { name: 'Registrar novedad de descuadre' }).click();
     await sec.getByLabel('Responsable').selectOption({ index: 1 });
     await sec.getByLabel('Descripción').fill('Faltaron $5.000 en el efectivo al contar la caja');
-    await sec.getByRole('button', { name: 'Registrar novedad' }).click();
-    await expect(sec.getByText('Novedad por aprobar', { exact: true })).toBeVisible();
+    await sec.getByRole('button', { name: 'Registrar novedad', exact: true }).click();
+    await expect(
+      sec.getByRole('main').getByText('Novedad por aprobar', { exact: true }),
+    ).toBeVisible();
 
     // El administrador la aprueba: la caja queda conciliada con novedades.
     const actual = await json<Caja>(await adm.get(`/api/v1/jornadas/${id}/caja`));
@@ -72,7 +76,9 @@ test.describe('descuadre de caja', () => {
       }),
     );
     await sec.reload();
-    await expect(sec.getByText('Conciliada con novedades', { exact: true })).toBeVisible();
+    await expect(
+      sec.getByRole('main').getByText('Conciliada con novedades', { exact: true }),
+    ).toBeVisible();
     expect((await verificacion(adm, id)).bloqueantes.map((b) => b.codigo)).not.toContain(
       'DESCUADRE_SIN_NOVEDAD',
     );

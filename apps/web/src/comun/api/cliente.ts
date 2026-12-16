@@ -2,6 +2,7 @@
 // (una sola renovación en vuelo), errores tipados con el formato { codigo, mensaje, detalles } y
 // registro de `X-Servidor-En` para el reloj corregido (R-15).
 import { reloj as relojGlobal, type Reloj } from '../../offline/reloj.js';
+import { informarAlcance } from '../conexion.js';
 
 export const PREFIJO = '/api/v1';
 const CLAVE_DISPOSITIVO = 'malibu.dispositivo_id';
@@ -45,6 +46,21 @@ export function errorSinFormato(estado: number): ErrorApi {
 /** La petición no salió del dispositivo o no obtuvo respuesta (sin red, servidor inalcanzable). */
 export const SIN_CONEXION = 'SIN_CONEXION';
 
+export const SIN_RED = () =>
+  new ErrorApi(
+    0,
+    SIN_CONEXION,
+    'No hay conexión con el servidor de Malibú Sky. Revise la señal o la red e intente de nuevo.',
+  );
+
+/** ¿La petición no llegó a la API? Entonces la operación de playa pasa a la cola del dispositivo. */
+export function esSinConexion(error: unknown): boolean {
+  return (
+    error instanceof ErrorApi &&
+    (error.codigo === SIN_CONEXION || error.codigo === 'SERVIDOR_NO_DISPONIBLE')
+  );
+}
+
 export interface OpcionesSolicitud<T> {
   cuerpo?: unknown;
   /** Esquema Zod de la respuesta: si se da, la respuesta se valida antes de devolverla. */
@@ -52,13 +68,20 @@ export interface OpcionesSolicitud<T> {
   cabeceras?: Record<string, string>;
   /** Por defecto se reintenta una vez tras renovar el token si la respuesta es 401. */
   renovarSi401?: boolean;
+  /** Corta la petición a los `ms` y la trata como «sin conexión» (señal intermitente). */
+  limiteMs?: number;
 }
+
+/** `sin_conexion`: no se sabe si la sesión sigue viva; no es motivo para cerrarla. */
+export type ResultadoRenovacion = 'renovada' | 'rechazada' | 'sin_conexion';
 
 export interface OpcionesCliente {
   base?: string;
   fetch?: typeof fetch;
   reloj?: Reloj;
   dispositivoId?: () => string | null;
+  /** Se llama tras cada petición: ¿hubo respuesta del servidor? */
+  alInformarAlcance?: (llego: boolean) => void;
 }
 
 /** Identificador persistente del dispositivo (cabecera `X-Dispositivo-Id`, auditoría R-10). */
@@ -78,19 +101,23 @@ export function idDispositivo(): string | null {
 
 export class ClienteApi {
   private token: string | null = null;
-  private renovacion: Promise<boolean> | null = null;
+  private renovacion: Promise<ResultadoRenovacion> | null = null;
   private readonly base: string;
   private readonly fetch: typeof fetch;
   private readonly reloj: Reloj;
   private readonly dispositivoId: () => string | null;
+  private readonly alInformarAlcance: ((llego: boolean) => void) | undefined;
   /** Se llama cuando la sesión ya no se puede renovar (la interfaz vuelve al ingreso). */
   alPerderSesion: (() => void) | null = null;
+  /** Sesión recordada sin señal: no hay token en memoria, pero se puede renovar al volver la red. */
+  sesionRecordada = false;
 
   constructor(opciones: OpcionesCliente = {}) {
     this.base = opciones.base ?? PREFIJO;
     this.fetch = opciones.fetch ?? ((...args) => globalThis.fetch(...args));
     this.reloj = opciones.reloj ?? relojGlobal;
     this.dispositivoId = opciones.dispositivoId ?? idDispositivo;
+    this.alInformarAlcance = opciones.alInformarAlcance;
   }
 
   get tokenAcceso(): string | null {
@@ -119,14 +146,13 @@ export class ClienteApi {
         headers: cabeceras,
         body: opciones.cuerpo === undefined ? null : JSON.stringify(opciones.cuerpo),
         credentials: 'same-origin',
+        ...(opciones.limiteMs ? { signal: AbortSignal.timeout(opciones.limiteMs) } : {}),
       });
     } catch {
-      throw new ErrorApi(
-        0,
-        SIN_CONEXION,
-        'No hay conexión con el servidor de Malibú Sky. Revise la señal o la red e intente de nuevo.',
-      );
+      this.alInformarAlcance?.(false);
+      throw SIN_RED();
     }
+    this.alInformarAlcance?.(![502, 503, 504].includes(respuesta.status));
     const servidorEn = respuesta.headers.get('X-Servidor-En');
     if (servidorEn) this.reloj.registrarMuestra(enviado, Date.now(), servidorEn);
     return respuesta;
@@ -146,24 +172,31 @@ export class ClienteApi {
   }
 
   /** Renueva el token con la cookie HttpOnly; varias llamadas simultáneas comparten una renovación. */
-  renovar(): Promise<boolean> {
-    this.renovacion ??= (async () => {
+  intentarRenovar(): Promise<ResultadoRenovacion> {
+    this.renovacion ??= (async (): Promise<ResultadoRenovacion> => {
       try {
         const r = await this.enviar('POST', '/auth/renovar', { renovarSi401: false });
         if (!r.ok) {
+          // Solo un rechazo de la API termina la sesión; un servidor caído o saturado, no.
+          if (r.status >= 500 || r.status === 429) return 'sin_conexion';
           this.token = null;
-          return false;
+          return 'rechazada';
         }
         const cuerpo = (await r.json()) as { token_acceso: string };
         this.token = cuerpo.token_acceso;
-        return true;
+        this.sesionRecordada = false;
+        return 'renovada';
       } catch {
-        return false;
+        return 'sin_conexion';
       } finally {
         this.renovacion = null;
       }
     })();
     return this.renovacion;
+  }
+
+  async renovar(): Promise<boolean> {
+    return (await this.intentarRenovar()) === 'renovada';
   }
 
   async solicitar<T>(
@@ -172,9 +205,15 @@ export class ClienteApi {
     opciones: OpcionesSolicitud<T> = {},
   ): Promise<T> {
     let respuesta = await this.enviar(metodo, ruta, opciones);
-    if (respuesta.status === 401 && opciones.renovarSi401 !== false && this.token !== null) {
-      if (await this.renovar()) respuesta = await this.enviar(metodo, ruta, opciones);
-      else this.alPerderSesion?.();
+    if (
+      respuesta.status === 401 &&
+      opciones.renovarSi401 !== false &&
+      (this.token !== null || this.sesionRecordada)
+    ) {
+      const r = await this.intentarRenovar();
+      if (r === 'renovada') respuesta = await this.enviar(metodo, ruta, opciones);
+      else if (r === 'rechazada') this.alPerderSesion?.();
+      else throw SIN_RED();
     }
     if (!respuesta.ok) throw await ClienteApi.error(respuesta);
     if (respuesta.status === 204) return undefined as T;
@@ -213,4 +252,6 @@ export class ClienteApi {
 }
 
 /** Cliente único de la aplicación. */
-export const api = new ClienteApi();
+export const api = new ClienteApi({
+  alInformarAlcance: (llego) => informarAlcance(llego, () => api.get('/salud')),
+});

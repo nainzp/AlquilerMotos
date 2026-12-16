@@ -2,10 +2,12 @@
 // barra inferior de 4 pestañas (Playa, Servicios, Registrar, Mi día) y «Más» (M-12: alto contraste,
 // sonido, PIN, versión y cierre de sesión). Pensado para < 640 px; entre 640 y 1023 px las tarjetas van en 2 columnas.
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Icono } from '../comun/componentes/Icono.js';
 import { type EstadoConexion, IndicadorConexion } from '../comun/componentes/IndicadorConexion.js';
 import { useEnLinea } from '../comun/conexion.js';
+import { cercaDelLimite } from '../offline/cola.js';
+import { useCola } from '../offline/SincronizacionPlaya.js';
 
 export const PESTANAS_PLAYA = [
   { etiqueta: 'Playa', icono: 'beach_access', ruta: '/playa', fin: true },
@@ -15,19 +17,18 @@ export const PESTANAS_PLAYA = [
   { etiqueta: 'Más', icono: 'more_horiz', ruta: '/playa/mas', fin: false },
 ] as const;
 
-export function LayoutPlaya({
-  children,
-  pendientes = 0,
-}: {
-  children: ReactNode;
-  pendientes?: number;
-}) {
+export function LayoutPlaya({ children }: { children: ReactNode }) {
   const enLinea = useEnLinea();
+  const vista = useCola();
+  const pendientes = vista.operaciones.length;
+  const problemas = vista.operaciones.filter((o) => o.situacion !== 'pendiente').length;
   const conexion: EstadoConexion = !enLinea
-    ? { tipo: 'sin_conexion' }
-    : pendientes > 0
-      ? { tipo: 'sincronizando', pendientes }
-      : { tipo: 'en_linea' };
+    ? { tipo: 'sin_conexion', pendientes }
+    : problemas > 0
+      ? { tipo: 'por_resolver', problemas }
+      : pendientes > 0
+        ? { tipo: 'sincronizando', pendientes }
+        : { tipo: 'en_linea' };
 
   const pestana =
     'flex min-h-tactil flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium';
@@ -38,7 +39,13 @@ export function LayoutPlaya({
           <Icono nombre="sailing" className="!text-lg" />
         </div>
         <span className="flex-1 truncate text-sm font-semibold text-slate-900">Malibú Sky</span>
-        <IndicadorConexion estado={conexion} />
+        <Link
+          to="/playa/sincronizacion"
+          aria-label="Ver la sincronización"
+          className="flex min-h-tactil items-center"
+        >
+          <IndicadorConexion estado={conexion} />
+        </Link>
         <button
           type="button"
           aria-label="Notificaciones"
@@ -47,6 +54,11 @@ export function LayoutPlaya({
           <Icono nombre="notifications" />
         </button>
       </header>
+      {cercaDelLimite(vista) ? (
+        <p role="alert" className="bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          Este dispositivo tiene muchas operaciones o fotos sin enviar. Busque señal pronto.
+        </p>
+      ) : null}
       <main className="mx-auto w-full max-w-5xl flex-1 p-3 pb-24 sm:p-4 sm:pb-24">{children}</main>
       <nav
         aria-label="Playa"

@@ -3,8 +3,10 @@
 // contraseña (o el PIN del jefe en su dispositivo) y guarda la huella del resumen que vio quien firma.
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  ConfirmacionDispositivo,
   CredencialFirma,
   DevolucionEntrada,
+  DispositivoCierre,
   EstadoCierreRespuesta,
   FirmaCierreEntrada,
   IniciarCierreEntrada,
@@ -119,9 +121,62 @@ export class FirmasCierre {
         devolver_a_operacion:
           ['en_cierre', 'revisada', 'conciliada'].includes(j.estado) &&
           usuario.rol === 'administrador',
+        confirmar_dispositivos:
+          j.estado !== 'cerrada' &&
+          s.bloqueantes.some((b) => b.codigo === 'DISPOSITIVOS_PENDIENTES') &&
+          (await puedeEtapa('revision_jefe')),
       },
       pdf_listo: pdfListo,
     };
+  }
+
+  /**
+   * RF-042: el jefe de playa acepta cerrar con operaciones sin sincronizar en un dispositivo (perdido,
+   * dañado o sin señal). Igual que su firma, la puede hacer el administrador si no hay jefe de playa.
+   */
+  async confirmarDispositivo(
+    usuario: UsuarioSesion,
+    jornadaId: string,
+    dispositivoId: string,
+    e: ConfirmacionDispositivo,
+  ): Promise<DispositivoCierre> {
+    const puede =
+      usuario.rol === 'jefe_playa' ||
+      (usuario.rol === 'administrador' &&
+        !(await this.verificacion.hayOtroActivo('jefe_playa', usuario.id)));
+    if (!puede) {
+      throw new ErrorAcceso('SIN_PERMISO', 'Los dispositivos los confirma el jefe de playa');
+    }
+    const j = await this.bloquear(jornadaId);
+    if (j.estado === 'cerrada') {
+      throw new ErrorNegocio(409, 'JORNADA_CERRADA', 'La jornada ya está cerrada');
+    }
+    const buscar = async () =>
+      (await this.verificacion.dispositivos(jornadaId)).find((d) => d.id === dispositivoId);
+    const d = await buscar();
+    if (!d) throw new ErrorNegocio(404, 'NO_ENCONTRADO', 'El dispositivo no operó esta jornada');
+    if (d.pendientes === 0) {
+      throw new ErrorNegocio(409, 'SIN_PENDIENTES', 'El dispositivo ya está sincronizado');
+    }
+    if (d.pendientes > e.pendientes) {
+      throw new ErrorNegocio(
+        409,
+        'PENDIENTES_CAMBIARON',
+        `El dispositivo ahora reporta ${d.pendientes} pendientes: revise y confirme de nuevo`,
+      );
+    }
+    const datos = {
+      pendientes: d.pendientes,
+      motivo: e.motivo,
+      confirmado_por: usuario.id,
+      confirmado_en: new Date(),
+    };
+    await this.unidad.bd
+      .insertInto('dispositivo_confirmacion')
+      .values({ jornada_id: jornadaId, dispositivo_id: dispositivoId, ...datos })
+      .onConflict((oc) => oc.columns(['jornada_id', 'dispositivo_id']).doUpdateSet(datos))
+      .execute();
+    return (await buscar())!;
   }
 
   /** RN-17: abierta → en_cierre (SEC, ADM), con la lista de RF-042 en verde. */

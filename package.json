@@ -20,6 +20,7 @@
     "db:migrar": "pnpm --filter @malibu/db migrar",
     "db:semillas": "pnpm --filter @malibu/db semillas",
     "e2e": "pnpm --filter @malibu/e2e test",
+    "e2e:local": "node e2e/correr.mjs",
     "carga": "pnpm --filter @malibu/carga carga",
     "lighthouse": "pnpm dlx @lhci/cli autorun"
   },

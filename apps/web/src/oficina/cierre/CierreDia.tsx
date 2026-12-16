@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AprobacionRespuesta,
+  DispositivoCierre,
   EstadoCierreRespuesta,
   LiquidacionJornada,
   type PuntoVerificacion,
@@ -16,6 +17,7 @@ import { Boton } from '../../comun/componentes/Boton.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../../comun/componentes/EstadoVacio.js';
 import { Icono } from '../../comun/componentes/Icono.js';
+import { ModalConfirmacion } from '../../comun/componentes/ModalConfirmacion.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
@@ -62,6 +64,7 @@ export default function CierreDia() {
       tiempoReal.escuchar('jornada.estado', alCambiar, 'aviso:cierre-jornada'),
       tiempoReal.escuchar('liquidacion.preliminar', alCambiar, 'aviso:cierre-liquidacion'),
       tiempoReal.escuchar('caja.actualizada', alCambiar, 'aviso:cierre-caja'),
+      tiempoReal.escuchar('dispositivo.estado', alCambiar, 'aviso:cierre-dispositivos'),
     ];
     return () => quitar.forEach((q) => q());
   }, [tiempoReal, consultas]);
@@ -187,7 +190,7 @@ export default function CierreDia() {
                 puntos={v.advertencias}
                 tono="alerta"
               />
-              {v.dispositivos.length > 0 ? <Dispositivos v={v} /> : null}
+              {v.dispositivos.length > 0 ? <Dispositivos v={v} alCambiar={refrescar} /> : null}
               <Firmas v={v} />
               {cerrada ? <PdfDuenos jornadaId={v.jornada.id} /> : null}
             </div>
@@ -311,23 +314,85 @@ function ListaPuntos({
   );
 }
 
-function Dispositivos({ v }: { v: VerificacionCierre }) {
+/** RF-042: un dispositivo con pendientes bloquea el cierre hasta que sincronice o el jefe lo confirme. */
+function Dispositivos({ v, alCambiar }: { v: VerificacionCierre; alCambiar: () => void }) {
+  const toast = useToast();
+  const [elegido, setElegido] = useState<DispositivoCierre | null>(null);
+  const confirmar = useMutation({
+    mutationFn: ({ d, motivo }: { d: DispositivoCierre; motivo: string }) =>
+      api.post(
+        `/jornadas/${v.jornada.id}/cierre/dispositivos/${d.id}/confirmar`,
+        { pendientes: d.pendientes, motivo },
+        { esquema: DispositivoCierre },
+      ),
+    onSuccess: (d) => {
+      setElegido(null);
+      toast('exito', `${d.nombre}: confirmado`);
+      alCambiar();
+    },
+    onError: (e) => {
+      setElegido(null);
+      toast('error', e.message);
+      alCambiar();
+    },
+  });
   return (
     <section className="superficie space-y-2 p-4">
       <h2 className="text-sm font-semibold text-slate-700">Dispositivos de la jornada</h2>
       <ul className="divide-y divide-slate-100 text-sm">
         {v.dispositivos.map((d) => (
-          <li key={d.id} className="flex justify-between gap-3 py-1.5">
-            <span>
-              {d.nombre}
-              {d.usuario ? <span className="text-slate-500"> · {d.usuario}</span> : null}
-            </span>
-            <span className={d.pendientes > 0 ? 'text-rose-700' : 'text-emerald-700'}>
-              {d.pendientes > 0 ? `${d.pendientes} por sincronizar` : 'Sincronizado'}
-            </span>
+          <li key={d.id} className="space-y-1 py-2">
+            <div className="flex justify-between gap-3">
+              <span>
+                {d.nombre}
+                {d.usuario ? <span className="text-slate-500"> · {d.usuario}</span> : null}
+              </span>
+              <span
+                className={
+                  d.pendientes === 0
+                    ? 'text-emerald-700'
+                    : d.confirmacion
+                      ? 'text-amber-700'
+                      : 'text-rose-700'
+                }
+              >
+                {d.pendientes > 0 ? `${d.pendientes} por sincronizar` : 'Sincronizado'}
+              </span>
+            </div>
+            {d.ultimo_latido ? (
+              <p className="text-xs text-slate-500">
+                Último contacto: {formatearHora(d.ultimo_latido)}
+              </p>
+            ) : null}
+            {d.confirmacion ? (
+              <p className="text-xs text-slate-600">
+                Confirmado por {d.confirmacion.por} a las {formatearHora(d.confirmacion.en)}: «
+                {d.confirmacion.motivo}»
+              </p>
+            ) : d.pendientes > 0 && v.acciones.confirmar_dispositivos ? (
+              <Boton variante="secundario" onClick={() => setElegido(d)}>
+                Confirmar sin sincronizar
+              </Boton>
+            ) : null}
           </li>
         ))}
       </ul>
+      <ModalConfirmacion
+        abierto={elegido !== null}
+        titulo="Cerrar con operaciones sin sincronizar"
+        resumen={
+          elegido
+            ? `${elegido.nombre} tiene ${elegido.pendientes} por sincronizar. Si continúa, lo que quede en ese dispositivo no entrará en esta liquidación: habría que reabrir la jornada para incluirlo.`
+            : ''
+        }
+        textoConfirmar="Confirmar dispositivo"
+        variante="peligro"
+        pedirMotivo
+        motivoMinimo={15}
+        cargando={confirmar.isPending}
+        alConfirmar={(motivo) => elegido && confirmar.mutate({ d: elegido, motivo: motivo ?? '' })}
+        alCancelar={() => setElegido(null)}
+      />
     </section>
   );
 }

@@ -77,6 +77,52 @@ describe('ClienteApi', () => {
     expect(c.tokenAcceso).toBeNull();
   });
 
+  it('sin señal durante la renovación no cierra la sesión: la trata como falta de conexión', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(401, { codigo: 'NO_AUTENTICADO', mensaje: 'Vencida' }))
+      .mockRejectedValueOnce(new TypeError('red'));
+    const c = new ClienteApi({
+      fetch,
+      reloj: new Reloj(memoria(), () => 0),
+      dispositivoId: () => 'd',
+    });
+    c.fijarToken('t1');
+    c.alPerderSesion = vi.fn();
+    await expect(c.get('/y')).rejects.toMatchObject({ estado: 0, codigo: 'SIN_CONEXION' });
+    expect(c.alPerderSesion).not.toHaveBeenCalled();
+    expect(c.tokenAcceso).toBe('t1');
+  });
+
+  it('con la sesión recordada sin señal, el primer 401 la renueva', async () => {
+    const { c } = cliente([
+      json(401, { codigo: 'NO_AUTENTICADO', mensaje: 'x' }),
+      json(200, { token_acceso: 't2' }),
+      json(200, { ok: true }),
+    ]);
+    c.sesionRecordada = true;
+    expect(await c.get('/y')).toEqual({ ok: true });
+    expect(c.tokenAcceso).toBe('t2');
+    expect(c.sesionRecordada).toBe(false);
+  });
+
+  it('informa si la petición llegó al servidor', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('red'))
+      .mockResolvedValueOnce(json(503, {}))
+      .mockResolvedValueOnce(json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'x' }));
+    const llego: boolean[] = [];
+    const c = new ClienteApi({
+      fetch,
+      reloj: new Reloj(memoria(), () => 0),
+      dispositivoId: () => 'd',
+      alInformarAlcance: (x) => void llego.push(x),
+    });
+    for (let i = 0; i < 3; i++) await c.get('/y').catch(() => undefined);
+    expect(llego).toEqual([false, false, true]);
+  });
+
   it('dos 401 simultáneos comparten una renovación', async () => {
     const respuestas = [
       json(401, {}),

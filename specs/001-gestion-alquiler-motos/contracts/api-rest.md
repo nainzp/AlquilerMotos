@@ -105,6 +105,7 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `GET /jornadas/{id}/cierre/verificacion` | ADM, SEC, JP | Lista de RF-042: bloqueantes y advertencias (motoristas sin firmar, horas en revisión), con enlaces; estado de sincronización por dispositivo | RF-042, RF-063 |
 | `POST /jornadas/{id}/cierre/iniciar` | SEC, ADM | `{version}`; 422 `PRECONDICIONES_CIERRE` con la lista si falla | RF-042, RN-17 |
 | `POST /jornadas/{id}/cierre/firmas` | JP (revisión), SEC (conciliación) | `{etapa, credencial: {contrasena} | {pin}, comentario?, hash_resumen}` | RF-043 |
+| `POST /jornadas/{id}/cierre/dispositivos/{dispositivo_id}/confirmar` | JP (ADM si no hay otro JP activo) | `{pendientes, motivo}`: cerrar aunque ese dispositivo tenga operaciones sin sincronizar; 409 `PENDIENTES_CAMBIARON` si el número ya es otro | RF-042 |
 | `POST /jornadas/{id}/cierre/aprobar` | ADM | `{contrasena, comentario?, hash_resumen}` → transacción `SERIALIZABLE`; responde la versión y los identificadores de los PDF en preparación | RF-033, RF-043, RF-044 |
 | `POST /jornadas/{id}/cierre/devolver` | JP, SEC, ADM (a `abierta`: solo ADM) | `{destino: en_cierre | abierta, motivo}` | RN-17 |
 

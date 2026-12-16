@@ -7,12 +7,14 @@ import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
+import { useEnLinea } from '../comun/conexion.js';
 import { formatearFecha } from '../comun/formato.js';
 import { useSesion } from '../comun/sesion/ContextoSesion.js';
+import { SoloConSenal } from './componentes/SinConexion.js';
 import { TarjetaMoto } from './componentes/TarjetaMoto.js';
 import { useAhora } from './hooks/useCronometro.js';
 import { useAlertas } from './hooks/useAlertas.js';
-import { useJornada } from './hooks/useJornada.js';
+import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
 import { useMarcas } from './hooks/useMarcas.js';
 import { estadoCronometro, type FiltroMotos, pasaFiltro, servicioDeTarjeta } from './logica.js';
 
@@ -30,6 +32,8 @@ export default function PlayaHoy() {
   const { data: estado, isLoading, isError, refetch } = useJornada();
   const [filtro, setFiltro] = useState<FiltroMotos>('todas');
   const marcas = useMarcas();
+  const pendientes = useServiciosPendientes();
+  const enLinea = useEnLinea();
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const servicios = estado?.servicios ?? [];
   useAlertas(servicios, previos);
@@ -57,9 +61,17 @@ export default function PlayaHoy() {
         }
         accion={
           tienePermiso('M06', 'C') ? (
-            <Boton tactil icono="play_arrow" onClick={() => navegar('/playa/abrir')}>
-              Abrir jornada
-            </Boton>
+            <>
+              <Boton
+                tactil
+                icono="play_arrow"
+                disabled={!enLinea}
+                onClick={() => navegar('/playa/abrir')}
+              >
+                Abrir jornada
+              </Boton>
+              <SoloConSenal accion="Abrir la jornada" />
+            </>
           ) : null
         }
       />
@@ -114,6 +126,7 @@ export default function PlayaHoy() {
               key={moto.moto_id}
               moto={moto}
               servicio={servicio}
+              pendiente={servicio !== null && pendientes.has(servicio.id)}
               minutosPrevios={previos}
               acciones={puedeMarcar || puedeCobrar}
               alAbrir={(s) => navegar(`/playa/servicios/${s.id}`)}

@@ -11,8 +11,15 @@ import {
   useState,
 } from 'react';
 import { IngresoRespuesta, YoRespuesta } from '@malibu/contratos';
-import { api } from '../api/cliente.js';
+import { api, esSinConexion } from '../api/cliente.js';
+import { cuandoVuelva } from '../conexion.js';
 import { TiempoReal } from '../tiempo-real.js';
+import {
+  olvidarSesion,
+  recordarSesion,
+  salidaPendiente,
+  sesionRecordada,
+} from './sesion-recordada.js';
 
 type Modulo = keyof YoRespuesta['permisos'];
 type Accion = 'C' | 'L' | 'A' | 'N' | 'P' | 'E';
@@ -45,30 +52,71 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const consultas = useQueryClient();
   const [sesion, setSesion] = useState<EstadoSesion>({ estado: 'cargando' });
   const [tiempoReal, setTiempoReal] = useState<TiempoReal | null>(null);
+  /** Con la sesión recordada sin señal no hay token: el tiempo real espera a la renovación. */
+  const [conToken, setConToken] = useState(false);
 
   const cargarYo = useCallback(async () => {
     const yo = await api.get('/auth/yo', { esquema: YoRespuesta });
+    await recordarSesion(yo);
     setSesion({ estado: 'activo', yo });
+    setConToken(true);
     return yo;
   }, []);
 
+  const terminar = useCallback(() => {
+    api.fijarToken(null);
+    api.sesionRecordada = false;
+    consultas.clear();
+    setConToken(false);
+    setSesion({ estado: 'anonimo' });
+    void olvidarSesion();
+  }, [consultas]);
+
   useEffect(() => {
-    api.alPerderSesion = () => {
-      api.fijarToken(null);
-      consultas.clear();
-      setSesion({ estado: 'anonimo' });
+    api.alPerderSesion = terminar;
+    /** Un cierre de sesión hecho sin señal se completa antes que cualquier otra cosa. */
+    const completarSalida = async () => {
+      if (await api.renovar()) await api.post('/auth/salir');
+      salidaPendiente.fijar(false);
+      terminar();
+    };
+    const recordar = async () => {
+      const yo = salidaPendiente.hay() ? null : await sesionRecordada();
+      if (!yo) return setSesion({ estado: 'anonimo' });
+      api.sesionRecordada = true;
+      setSesion({ estado: 'activo', yo });
     };
     void (async () => {
       try {
-        if (await api.renovar()) await cargarYo();
+        const r = await api.intentarRenovar();
+        if (r === 'sin_conexion') await recordar();
+        else if (r === 'rechazada') terminar();
+        else if (salidaPendiente.hay()) await completarSalida();
+        else await cargarYo();
+      } catch (error) {
+        if (esSinConexion(error)) await recordar();
         else setSesion({ estado: 'anonimo' });
-      } catch {
-        setSesion({ estado: 'anonimo' });
       }
     })();
-  }, [cargarYo, consultas]);
+    cuandoVuelva(() => {
+      void (async () => {
+        try {
+          if (salidaPendiente.hay()) return await completarSalida();
+          if (api.sesionRecordada) {
+            const r = await api.intentarRenovar();
+            if (r === 'rechazada') return terminar();
+            if (r === 'renovada') await cargarYo();
+          }
+          await consultas.invalidateQueries();
+        } catch {
+          // La señal volvió a caer: se repite en la siguiente recuperación.
+        }
+      })();
+    });
+    return () => cuandoVuelva(null);
+  }, [cargarYo, consultas, terminar]);
 
-  const activo = sesion.estado === 'activo';
+  const activo = sesion.estado === 'activo' && conToken;
   useEffect(() => {
     if (!activo) return;
     const tr = new TiempoReal({
@@ -92,6 +140,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         { esquema: IngresoRespuesta, renovarSi401: false },
       );
       api.fijarToken(r.token_acceso);
+      api.sesionRecordada = false;
+      salidaPendiente.fijar(false);
       return cargarYo();
     },
     [cargarYo],
@@ -99,13 +149,13 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   const salir = useCallback(async () => {
     try {
-      await api.post('/auth/salir');
+      await api.post('/auth/salir', undefined, { limiteMs: 10_000 });
+    } catch (error) {
+      if (esSinConexion(error)) salidaPendiente.fijar(true);
     } finally {
-      api.fijarToken(null);
-      consultas.clear();
-      setSesion({ estado: 'anonimo' });
+      terminar();
     }
-  }, [consultas]);
+  }, [terminar]);
 
   const adoptarToken = useCallback(
     async (token: string) => {

@@ -5,7 +5,9 @@ import { Body, Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/commo
 import {
   AprobacionEntrada,
   AprobacionRespuesta,
+  ConfirmacionDispositivo,
   DevolucionEntrada,
+  DispositivoCierre,
   EstadoCierreRespuesta,
   FirmaCierreEntrada,
   IniciarCierreEntrada,
@@ -60,6 +62,20 @@ export class CierreController {
     @Req() req: PeticionConSesion,
   ) {
     return this.firmas.firmar(yo(req), id, e, origen(req));
+  }
+
+  /** RF-042: confirmación explícita del jefe de playa; el servicio revisa quién puede. */
+  @Post('dispositivos/:dispositivo_id/confirmar')
+  @HttpCode(200)
+  @Permiso('M15', 'P')
+  @Respuesta(DispositivoCierre)
+  confirmarDispositivo(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Param('dispositivo_id', new ValidacionZod(Uuid)) dispositivoId: string,
+    @Body(new ValidacionZod(ConfirmacionDispositivo)) e: ConfirmacionDispositivo,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.firmas.confirmarDispositivo(yo(req), id, dispositivoId, e);
   }
 
   // Sin unidad de trabajo: la aprobación abre su propia transacción SERIALIZABLE con reintentos.

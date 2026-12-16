@@ -71,6 +71,11 @@ export function validarArqueo(
     else if (m.con_movimiento && m.medio_pago.requiere_soporte_cierre && !f?.soporteId)
       errores[m.medio_pago.id] = 'Adjunte el soporte del cierre';
   }
+  // Día sin movimientos (por ejemplo, de lluvia): el arqueo se deja igual, contando cero en efectivo.
+  const vacio = medios.every((m) => limpiarMonto(filas[m.medio_pago.id]?.contado ?? '') === '');
+  const efectivo = medios.find((m) => m.medio_pago.es_efectivo) ?? medios[0];
+  if (vacio && efectivo && Object.keys(errores).length === 0)
+    errores[efectivo.medio_pago.id] = 'Digite 0 si no hubo movimiento';
   return errores;
 }
 

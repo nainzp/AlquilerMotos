@@ -6,6 +6,7 @@ import { Icono } from '../../comun/componentes/Icono.js';
 import { type EstadoInsignia, Insignia } from '../../comun/componentes/Insignia.js';
 import { formatearCronometro, formatearMonto } from '../../comun/formato.js';
 import { useCronometro } from '../hooks/useCronometro.js';
+import { IconoPendiente } from './SinConexion.js';
 import { type AccionTarjeta, accionDe, TEXTO_ACCION, type TonoCronometro } from '../logica.js';
 
 const BARRA: Record<TonoCronometro, string> = {
@@ -32,6 +33,7 @@ export function TarjetaMoto({
   alAccion,
   alAbrir,
   acciones = true,
+  pendiente = false,
 }: {
   moto: MotoJornada;
   servicio: ServicioRespuesta | null;
@@ -40,6 +42,8 @@ export function TarjetaMoto({
   alAbrir: (servicio: ServicioRespuesta) => void;
   /** Sin permiso de marcar o cobrar, la tarjeta es solo de consulta. */
   acciones?: boolean;
+  /** Su servicio tiene operaciones sin sincronizar (T152). */
+  pendiente?: boolean;
 }) {
   const enAgua = servicio?.estado === 'en_agua' ? servicio : null;
   const crono = useCronometro(
@@ -64,7 +68,10 @@ export function TarjetaMoto({
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-base font-semibold">{moto.nombre}</h2>
-          <p className="text-xs text-slate-500">{moto.codigo}</p>
+          <p className="text-xs text-slate-500">
+            {moto.codigo}
+            {pendiente ? <IconoPendiente /> : null}
+          </p>
         </div>
         <Insignia {...insignia} />
       </header>

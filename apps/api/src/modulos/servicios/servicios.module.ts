@@ -17,6 +17,6 @@ import { TiempoService } from './tiempo.service.js';
     ServiciosLectura,
     EventosOperacion,
   ],
-  exports: [ServiciosLectura, EventosOperacion, AnulacionService],
+  exports: [ServiciosLectura, EventosOperacion, AnulacionService, ServiciosService, TiempoService],
 })
 export class ServiciosModule {}

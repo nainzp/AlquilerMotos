@@ -4,7 +4,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { TanqueoRespuesta } from '@malibu/contratos';
 import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
@@ -19,6 +18,8 @@ import {
   MiniaturaLocal,
   useSubirFoto,
 } from './componentes/Formularios.js';
+import { nuevoId } from '../offline/cola.js';
+import { useOperacion } from '../offline/useOperacion.js';
 import { useJornada } from './hooks/useJornada.js';
 import { galonesDigitados, problemaTanqueo, valorTanqueo } from './registros.js';
 
@@ -36,7 +37,8 @@ export default function Tanqueo() {
   const [recibo, setRecibo] = useState<FotoSubida | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Mismo id en cada reintento: la API no duplica el tanqueo (idempotencia).
-  const id = useRef(crypto.randomUUID());
+  const id = useRef(nuevoId());
+  const operar = useOperacion();
   const foto = useSubirFoto('recibo_tanqueo', estado?.jornada.id);
 
   // La moto elegida queda «tanqueando» mientras el formulario está abierto.
@@ -48,19 +50,21 @@ export default function Tanqueo() {
 
   const guardar = useMutation({
     mutationFn: () =>
-      api.post(
-        '/tanqueos',
-        {
+      operar({
+        tipo: 'tanqueo.crear',
+        entidadId: id.current,
+        carga: {
           id: id.current,
           moto_id: motoId,
           galones: galonesDigitados(galones),
           recibo_id: recibo?.id ?? null,
         },
-        { esquema: TanqueoRespuesta },
-      ),
-    onSuccess: (t) => {
+      }),
+    onSuccess: (r) => {
       void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
-      toast('exito', `Tanqueo de ${t.moto.nombre}: ${formatearMonto(t.valor)}`);
+      const moto = estado?.motos.find((m) => m.moto_id === motoId)?.nombre ?? '';
+      if (r.encolada) toast('info', `Tanqueo de ${moto} guardado: se envía al volver la señal`);
+      else toast('exito', `Tanqueo de ${moto}: ${formatearMonto(r.entidad.valor)}`);
       navegar('/playa', { replace: true });
     },
     onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo registrar el tanqueo'),

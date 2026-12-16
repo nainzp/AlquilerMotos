@@ -10,6 +10,7 @@ import { GastosService } from './gastos.service.js';
   imports: [ServiciosModule, ArchivosModule],
   controllers: [GastosController],
   providers: [GastosService],
+  exports: [GastosService],
 })
 export class GastosModule implements OnModuleInit {
   constructor(

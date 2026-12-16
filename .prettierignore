@@ -6,6 +6,7 @@ coverage/
 dev-dist/
 playwright-report/
 test-results/
+e2e/.tmp/
 pnpm-lock.yaml
 apps/api/src/bd/tipos.ts
 

@@ -25,6 +25,15 @@ export const DispositivoCierre = z.object({
   usuario: z.string().nullable(),
   pendientes: z.number().int(),
   ultimo_latido: Instante.nullable(),
+  /** RF-042: el jefe de playa confirmó que se cierra aunque queden pendientes en este dispositivo. */
+  confirmacion: z
+    .object({
+      por: z.string(),
+      en: Instante,
+      pendientes: z.number().int(),
+      motivo: z.string(),
+    })
+    .nullable(),
 });
 export type DispositivoCierre = z.infer<typeof DispositivoCierre>;
 
@@ -46,6 +55,8 @@ export const AccionesCierre = z.object({
   aprobar: z.boolean(),
   devolver: z.boolean(),
   devolver_a_operacion: z.boolean(),
+  /** RF-042: confirmar los dispositivos con pendientes (jefe de playa). */
+  confirmar_dispositivos: z.boolean(),
 });
 export type AccionesCierre = z.infer<typeof AccionesCierre>;
 
@@ -162,3 +173,17 @@ export const ConsultaReportePdf = z.strictObject({
   version: z.coerce.number().int().positive().optional(),
 });
 export type ConsultaReportePdf = z.infer<typeof ConsultaReportePdf>;
+
+/**
+ * `POST /jornadas/{id}/cierre/dispositivos/{dispositivo_id}/confirmar` (RF-042): cerrar aunque el
+ * dispositivo tenga operaciones sin sincronizar. `pendientes` es el número que vio quien confirma.
+ */
+export const ConfirmacionDispositivo = z.strictObject({
+  pendientes: z.number().int().min(1),
+  motivo: z
+    .string()
+    .trim()
+    .min(15, 'El motivo debe tener al menos 15 caracteres')
+    .max(500, 'El motivo admite hasta 500 caracteres'),
+});
+export type ConfirmacionDispositivo = z.infer<typeof ConfirmacionDispositivo>;

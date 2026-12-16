@@ -25,6 +25,7 @@ dev-dist/
 coverage/
 playwright-report/
 test-results/
+e2e/.tmp/
 
 # Contraseñas de prueba generadas por las semillas de desarrollo (T021)
 db/semillas/dev/credenciales.local.txt

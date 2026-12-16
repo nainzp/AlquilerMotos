@@ -28,7 +28,7 @@ interface Caja {
 
 test.describe('flujo B: cierre del día', () => {
   test.beforeEach(({ browserName }) => {
-    exigirCredenciales('JP', 'SEC', 'ADM');
+    exigirCredenciales('JP', 'SEC', 'ADM', 'MOT');
     exigirCierre();
     test.skip(browserName !== 'chromium', 'Flujo B: Chromium');
   });
@@ -50,10 +50,25 @@ test.describe('flujo B: cierre del día', () => {
       'La jornada debe estar lista para el cierre',
     ).toEqual([]);
 
+    // El motorista firma su día con el PIN (flujo-c verifica que la corrección deje la firma sin efecto).
+    const mot = await apiComo('MOT');
+    await json(
+      await mot.put('/api/v1/auth/pin', {
+        data: { contrasena: process.env.E2E_MOT_CLAVE, pin: '583920' },
+      }),
+    );
+    const miDia = await json<{ motorista: { huella: string } }>(await mot.get('/api/v1/yo/mi-dia'));
+    const yo = await json<{ empleado_id: string }>(await mot.get('/api/v1/auth/yo'));
+    await json(
+      await mot.post(`/api/v1/jornadas/${id}/motoristas/${yo.empleado_id}/firma`, {
+        data: { pin: '583920', hash: miDia.motorista.huella },
+      }),
+    );
+
     // La secretaria inicia el cierre en O-10.
     const sec = await oficina(browser, 'SEC', '/admin/cierre');
     await sec.getByRole('button', { name: 'Iniciar cierre' }).click();
-    await expect(sec.getByText('En cierre', { exact: true })).toBeVisible();
+    await expect(sec.getByRole('main').getByText('En cierre', { exact: true })).toBeVisible();
 
     // El jefe de playa revisa y firma desde su dispositivo.
     await firmarEtapa(jefe, 'JP', id, 'revision_jefe');
@@ -67,28 +82,30 @@ test.describe('flujo B: cierre del día', () => {
         .fill(String(Math.round(Number(m.esperado))));
       if (m.medio_pago.requiere_soporte_cierre) {
         await sec.locator('input[type="file"]').first().setInputFiles(PNG_SOPORTE);
-        await expect(sec.getByText('Soporte', { exact: true })).toBeVisible();
+        await expect(sec.getByRole('main').getByText('Soporte', { exact: true })).toBeVisible();
       }
     }
     await sec.getByRole('button', { name: 'Guardar arqueo' }).click();
-    await expect(sec.getByText('Cuadrada', { exact: true })).toBeVisible();
-    await expect(sec.getByText('El resumen cuadra con lo recaudado')).toBeVisible();
+    await expect(sec.getByRole('main').getByText('Cuadrada', { exact: true })).toBeVisible();
+    await expect(
+      sec.getByRole('main').getByText('El resumen cuadra con lo recaudado'),
+    ).toBeVisible();
 
     // La secretaria concilia en O-10 con su contraseña.
     await sec.goto('/admin/cierre');
-    await expect(sec.getByText('Revisada', { exact: true })).toBeVisible();
+    await expect(sec.getByRole('main').getByText('Revisada', { exact: true })).toBeVisible();
     await sec.getByRole('button', { name: 'Firmar conciliación' }).click();
-    await sec.getByLabel('Contraseña').fill(process.env.E2E_SEC_CLAVE!);
+    await sec.getByLabel('Contraseña', { exact: true }).fill(process.env.E2E_SEC_CLAVE!);
     await sec.getByRole('button', { name: 'Firmar', exact: true }).click();
-    await expect(sec.getByText('Conciliada', { exact: true })).toBeVisible();
+    await expect(sec.getByRole('main').getByText('Conciliada', { exact: true })).toBeVisible();
 
     // El administrador aprueba y cierra.
     const admin = await oficina(browser, 'ADM', '/admin/cierre');
     await admin.getByRole('button', { name: 'Aprobar cierre' }).click();
-    await admin.getByLabel('Contraseña').fill(process.env.E2E_ADM_CLAVE!);
+    await admin.getByLabel('Contraseña', { exact: true }).fill(process.env.E2E_ADM_CLAVE!);
     await admin.getByRole('button', { name: 'Aprobar y cerrar' }).click();
-    await expect(admin.getByText('Cerrada', { exact: true })).toBeVisible();
-    await expect(admin.getByText('liquidación definitiva v1')).toBeVisible();
+    await expect(admin.getByRole('main').getByText('Cerrada', { exact: true })).toBeVisible();
+    await expect(admin.getByRole('main').getByText('liquidación definitiva v1')).toBeVisible();
 
     // Los servicios quedan liquidados y la liquidación es la definitiva v1.
     const liq = await json<{
@@ -102,11 +119,25 @@ test.describe('flujo B: cierre del día', () => {
     const cierre = await adm.get(`/api/v1/jornadas/${id}/reportes/cierre.pdf`);
     expect(cierre.headers()['content-type']).toContain('application/pdf');
     expect((await cierre.body()).subarray(0, 4).toString()).toBe('%PDF');
-    const [pestana] = await Promise.all([
+    // El botón abre el PDF en otra pestaña. Chromium sin interfaz lo descarga en vez de mostrarlo, así que
+    // se lee el archivo que la página pidió abrir.
+    await admin.evaluate(() => {
+      const g = globalThis as unknown as { open: (...a: unknown[]) => unknown; abierto?: string };
+      const original = g.open.bind(globalThis);
+      g.open = (url, ...resto) => {
+        g.abierto = String(url);
+        return original(url, ...resto);
+      };
+    });
+    await Promise.all([
       admin.waitForEvent('popup'),
       admin.getByRole('button', { name: 'PDF del cierre' }).click(),
     ]);
-    expect(pestana.url()).toMatch(/^blob:/);
+    const inicio = await admin.evaluate(async () => {
+      const { abierto } = globalThis as unknown as { abierto: string };
+      return (await (await fetch(abierto)).text()).slice(0, 4);
+    });
+    expect(inicio).toBe('%PDF');
     await expect(admin.getByRole('heading', { name: 'Liquidación de cada dueño' })).toBeVisible();
     const dueno = await adm.get(
       `/api/v1/jornadas/${id}/reportes/duenos/${liq.por_moto[0]!.dueno.id}.pdf`,

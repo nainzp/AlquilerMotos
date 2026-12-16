@@ -27,6 +27,12 @@ import { TransferenciasService } from './transferencias.service.js';
     TransferenciasService,
     DefinitivaService,
   ],
-  exports: [CargadorLiquidacion, CambiosLiquidacion, DefinitivaService, LiquidacionService],
+  exports: [
+    CargadorLiquidacion,
+    CambiosLiquidacion,
+    DefinitivaService,
+    LiquidacionService,
+    MotoristasService,
+  ],
 })
 export class LiquidacionModule {}

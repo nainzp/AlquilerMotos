@@ -962,6 +962,83 @@ const EJEMPLOS_HISTORIA_5: Record<string, () => Promise<Response>> = {
   },
 };
 
+/** Jefe de playa con sesión en un celular propio (la sincronización exige el dispositivo). */
+async function enCelular() {
+  const u = await crearUsuario(e.db, 'jefe_playa');
+  const dispositivo = randomUUID();
+  const r = await e
+    .http()
+    .post('/api/v1/auth/ingresar')
+    .set('X-Dispositivo-Id', dispositivo)
+    .send({ usuario: u.usuario, contrasena: u.clave });
+  return { u, dispositivo, auth: { Authorization: `Bearer ${r.body.token_acceso as string}` } };
+}
+
+const EJEMPLOS_HISTORIA_6: Record<string, () => Promise<Response>> = {
+  'POST /sync': async () => {
+    const fl = await laFlota();
+    await laJornada();
+    const { de15 } = await planes(e);
+    const c = await enCelular();
+    const id = randomUUID();
+    const base = {
+      creada_en_disp: new Date().toISOString(),
+      desfase_ms: 0,
+      hora_origen: 'dispositivo',
+      usuario_id: c.u.id,
+      archivos: [],
+    };
+    return e
+      .http()
+      .post('/api/v1/sync')
+      .set(c.auth)
+      .send({
+        dispositivo_id: c.dispositivo,
+        operaciones: [
+          {
+            ...base,
+            id,
+            tipo: 'servicio.crear',
+            entidad_id: id,
+            carga: { id, moto_id: fl.motos[0]!.id, plan_tarifa_id: de15 },
+            estado_visto_en: new Date().toISOString(),
+          },
+          { ...base, id: randomUUID(), tipo: 'servicio.anular', entidad_id: id, carga: {} },
+        ],
+      });
+  },
+  'POST /dispositivos/latido': async () => {
+    const c = await enCelular();
+    return e
+      .http()
+      .post('/api/v1/dispositivos/latido')
+      .set(c.auth)
+      .send({ dispositivo_id: c.dispositivo, pendientes: 0, version_app: '1.0.0' });
+  },
+  'GET /dispositivos': async () => {
+    const c = await enCelular();
+    return e.http().get('/api/v1/dispositivos').set(c.auth);
+  },
+  'POST /jornadas/:id/cierre/dispositivos/:dispositivo_id/confirmar': async () => {
+    const id = await jornadaId();
+    const c = await enCelular();
+    const latido = (pendientes: number) =>
+      e
+        .http()
+        .post('/api/v1/dispositivos/latido')
+        .set(c.auth)
+        .send({ dispositivo_id: c.dispositivo, pendientes, version_app: '1.0.0' });
+    await latido(2);
+    const r = await e
+      .http()
+      .post(`/api/v1/jornadas/${id}/cierre/dispositivos/${c.dispositivo}/confirmar`)
+      .set(c.auth)
+      .send({ pendientes: 2, motivo: 'El celular se mojó y no enciende' });
+    await latido(0); // los demás ejemplos del cierre exigen dispositivos al día
+    return r;
+  },
+};
+
 /** Llamada de ejemplo de cada endpoint con un rol permitido. */
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
   'GET /salud': () => e.http().get('/api/v1/salud'),
@@ -1007,6 +1084,7 @@ const EJEMPLOS: Record<string, () => Promise<Response>> = {
   ...EJEMPLOS_HISTORIA_3,
   ...EJEMPLOS_HISTORIA_4,
   ...EJEMPLOS_HISTORIA_5,
+  ...EJEMPLOS_HISTORIA_6,
 };
 
 async function archivoSolicitado() {

@@ -3,6 +3,7 @@
 // servidor quedan como «revision» para el jefe de playa (RNF-23).
 import { Inject, Injectable } from '@nestjs/common';
 import { calcularExceso } from '@malibu/dominio';
+import { DESFASE_MAXIMO_MS } from '@malibu/contratos';
 import type {
   CorreccionHoras,
   MarcaLlegada,
@@ -31,8 +32,6 @@ import {
 } from './reglas.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
-/** Diferencia máxima con la hora del servidor para aceptar una hora del dispositivo sin revisión. */
-export const DESFASE_MAXIMO_MS = 2 * 60_000;
 /** Duración a partir de la cual la llegada pide confirmación (RF-020). */
 export const MINUTOS_LARGA = 240;
 
@@ -41,14 +40,33 @@ const HORA_INVALIDA = (mensaje: string) => new ErrorNegocio(422, 'HORA_INVALIDA'
 type Salida = z.output<typeof import('@malibu/contratos').MarcaSalida>;
 type Llegada = z.output<typeof import('@malibu/contratos').MarcaLlegada>;
 
-/** Hora y origen de una marca: la del servidor o la del dispositivo (D-9). */
+/** Desfase que declaró el dispositivo al sincronizar; `null` si nunca lo midió (RNF-23). */
+export interface RelojDispositivo {
+  desfaseMs: number | null;
+}
+
+/**
+ * Hora y origen de una marca: la del servidor o la del dispositivo (D-9). En línea, una hora que difiera
+ * más de 2 minutos de la del servidor va a revisión. Al sincronizar (`reloj`) la marca es de hace rato,
+ * así que la revisión depende del desfase del dispositivo; con el reloj adelantado y sin desfase
+ * conocido, la hora futura se recorta a la del servidor y queda en revisión.
+ */
 export function horaDeMarca(
   origen: 'servidor' | 'dispositivo',
   declarada: string | undefined,
   ahora: number,
+  reloj?: RelojDispositivo,
 ): { hora: Date; origen: 'servidor' | 'dispositivo' | 'revision' } {
   if (origen === 'servidor' || !declarada) return { hora: new Date(ahora), origen: 'servidor' };
   const hora = new Date(declarada);
+  if (reloj) {
+    const futura = hora.getTime() > ahora + DESFASE_MAXIMO_MS;
+    const dudoso = reloj.desfaseMs === null || Math.abs(reloj.desfaseMs) > DESFASE_MAXIMO_MS;
+    return {
+      hora: hora.getTime() > ahora ? new Date(ahora) : hora,
+      origen: futura || dudoso ? 'revision' : 'dispositivo',
+    };
+  }
   if (hora.getTime() > ahora + DESFASE_MAXIMO_MS)
     throw HORA_INVALIDA('La hora no puede ser posterior a la hora actual');
   return {
@@ -93,6 +111,7 @@ export class TiempoService {
     alcance: Alcance | undefined,
     id: string,
     m: MarcaSalida,
+    reloj?: RelojDispositivo,
   ): Promise<ServicioRespuesta> {
     const marca = m as Salida;
     const bd = this.unidad.bd;
@@ -121,7 +140,7 @@ export class TiempoService {
       }
     }
     await exigirMotoDisponible(bd, j.id, f.moto_id);
-    const { hora, origen } = horaDeMarca(marca.hora_origen, marca.salida_en, Date.now());
+    const { hora, origen } = horaDeMarca(marca.hora_origen, marca.salida_en, Date.now(), reloj);
 
     const hecho = await bd
       .updateTable('servicio')
@@ -153,6 +172,7 @@ export class TiempoService {
     alcance: Alcance | undefined,
     id: string,
     m: MarcaLlegada,
+    reloj?: RelojDispositivo,
   ): Promise<ServicioRespuesta> {
     const marca = m as Llegada;
     const bd = this.unidad.bd;
@@ -163,7 +183,7 @@ export class TiempoService {
       throw ESTADO_INVALIDO('El servicio no está en el agua');
     const j = await jornadaPorId(bd, f.jornada_id);
     exigirAbierta(j);
-    const { hora, origen } = horaDeMarca(marca.hora_origen, marca.llegada_en, Date.now());
+    const { hora, origen } = horaDeMarca(marca.hora_origen, marca.llegada_en, Date.now(), reloj);
     const r = exceso(j, f.salida_en, hora, f.minutos_contratados, f.valor_minuto);
     if (r.minutosReales > MINUTOS_LARGA && !marca.confirmar_larga) {
       throw new ErrorNegocio(

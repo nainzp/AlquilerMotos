@@ -42,6 +42,12 @@ pnpm dev
 
 ## 3. Escenarios de validación
 
+Las ocho e2e (flujos A, B y C, alertas, sin conexión, reloj, volumen y descuadre) comparten la jornada del día y cierran o reabren la caja. Para correrlos en orden y en un entorno desechable, sin tocar la base de desarrollo:
+
+```powershell
+pnpm e2e:local
+```
+
 | # | Escenario | Comando | Resultado esperado | Cubre |
 |---|---|---|---|---|
 | V-1 | Motor de tarifas y liquidación | `pnpm --filter @malibu/dominio test -- --coverage` | Todos los vectores de [contracts/motor-liquidacion.md](contracts/motor-liquidacion.md) en verde; **100 % de ramas** | CP-01 a CP-05, CP-18, CP-20, CP-23, CP-25 |
@@ -49,7 +55,7 @@ pnpm dev
 | V-3 | Permisos por rol | `pnpm --filter @malibu/api test -- permisos` | Cada endpoint de [contracts/api-rest.md](contracts/api-rest.md) responde según la matriz 3.3; los accesos «(p)» ajenos dan 403 y quedan en eventos de seguridad | CP-16, CP-21 |
 | V-4 | Alquiler completo (flujo A) | `pnpm e2e -- flujo-a` | Venta de 60 min → cobro mixto $250.000 + $150.000 → salida → alerta ámbar a los 57 min simulados → llegada con 3 min de exceso → saldo $24.000 → cobro; la tarjeta cambia en un segundo navegador en ≤ 2 s | RF-010 a RF-021, CP-08, CP-09 |
 | V-5 | Sin conexión | `pnpm e2e -- sin-conexion` | En modo avión: 3 ventas con cobro, 2 salidas, 1 tanqueo, 1 novedad con 2 fotos; al reconectar todo se aplica una vez; un reenvío forzado del lote responde `duplicada`; dos celulares con la misma moto dejan uno en `conflicto` | CP-12, RF-062, [contracts/sincronizacion.md](contracts/sincronizacion.md) |
-| V-6 | Desfase de reloj | `pnpm e2e -- reloj` | Reloj adelantado 5 min sin conexión: la hora se corrige con el último desfase; sin desfase previo, queda marcada `revision` | CP-13 |
+| V-6 | Desfase de reloj | `pnpm e2e -- reloj` | Reloj adelantado 5 min sin conexión: la hora se corrige con el último desfase; sin desfase previo, queda marcada `revision` (con un desfase de más de 2 minutos, también) | CP-13 |
 | V-7 | Cierre del día (flujo B) | `pnpm e2e -- flujo-b` | Con la jornada del ejemplo 2 y 3: precio real $16.500 → iniciar cierre → arqueo cuadrado → firmas JP, SEC y aprobación ADM → jornada `cerrada`, liquidación «Definitiva v1», PDF del cierre y del dueño generados | CP-02, CP-06, CP-17, RF-042 a RF-045 |
 | V-8 | Descuadre | `pnpm e2e -- descuadre` | Efectivo $5.000 por debajo: no pasa a firma sin la novedad de descuadre con responsable; con ella aprobada, «conciliada con novedades» | CP-07 |
 | V-9 | Corrección tras el cierre (flujo C) | `pnpm e2e -- flujo-c` | Reapertura con motivo y contraseña, tanqueo de 6 a 5 galones, nueva aprobación: v2 con los deltas de CP-18; v1 consultable; firma del motorista invalidada | CP-18, RF-038 |

@@ -9,17 +9,24 @@ import { ErrorApi } from './comun/api/cliente.js';
 import { ProveedorToasts } from './comun/componentes/Toast.js';
 import { altoContrasteGuardado, aplicarAltoContraste } from './comun/conexion.js';
 import { ProveedorSesion } from './comun/sesion/ContextoSesion.js';
+import { SincronizacionPlaya } from './offline/SincronizacionPlaya.js';
+import { AvisoVersionNueva } from './comun/componentes/AvisoVersionNueva.js';
 import { Rutas } from './rutas.js';
 
 aplicarAltoContraste(altoContrasteGuardado());
 
 const consultas = new QueryClient({
   defaultOptions: {
+    // Las consultas y acciones corren aunque el navegador diga que no hay red: sin señal la playa usa la
+    // copia cifrada y la cola del dispositivo (R-14), en lugar de quedar en pausa.
+    mutations: { networkMode: 'always' },
     queries: {
+      networkMode: 'always',
       staleTime: 30_000,
       // Los errores de negocio (4xx) no se reintentan.
       retry: (intentos, error) =>
         !(error instanceof ErrorApi && error.estado < 500) && intentos < 2,
+      refetchOnReconnect: true,
     },
   },
 });
@@ -32,6 +39,8 @@ if (raiz) {
         <BrowserRouter>
           <ProveedorToasts>
             <ProveedorSesion>
+              <SincronizacionPlaya />
+              <AvisoVersionNueva />
               <Rutas />
             </ProveedorSesion>
           </ProveedorToasts>

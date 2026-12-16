@@ -4,8 +4,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { NovedadRespuesta } from '@malibu/contratos';
-import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -19,6 +17,8 @@ import {
   MiniaturaLocal,
   useSubirFoto,
 } from './componentes/Formularios.js';
+import { nuevoId } from '../offline/cola.js';
+import { useOperacion } from '../offline/useOperacion.js';
 import { useJornada } from './hooks/useJornada.js';
 import {
   admiteAjuste,
@@ -46,7 +46,8 @@ export default function Novedad() {
   });
   const [fotos, setFotos] = useState<FotoSubida[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const id = useRef(crypto.randomUUID());
+  const id = useRef(nuevoId());
+  const operar = useOperacion();
   const foto = useSubirFoto('foto_novedad', estado?.jornada.id);
   const cambiar = (c: Partial<Campos>) => setF((x) => ({ ...x, ...c }));
 
@@ -62,18 +63,23 @@ export default function Novedad() {
 
   const guardar = useMutation({
     mutationFn: () =>
-      api.post(
-        '/novedades',
-        cuerpoNovedad(
+      operar({
+        tipo: 'novedad.crear',
+        entidadId: id.current,
+        carga: cuerpoNovedad(
           id.current,
           formulario,
           fotos.map((x) => x.id),
         ),
-        { esquema: NovedadRespuesta },
-      ),
-    onSuccess: (n) => {
+      }),
+    onSuccess: (r) => {
       void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
-      toast('exito', `Novedad reportada: ${n.tipo.nombre}. El jefe de playa ya fue avisado.`);
+      if (r.encolada) toast('info', 'Novedad guardada: se envía con sus fotos al volver la señal.');
+      else
+        toast(
+          'exito',
+          `Novedad reportada: ${r.entidad.tipo.nombre}. El jefe de playa ya fue avisado.`,
+        );
       navegar(servicio ? `/playa/servicios/${servicio.id}` : '/playa/registrar', { replace: true });
     },
     onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo reportar la novedad'),

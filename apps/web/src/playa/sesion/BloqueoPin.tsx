@@ -1,13 +1,17 @@
 // T083 · Bloqueo de la playa (RF-059): tras 5 min sin actividad la pantalla se cubre y se desbloquea
 // con el PIN de 6 dígitos en un teclado numérico grande. «Cambiar de usuario» deja que otro usuario de
 // playa tome el dispositivo con su usuario y PIN (la API audita el cambio de operador). Tras 5 PIN
-// errados hay que ingresar con la contraseña.
+// errados hay que ingresar con la contraseña. Sin señal se desbloquea el mismo usuario si ya confirmó su
+// PIN en este dispositivo (offline/pin.ts); cambiar de usuario o ingresar de nuevo exigen conexión.
 import { type ReactNode, useEffect, useState } from 'react';
 import { DesbloquearPinRespuesta } from '@malibu/contratos';
-import { api, ErrorApi } from '../../comun/api/cliente.js';
+import { api, ErrorApi, esSinConexion } from '../../comun/api/cliente.js';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { NOMBRE_ROL } from '../../comun/componentes/Perfil.js';
+import { enLinea } from '../../comun/conexion.js';
 import { useSesion, useYo } from '../../comun/sesion/ContextoSesion.js';
+import { operaSinConexion, pinSinConexion } from '../../offline/offline.js';
+import { INTENTOS_PIN } from '../../offline/pin.js';
 import { teclear, useInactividad } from './inactividad.js';
 
 const TECLAS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'borrar', '0', 'ok'] as const;
@@ -22,20 +26,47 @@ function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
   const [bloqueoPin, setBloqueoPin] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
+  /** Sin señal: solo el mismo usuario, con el verificador de este dispositivo. */
+  const desbloquearSinSenal = async (valor: string) => {
+    setPin('');
+    if (otro) return setError('Sin conexión: cambiar de usuario exige señal');
+    const r = operaSinConexion(yo.rol)
+      ? await pinSinConexion.verificar(yo.id, valor)
+      : ({ resultado: 'sin_verificador' } as const);
+    switch (r.resultado) {
+      case 'correcto':
+        return alDesbloquear();
+      case 'incorrecto':
+        return setError(
+          `PIN incorrecto. Le ${r.quedan === 1 ? 'queda 1 intento' : `quedan ${r.quedan} intentos`}.`,
+        );
+      case 'bloqueado':
+        return setError(`${INTENTOS_PIN} intentos fallidos: busque señal para desbloquear`);
+      case 'sin_verificador':
+        return setError(
+          'Sin conexión, y su PIN aún no se ha confirmado en este dispositivo: busque señal para desbloquear',
+        );
+    }
+  };
+
   const enviar = async (valor: string) => {
     const nombre = otro ? usuario.trim() : yo.usuario;
     if (valor.length !== 6 || !nombre || enviando) return;
     setEnviando(true);
     setError(null);
     try {
+      if (!enLinea()) return await desbloquearSinSenal(valor);
       const r = await api.post(
         '/auth/pin/desbloquear',
         { usuario: nombre, pin: valor },
-        { esquema: DesbloquearPinRespuesta },
+        { esquema: DesbloquearPinRespuesta, limiteMs: 10_000 },
       );
-      await adoptarToken(r.token_acceso);
+      const quien = await adoptarToken(r.token_acceso);
+      if (operaSinConexion(quien.rol))
+        void pinSinConexion.recordar(quien.id, valor).catch(() => undefined);
       alDesbloquear();
     } catch (e) {
+      if (esSinConexion(e)) return await desbloquearSinSenal(valor);
       setPin('');
       if (e instanceof ErrorApi && e.codigo === 'PIN_BLOQUEADO') setBloqueoPin(true);
       setError(e instanceof ErrorApi ? e.message : 'Sin conexión: intente de nuevo');

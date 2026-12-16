@@ -16,6 +16,7 @@ export default tseslint.config(
       'test-results/**',
       'e2e/playwright-report/**',
       'e2e/test-results/**',
+      'e2e/.tmp/**',
       'apps/api/src/bd/tipos.ts',
       '.specify/**',
       'acuaticas-propuesta-cliente/**',

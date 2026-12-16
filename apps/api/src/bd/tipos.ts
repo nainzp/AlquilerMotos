@@ -168,6 +168,16 @@ export interface Dispositivo {
   version_app: string | null;
 }
 
+export interface DispositivoConfirmacion {
+  confirmado_en: Generated<Timestamp>;
+  confirmado_por: string;
+  dispositivo_id: string;
+  id: Generated<string>;
+  jornada_id: string;
+  motivo: string;
+  pendientes: number;
+}
+
 export interface Dueno {
   activo: Generated<boolean>;
   actualizado_en: Generated<Timestamp>;
@@ -635,6 +645,7 @@ export interface DB {
   cierre_caja_medio: CierreCajaMedio;
   compra_gasolina: CompraGasolina;
   dispositivo: Dispositivo;
+  dispositivo_confirmacion: DispositivoConfirmacion;
   dueno: Dueno;
   empleado: Empleado;
   firma_jornada: FirmaJornada;

@@ -1,4 +1,5 @@
-// T055 · Toasts (SRS 7.1): arriba a la derecha en escritorio y abajo en móvil; 4 s; los de error
+// T055 · Toasts (SRS 7.1): arriba a la derecha en escritorio (debajo del encabezado,
+// para no tapar el indicador de conexión) y abajo en móvil; 4 s; los de error
 // persisten hasta cerrarlos.
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 import { Icono } from './Icono.js';
@@ -38,7 +39,7 @@ export function ProveedorToasts({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col gap-2 sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4 sm:w-96"
+        className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col gap-2 sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-16 sm:w-96"
       >
         {toasts.map((t) => (
           <div

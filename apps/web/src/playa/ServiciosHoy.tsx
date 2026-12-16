@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { EsqueletoFilas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { formatearHora, formatearMonto } from '../comun/formato.js';
-import { useJornada } from './hooks/useJornada.js';
+import { IconoPendiente } from './componentes/SinConexion.js';
+import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
 
 const ESTADO: Record<string, string> = {
   vendido: 'Vendido',
@@ -17,6 +18,7 @@ const ESTADO: Record<string, string> = {
 
 export default function ServiciosHoy() {
   const { data: estado, isLoading } = useJornada();
+  const pendientes = useServiciosPendientes();
   if (isLoading) return <EsqueletoFilas />;
   const servicios = [...(estado?.servicios ?? [])].sort((a, b) =>
     b.creado_en.localeCompare(a.creado_en),
@@ -41,6 +43,7 @@ export default function ServiciosHoy() {
                 </span>
                 <span className="block text-xs text-slate-500">
                   {formatearHora(s.creado_en)} · {ESTADO[s.estado]}
+                  {pendientes.has(s.id) ? <IconoPendiente /> : null}
                 </span>
               </span>
               <span className="text-right">

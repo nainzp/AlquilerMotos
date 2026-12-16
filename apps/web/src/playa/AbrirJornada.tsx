@@ -13,6 +13,7 @@ import {
 } from '@malibu/contratos';
 import { api, ErrorApi } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
+import { useEnLinea } from '../comun/conexion.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
@@ -56,6 +57,7 @@ const empleados = (cargo: string) =>
 
 export default function AbrirJornada() {
   const yo = useYo();
+  const enLinea = useEnLinea();
   const navegar = useNavigate();
   const toast = useToast();
   const consultas = useQueryClient();
@@ -279,7 +281,7 @@ export default function AbrirJornada() {
           <Boton
             tactil
             className="flex-1"
-            disabled={'problema' in armado}
+            disabled={!enLinea || 'problema' in armado}
             cargando={abrir.isPending && !forzar}
             onClick={() => abrir.mutate(null)}
           >

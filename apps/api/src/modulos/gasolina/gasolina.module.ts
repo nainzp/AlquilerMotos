@@ -10,6 +10,7 @@ import { GasolinaService } from './gasolina.service.js';
   imports: [ServiciosModule, ArchivosModule],
   controllers: [GasolinaController],
   providers: [GasolinaService],
+  exports: [GasolinaService],
 })
 export class GasolinaModule implements OnModuleInit {
   constructor(

@@ -8,6 +8,9 @@ import { EVENTO_DESCONEXION, type MotivoDesconexion } from '@malibu/contratos';
 
 /** Claves de TanStack Query de la jornada: se invalidan al (re)conectar. */
 export const CLAVE_JORNADA = ['jornada'] as const;
+/** Estado completo de la jornada en curso y «Mi día»: tienen copia sin conexión. */
+export const CLAVE_ESTADO = [...CLAVE_JORNADA, 'estado'] as const;
+export const CLAVE_MI_DIA = [...CLAVE_JORNADA, 'mi-dia'] as const;
 
 /** Última versión conocida por entidad: descarta eventos viejos o repetidos. */
 export class RegistroVersiones {

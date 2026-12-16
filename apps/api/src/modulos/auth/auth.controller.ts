@@ -69,7 +69,7 @@ export class AuthController {
     const r = await this.auth.ingresar(
       cuerpo.usuario,
       cuerpo.contrasena,
-      origen(req, cuerpo.dispositivo_id),
+      origen(req, cuerpo.dispositivo_id ?? req.header('x-dispositivo-id')),
     );
     fijarCookie(res, r.renovacion.token, r.renovacion.expiraEn);
     return { token_acceso: r.tokenAcceso, expira_en: r.expiraEn.toISOString(), usuario: r.usuario };

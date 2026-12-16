@@ -18,13 +18,20 @@ function almacenamientoPorDefecto(): Almacenamiento | null {
 
 export class Reloj {
   private desfase: number;
+  private medido: boolean;
 
   constructor(
     private readonly almacen: Almacenamiento | null = almacenamientoPorDefecto(),
     private readonly ahora: () => number = Date.now,
   ) {
     const guardado = Number.parseInt(almacen?.getItem(CLAVE_DESFASE) ?? '', 10);
-    this.desfase = Number.isFinite(guardado) ? guardado : 0;
+    this.medido = Number.isFinite(guardado);
+    this.desfase = this.medido ? guardado : 0;
+  }
+
+  /** Último desfase medido, o `null` si este dispositivo nunca ha hablado con el servidor (RNF-23). */
+  get desfaseConocido(): number | null {
+    return this.medido ? this.desfase : null;
   }
 
   /** Desfase en milisegundos: positivo si el servidor va adelantado respecto del dispositivo. */
@@ -37,6 +44,7 @@ export class Reloj {
     const servidor = Date.parse(servidorEn);
     if (!Number.isFinite(servidor) || recibidoMs < enviadoMs) return;
     this.desfase = Math.round(servidor - (enviadoMs + recibidoMs) / 2);
+    this.medido = true;
     try {
       this.almacen?.setItem(CLAVE_DESFASE, String(this.desfase));
     } catch {

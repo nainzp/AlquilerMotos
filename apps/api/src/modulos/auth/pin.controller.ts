@@ -48,7 +48,7 @@ export class PinController {
       req.usuario as UsuarioSesion,
       e.usuario,
       e.pin,
-      origen(req),
+      origen(req, req.header('x-dispositivo-id')),
     );
     fijarCookie(res, r.renovacion.token, r.renovacion.expiraEn);
     return {

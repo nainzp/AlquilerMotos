@@ -23,11 +23,16 @@ import { Insignia } from '../comun/componentes/Insignia.js';
 import { useToast } from '../comun/componentes/Toast.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../comun/formato.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
-import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+import { useEnLinea } from '../comun/conexion.js';
+import { CLAVE_MI_DIA } from '../comun/tiempo-real.js';
+import { conCopia, COPIA } from '../offline/offline.js';
+import { aplicarAhorro, visibles } from '../offline/optimista.js';
+import { useCola } from '../offline/SincronizacionPlaya.js';
+import { useOperacion } from '../offline/useOperacion.js';
+import { AvisoPendiente, SoloConSenal } from './componentes/SinConexion.js';
 import { validarAhorro } from '../oficina/liquidaciones/liquidacion.js';
 import { useJornada } from './hooks/useJornada.js';
 
-const CLAVE_MI_DIA = [...CLAVE_JORNADA, 'mi-dia'] as const;
 const ROLES_MI_DIA = ['motorista', 'planillero', 'vendedor'];
 
 export default function MiDia() {
@@ -38,8 +43,12 @@ export default function MiDia() {
   const consulta = useQuery({
     queryKey: CLAVE_MI_DIA,
     enabled: propio,
-    queryFn: () => api.get('/yo/mi-dia', { esquema: EsquemaMiDia }),
+    queryFn: () =>
+      conCopia(COPIA.miDia, yo.rol, () => api.get('/yo/mi-dia', { esquema: EsquemaMiDia })),
   });
+  const { operaciones } = useCola();
+  const pendiente = operaciones.some((o) => o.tipo === 'motorista.ahorro');
+  const enLinea = useEnLinea();
 
   // Cualquier cambio que afecte la liquidación llega como `liquidacion.preliminar` (D-6).
   useEffect(() => {
@@ -66,7 +75,7 @@ export default function MiDia() {
       <EstadoVacio icono="error" titulo="No se pudo cargar" mensaje={consulta.error.message} />
     );
   }
-  const d = consulta.data;
+  const d = consulta.data && aplicarAhorro(consulta.data, visibles(operaciones));
   if (!d?.jornada) {
     return <EstadoVacio icono="event_busy" titulo="No hay jornada abierta hoy" />;
   }
@@ -87,6 +96,13 @@ export default function MiDia() {
           {d.tipo === 'definitiva' ? `Definitiva v${d.version}` : 'Preliminar'}
         </span>
       </div>
+      {pendiente ? <AvisoPendiente /> : null}
+      {!enLinea ? (
+        <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-600">
+          Sin conexión: son los valores de la última vez que hubo señal. Se recalculan al
+          sincronizar.
+        </p>
+      ) : null}
       {d.advertencias.map((a) => (
         <p
           key={a.codigo}
@@ -175,6 +191,8 @@ function EstadoPago({ pago }: { pago: TransferenciaMiDia | null }) {
 
 function DiaMotorista({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string }) {
   const [firmar, setFirmar] = useState(false);
+  const enLinea = useEnLinea();
+  const ahorroPendiente = useCola().operaciones.some((o) => o.tipo === 'motorista.ahorro');
   return (
     <>
       <div className="grid grid-cols-2 gap-2">
@@ -223,11 +241,20 @@ function DiaMotorista({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string }
             <Insignia estado="pendiente" texto="Sin firmar" />
           )}
           {m.editable && m.firma.estado !== 'firmada' ? (
-            <Boton icono="draw" tactil onClick={() => setFirmar(true)}>
+            <Boton
+              icono="draw"
+              tactil
+              // Se firma lo que calculó el servidor: con el ahorro en la cola, primero se sincroniza.
+              disabled={!enLinea || ahorroPendiente}
+              onClick={() => setFirmar(true)}
+            >
               Firmar mi día
             </Boton>
           ) : null}
         </div>
+        {m.editable && m.firma.estado !== 'firmada' ? (
+          <SoloConSenal accion="Firmar el día" />
+        ) : null}
       </Seccion>
 
       <Seccion titulo="Transferencia">
@@ -246,15 +273,17 @@ function AhorroDeHoy({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string })
   const retiene = estado?.snapshot.parametros['motorista.retiene_ahorro'] ?? true;
   const [texto, setTexto] = useState(String(Number(m.ahorro)));
   const [error, setError] = useState<string | null>(null);
+  const operar = useOperacion();
   const guardar = useMutation({
     mutationFn: (valor: string) =>
-      api.put(
-        `/jornadas/${jornadaId}/motoristas/${m.empleado_id}/ahorro`,
-        { valor },
-        { esquema: MotoristaJornada },
-      ),
-    onSuccess: () => {
-      toast('exito', 'Ahorro guardado');
+      operar({
+        tipo: 'motorista.ahorro',
+        entidadId: m.empleado_id,
+        carga: { jornada_id: jornadaId, valor },
+      }),
+    onSuccess: (r) => {
+      if (r.encolada) toast('info', 'Ahorro guardado: se envía al volver la señal');
+      else toast('exito', 'Ahorro guardado');
       void consultas.invalidateQueries({ queryKey: CLAVE_MI_DIA });
     },
     onError: (e) => setError(e.message),

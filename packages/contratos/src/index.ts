@@ -18,3 +18,4 @@ export * from './dron.js';
 export * from './liquidacion.js';
 export * from './caja.js';
 export * from './cierre.js';
+export * from './sync.js';

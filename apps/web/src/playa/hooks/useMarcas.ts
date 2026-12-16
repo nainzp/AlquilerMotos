@@ -1,12 +1,16 @@
 // Salida y llegada (RF-017, RF-020): un toque más la confirmación. Si falta saldo, lleva al cobro; si
-// el servicio duró más de 4 horas, pide confirmar la duración y reenvía con `confirmar_larga`.
+// el servicio duró más de 4 horas, pide confirmar la duración y reenvía con `confirmar_larga`. Sin señal
+// la marca queda en la cola con la hora corregida del dispositivo (T152, RNF-23).
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { type ServicioRespuesta, ServicioRespuesta as EsquemaServicio } from '@malibu/contratos';
-import { api, ErrorApi } from '../../comun/api/cliente.js';
+import type { ServicioRespuesta } from '@malibu/contratos';
+import { ErrorApi } from '../../comun/api/cliente.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
+import { MINUTOS_LARGA } from '../../offline/optimista.js';
+import { reloj } from '../../offline/reloj.js';
+import { useOperacion } from '../../offline/useOperacion.js';
 
 export type Marca = { tipo: 'salida' | 'llegada'; servicio: ServicioRespuesta; larga?: boolean };
 
@@ -16,17 +20,29 @@ export function useMarcas() {
   const toast = useToast();
   const [pendiente, setPendiente] = useState<Marca | null>(null);
 
+  const operar = useOperacion();
+
   const marcar = useMutation({
     mutationFn: ({ tipo, servicio, larga }: Marca) =>
-      api.post(
-        `/servicios/${servicio.id}/${tipo}`,
-        tipo === 'llegada'
-          ? { version: servicio.version, confirmar_larga: Boolean(larga) }
-          : { version: servicio.version },
-        { esquema: EsquemaServicio },
-      ),
-    onSuccess: (s, { tipo }) => {
+      operar({
+        tipo: tipo === 'salida' ? 'servicio.salida' : 'servicio.llegada',
+        entidadId: servicio.id,
+        versionPrevia: servicio.version,
+        carga:
+          tipo === 'llegada'
+            ? { version: servicio.version, confirmar_larga: Boolean(larga) }
+            : { version: servicio.version },
+      }),
+    onSuccess: (r, { tipo, servicio }) => {
       setPendiente(null);
+      if (r.encolada) {
+        toast(
+          'info',
+          `${servicio.moto.nombre}: ${tipo} registrada en el dispositivo. Se envía al volver la señal.`,
+        );
+        return;
+      }
+      const s = r.entidad;
       toast(
         'exito',
         tipo === 'salida'
@@ -65,7 +81,17 @@ export function useMarcas() {
       [],
     ),
     cancelar: useCallback(() => setPendiente(null), []),
-    confirmar: () => pendiente && marcar.mutate(pendiente),
+    confirmar: () => {
+      if (!pendiente) return;
+      // Sin señal no hay servidor que pida confirmar la duración: se pregunta aquí con la misma regla.
+      const { tipo, servicio, larga } = pendiente;
+      const minutos = servicio.salida_en
+        ? (reloj.ahoraCorregido().getTime() - Date.parse(servicio.salida_en)) / 60_000
+        : 0;
+      if (tipo === 'llegada' && !larga && Math.ceil(minutos) > MINUTOS_LARGA)
+        setPendiente({ ...pendiente, larga: true });
+      else marcar.mutate(pendiente);
+    },
     cargando: marcar.isPending,
     titulo: pendiente?.tipo === 'salida' ? 'Marcar salida' : 'Marcar llegada',
     resumen: pendiente ? resumen(pendiente) : '',

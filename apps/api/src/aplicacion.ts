@@ -44,6 +44,8 @@ export async function crearAplicacion(
   // La API corre detrás de Caddy en el mismo equipo (R-19): la IP real llega en X-Forwarded-For.
   app.set('trust proxy', 'loopback');
   app.disable('x-powered-by');
+  // Un lote de /sync trae hasta 50 operaciones con descripciones: 100 KB (por defecto) no alcanza.
+  app.useBodyParser('json', { limit: '1mb' });
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({ origin: config.ORIGEN_APP, credentials: true });
