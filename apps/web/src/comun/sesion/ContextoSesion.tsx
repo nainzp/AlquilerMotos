@@ -15,6 +15,7 @@ import { api, esSinConexion } from '../api/cliente.js';
 import { reponerPush } from '../avisos.js';
 import { cuandoVuelva } from '../conexion.js';
 import { TiempoReal } from '../tiempo-real.js';
+import { bloqueoPlaya } from './bloqueo.js';
 import {
   olvidarSesion,
   recordarSesion,
@@ -68,6 +69,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const terminar = useCallback(() => {
     api.fijarToken(null);
     api.sesionRecordada = false;
+    bloqueoPlaya.quitar();
     consultas.clear();
     setConToken(false);
     setSesion({ estado: 'anonimo' });
@@ -143,6 +145,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       );
       api.fijarToken(r.token_acceso);
       api.sesionRecordada = false;
+      bloqueoPlaya.quitar();
       salidaPendiente.fijar(false);
       return cargarYo();
     },
@@ -163,6 +166,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     async (token: string) => {
       const anterior = sesion.estado === 'activo' ? sesion.yo.id : null;
       api.fijarToken(token);
+      // El servidor ya validó el PIN: el bloqueo guardado termina aquí, aunque cambie la pantalla.
+      bloqueoPlaya.quitar();
       const yo = await cargarYo();
       // Otro operador: nada de lo que se consultó con la sesión anterior queda en memoria.
       if (anterior !== yo.id) consultas.clear();

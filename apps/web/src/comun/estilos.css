@@ -94,3 +94,9 @@ html.alto-contraste .text-slate-500 {
     animation: none;
   }
 }
+
+/* Los fondos de diálogos y paneles cubren toda la pantalla aunque estén dentro de un contenedor con
+   `space-y-*`, que les pondría un margen arriba. */
+.fixed.inset-0 {
+  margin: 0 !important;
+}

@@ -42,7 +42,7 @@ pnpm dev
 
 ## 3. Escenarios de validación
 
-Las diez e2e (flujos A, B y C, tablero, alertas, sin conexión, reloj, volumen, descuadre y reportes) comparten la jornada del día y cierran o reabren la caja. Para correrlos en orden y en un entorno desechable, sin tocar la base de desarrollo:
+Las once e2e (flujos A, B y C, tablero, alertas, bloqueo con PIN, sin conexión, reloj, volumen, descuadre y reportes) comparten la jornada del día y cierran o reabren la caja. Para correrlos en orden y en un entorno desechable, sin tocar la base de desarrollo:
 
 ```powershell
 pnpm e2e:local

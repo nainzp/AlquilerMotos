@@ -146,12 +146,12 @@ function PorRango() {
   const problema = problemaRango(rango);
   const motos = useQuery({
     queryKey: ['reportes', 'motos'],
-    queryFn: () => api.get('/motos?estado=todos&tamano=100', { esquema: Paginado(MotoRespuesta) }),
+    queryFn: () => api.get('/motos?estado=todos&tamano=50', { esquema: Paginado(MotoRespuesta) }),
   });
   const motoristas = useQuery({
     queryKey: ['reportes', 'motoristas'],
     queryFn: () =>
-      api.get('/empleados?estado=todos&tamano=100', { esquema: Paginado(EmpleadoRespuesta) }),
+      api.get('/empleados?estado=todos&tamano=50', { esquema: Paginado(EmpleadoRespuesta) }),
   });
   const opciones: Record<Filtro, { valor: string; texto: string }[]> = {
     moto: [

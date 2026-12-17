@@ -1278,6 +1278,7 @@ describe('contrato de los endpoints', () => {
     expect(faltan, 'Agregue un ejemplo en EJEMPLOS').toEqual([]);
   });
 
+  // Una sola prueba llama a los más de 120 endpoints: con cobertura y la suite en paralelo pasa de 45 s.
   it('la respuesta real de cada endpoint cumple su esquema', async () => {
     for (const ruta of rutasRegistradas(e)) {
       const respuesta = await EJEMPLOS[ruta.clave]!();
@@ -1296,5 +1297,5 @@ describe('contrato de los endpoints', () => {
         true,
       );
     }
-  });
+  }, 180_000);
 });

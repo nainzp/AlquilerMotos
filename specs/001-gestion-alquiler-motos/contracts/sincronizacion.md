@@ -87,7 +87,7 @@ Content-Type: application/json
 - Con señal y la cola vacía, la operación va directa a su endpoint con el mismo `id`; si la respuesta no llega en 10 s o el servidor no contesta, pasa a la cola. Con operaciones esperando, la nueva se pone detrás.
 - «Sin conexión» es que el servidor no responde, no solo que el navegador diga que no hay red: mientras tanto pregunta por `/salud` cada 10 s.
 - El administrador y la oficina trabajan en línea: no tienen cola ni copia de la jornada en el dispositivo.
-- Sin señal no se puede abrir la jornada, corregir horas, firmar, cambiar el PIN ni cambiar de usuario. La pantalla se desbloquea sin señal solo con el PIN del mismo usuario, si lo confirmó antes en línea en ese dispositivo.
+- Sin señal no se puede abrir la jornada, corregir horas, firmar, cambiar el PIN ni cambiar de usuario. La pantalla se desbloquea sin señal solo con el PIN del mismo usuario, si lo confirmó antes en línea en ese dispositivo. Recargar o reabrir la aplicación no quita el bloqueo.
 - Capacidad mínima de la cola: 500 operaciones y 200 MB de fotos (RNF-21). Si se acerca al límite, avisa en el encabezado.
 - Reporta su número de pendientes en el latido (`POST /dispositivos/latido`, cada 30 s en línea); el cierre lo muestra por dispositivo (RF-042, RF-063).
 

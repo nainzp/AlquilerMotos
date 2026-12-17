@@ -15,7 +15,8 @@ import {
 } from '../src/oficina/comun/formularios.js';
 import { mostrarValor, PARAMETROS, valorParaApi } from '../src/oficina/configuracion/parametros.js';
 import { problemaPin } from '../src/playa/Mas.js';
-import { debeBloquear, MS_BLOQUEO, teclear } from '../src/playa/sesion/inactividad.js';
+import { bloqueoPlaya, debeBloquear, MS_BLOQUEO } from '../src/comun/sesion/bloqueo.js';
+import { teclear } from '../src/playa/sesion/inactividad.js';
 import { Reloj } from '../src/offline/reloj.js';
 
 describe('formularios de la oficina', () => {
@@ -126,6 +127,34 @@ describe('playa: bloqueo y PIN', () => {
   it('bloquea a los 5 minutos sin actividad', () => {
     expect(debeBloquear(0, MS_BLOQUEO - 1)).toBe(false);
     expect(debeBloquear(0, MS_BLOQUEO)).toBe(true);
+  });
+
+  it('el bloqueo se guarda en el dispositivo y solo lo quita quien lo desbloquea', () => {
+    const datos = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (c: string) => datos.get(c) ?? null,
+      setItem: (c: string, v: string) => void datos.set(c, v),
+      removeItem: (c: string) => void datos.delete(c),
+    });
+    // Sin uso de la playa no hay nada que bloquear (por ejemplo, un equipo de la oficina).
+    expect(bloqueoPlaya.pendiente(MS_BLOQUEO)).toBe(false);
+
+    bloqueoPlaya.anotar(1000);
+    expect(bloqueoPlaya.pendiente(1000 + MS_BLOQUEO - 1)).toBe(false);
+    // Cerrada más de 5 minutos, o con el reloj atrasado a propósito, abre bloqueada.
+    expect(bloqueoPlaya.pendiente(1000 + MS_BLOQUEO)).toBe(true);
+    expect(bloqueoPlaya.pendiente(1000 - MS_BLOQUEO)).toBe(true);
+
+    bloqueoPlaya.bloquear(2000);
+    bloqueoPlaya.anotar(3000);
+    expect(bloqueoPlaya.pendiente(3000)).toBe(true);
+    bloqueoPlaya.quitar();
+    expect(bloqueoPlaya.pendiente(3000)).toBe(false);
+    expect(bloqueoPlaya.ultima()).toBeNull();
+
+    datos.set('malibu.bloqueo_playa', 'no es JSON');
+    expect(bloqueoPlaya.pendiente(0)).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('el teclado admite hasta 6 dígitos y borra el último', () => {

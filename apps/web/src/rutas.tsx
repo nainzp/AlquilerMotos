@@ -2,6 +2,7 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { PantallaIngreso } from './comun/sesion/PantallaIngreso.js';
+import { BloqueoPin } from './playa/sesion/BloqueoPin.js';
 import { Cargando, RedireccionInicial, RutaProtegida } from './comun/sesion/RutaProtegida.js';
 
 const RutasPlaya = lazy(() => import('./playa/RutasPlaya.js'));
@@ -25,7 +26,9 @@ export function Rutas() {
           path="/admin/*"
           element={
             <RutaProtegida experiencia="admin">
-              <RutasOficina />
+              <BloqueoPin vigilar={false}>
+                <RutasOficina />
+              </BloqueoPin>
             </RutaProtegida>
           }
         />

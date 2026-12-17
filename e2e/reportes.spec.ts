@@ -30,6 +30,11 @@ test.describe('reportes y consulta del dueño', () => {
     const excel = await descargar(sec, 'Resumen diario en Excel');
     expect(excel.nombre).toMatch(/^malibu-sky_resumen_\d{4}-\d{2}-\d{2}_v\d+\.xlsx$/);
     expect(excel.bytes.subarray(0, 2).toString()).toBe('PK');
+    // Los filtros traen la flota y los motoristas.
+    const deMoto = sec.locator('[data-reporte="ventas-moto-dia"]').getByLabel('Moto');
+    await expect(deMoto.locator('option', { hasText: 'CELI' })).toHaveCount(1);
+    const deMotorista = sec.locator('[data-reporte="motoristas"]').getByLabel('Motorista');
+    await expect(deMotorista.locator('option')).toHaveCount(3);
     const pdf = await descargar(sec, 'Pagos por beneficiario en PDF');
     expect(pdf.nombre).toMatch(/^malibu-sky_pagos-beneficiario_.*\.pdf$/);
     expect(pdf.bytes.subarray(0, 5).toString()).toBe('%PDF-');

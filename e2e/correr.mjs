@@ -2,7 +2,7 @@
 // (infra/docker-compose.e2e.yml), API en el puerto 3101 y web en el 5174. No usa ni cambia la base
 // de desarrollo. Las claves se generan al azar, no se imprimen y se borran al terminar.
 //
-// Uso: pnpm e2e:local            corre las diez en orden (comparten la jornada de hoy)
+// Uso: pnpm e2e:local            corre las once en orden (comparten la jornada de hoy)
 //      pnpm e2e:local reloj       corre solo las que se nombren
 //      pnpm e2e:local --conservar deja el entorno en marcha hasta pulsar Ctrl+C, para revisar
 import { spawn, spawnSync } from 'node:child_process';
@@ -21,6 +21,7 @@ const PRUEBAS = [
   'flujo-a',
   'tablero',
   'alertas',
+  'bloqueo',
   'sin-conexion',
   'reloj',
   'sincronizacion-volumen',

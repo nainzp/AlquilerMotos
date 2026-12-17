@@ -3,7 +3,8 @@
 // playa tome el dispositivo con su usuario y PIN (la API audita el cambio de operador). Tras 5 PIN
 // errados hay que ingresar con la contraseña. Sin señal se desbloquea el mismo usuario si ya confirmó su
 // PIN en este dispositivo (offline/pin.ts); cambiar de usuario o ingresar de nuevo exigen conexión.
-import { type ReactNode, useEffect, useState } from 'react';
+// Recargar, cerrar la aplicación o abrir la oficina no quitan el bloqueo (comun/sesion/bloqueo.ts).
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { DesbloquearPinRespuesta } from '@malibu/contratos';
 import { api, ErrorApi, esSinConexion } from '../../comun/api/cliente.js';
 import { Icono } from '../../comun/componentes/Icono.js';
@@ -23,7 +24,9 @@ function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
   const [usuario, setUsuario] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [bloqueoPin, setBloqueoPin] = useState(false);
+  /** El PIN es de los usuarios de playa: el administrador vuelve con su contraseña. */
+  const tienePin = operaSinConexion(yo.rol);
+  const [bloqueoPin, setBloqueoPin] = useState(!tienePin);
   const [enviando, setEnviando] = useState(false);
 
   /** Sin señal: solo el mismo usuario, con el verificador de este dispositivo. */
@@ -84,6 +87,7 @@ function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
 
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
+      if (bloqueoPin) return;
       if (/^\d$/.test(e.key) && !(e.target instanceof HTMLInputElement)) pulsar(e.key as '0');
       else if (e.key === 'Backspace' && !(e.target instanceof HTMLInputElement)) pulsar('borrar');
     };
@@ -117,7 +121,10 @@ function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
           <p className="text-sm text-slate-400">{NOMBRE_ROL[yo.rol]}</p>
         </div>
       )}
-      <div className="flex gap-3" aria-label={`${pin.length} de 6 dígitos`}>
+      <div
+        className={bloqueoPin ? 'hidden' : 'flex gap-3'}
+        aria-label={`${pin.length} de 6 dígitos`}
+      >
         {Array.from({ length: 6 }, (_, i) => (
           <span
             key={i}
@@ -158,37 +165,58 @@ function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
           ))}
         </div>
       )}
-      <div className="flex gap-4 text-sm">
-        <button
-          type="button"
-          onClick={() => {
-            setOtro(!otro);
-            setPin('');
-            setError(null);
-            setBloqueoPin(false);
-          }}
-          className="min-h-tactil px-3 text-cielo underline"
-        >
-          {otro ? 'Volver a mi usuario' : 'Cambiar de usuario'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void salir()}
-          className="min-h-tactil px-3 text-slate-400 underline"
-        >
-          Ingresar con contraseña
-        </button>
-      </div>
+      {tienePin ? (
+        <div className="flex gap-4 text-sm">
+          <button
+            type="button"
+            onClick={() => {
+              setOtro(!otro);
+              setPin('');
+              setError(null);
+              setBloqueoPin(false);
+            }}
+            className="min-h-tactil px-3 text-cielo underline"
+          >
+            {otro ? 'Volver a mi usuario' : 'Cambiar de usuario'}
+          </button>
+          {bloqueoPin ? null : (
+            <button
+              type="button"
+              onClick={() => void salir()}
+              className="min-h-tactil px-3 text-slate-400 underline"
+            >
+              Ingresar con contraseña
+            </button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** Envuelve la experiencia de playa con el bloqueo por inactividad. */
-export function BloqueoPin({ children }: { children: ReactNode }) {
-  const { bloqueado, desbloquear } = useInactividad();
+/**
+ * Envuelve la experiencia de playa con el bloqueo por inactividad. En la oficina (`vigilar` en falso) no
+ * cuenta la inactividad, pero un dispositivo que quedó bloqueado en la playa sigue pidiendo el PIN.
+ */
+export function BloqueoPin({
+  children,
+  vigilar = true,
+}: {
+  children: ReactNode;
+  vigilar?: boolean;
+}) {
+  const { bloqueado, desbloquear } = useInactividad({ vigilar });
+  // Si se abre ya bloqueado, la pantalla de abajo no se carga hasta que se desbloquee. Si se bloquea
+  // durante el uso, se conserva (para no perder un formulario a medias), pero sin foco ni teclado.
+  const mostrada = useRef(!bloqueado);
+  if (!bloqueado) mostrada.current = true;
   return (
     <>
-      {children}
+      {mostrada.current ? (
+        <div className="contents" {...(bloqueado ? { inert: '' } : {})}>
+          {children}
+        </div>
+      ) : null}
       {bloqueado ? <PantallaBloqueo alDesbloquear={desbloquear} /> : null}
     </>
   );
