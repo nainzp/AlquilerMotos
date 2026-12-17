@@ -42,7 +42,7 @@ pnpm dev
 
 ## 3. Escenarios de validación
 
-Las ocho e2e (flujos A, B y C, alertas, sin conexión, reloj, volumen y descuadre) comparten la jornada del día y cierran o reabren la caja. Para correrlos en orden y en un entorno desechable, sin tocar la base de desarrollo:
+Las diez e2e (flujos A, B y C, tablero, alertas, sin conexión, reloj, volumen, descuadre y reportes) comparten la jornada del día y cierran o reabren la caja. Para correrlos en orden y en un entorno desechable, sin tocar la base de desarrollo:
 
 ```powershell
 pnpm e2e:local
@@ -59,7 +59,7 @@ pnpm e2e:local
 | V-7 | Cierre del día (flujo B) | `pnpm e2e -- flujo-b` | Con la jornada del ejemplo 2 y 3: precio real $16.500 → iniciar cierre → arqueo cuadrado → firmas JP, SEC y aprobación ADM → jornada `cerrada`, liquidación «Definitiva v1», PDF del cierre y del dueño generados | CP-02, CP-06, CP-17, RF-042 a RF-045 |
 | V-8 | Descuadre | `pnpm e2e -- descuadre` | Efectivo $5.000 por debajo: no pasa a firma sin la novedad de descuadre con responsable; con ella aprobada, «conciliada con novedades» | CP-07 |
 | V-9 | Corrección tras el cierre (flujo C) | `pnpm e2e -- flujo-c` | Reapertura con motivo y contraseña, tanqueo de 6 a 5 galones, nueva aprobación: v2 con los deltas de CP-18; v1 consultable; firma del motorista invalidada | CP-18, RF-038 |
-| V-10 | Coherencia de reportes | `pnpm --filter @malibu/api test -- reportes` | Pantalla O-11, PDF del cierre, Excel y PDF del dueño con totales idénticos, al peso | CP-14 |
+| V-10 | Coherencia de reportes | `pnpm --filter @malibu/api test -- reportes`; `pnpm e2e:local tablero` (RF-046 y RF-047 en ≤ 2 s) | Pantalla O-11, PDF del cierre, Excel y PDF del dueño con totales idénticos, al peso | CP-14 |
 | V-11 | Vigencia de parámetros | `pnpm --filter @malibu/api test -- vigencias` | `empresa.porcentaje` 25 % desde mañana: hoy se liquida al 20 %, mañana al 25 % | CP-19 |
 | V-12 | Dron | `pnpm e2e -- dron` | Registro de $300.000 en efectivo: empresa $60.000, operador $240.000, esperado de efectivo +$300.000 | CP-20 |
 | V-13 | Uso en exteriores y accesibilidad | `pnpm e2e -- accesibilidad` | M-02, M-04, M-05 y M-06 en alto contraste con contraste ≥ 7:1 en cifras y estados; objetivos táctiles ≥ 48 px; axe-core sin violaciones AA | CP-22, RNF-09, RNF-10 |

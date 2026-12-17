@@ -201,7 +201,7 @@ export default function Caja() {
                             <input
                               id={`contado-${id}`}
                               inputMode="numeric"
-                              className={`cifra w-32 rounded-lg text-right text-sm ${errores[id] ? 'border-rose-400' : 'border-slate-200'}`}
+                              className={`cifra w-32 rounded-lg text-right text-sm ${errores[id] ? 'border-rose-500' : 'border-campo'}`}
                               value={f.contado}
                               placeholder={m.con_movimiento ? '0' : '—'}
                               aria-invalid={Boolean(errores[id])}
@@ -309,7 +309,7 @@ export default function Caja() {
                     id="observaciones"
                     rows={3}
                     maxLength={1000}
-                    className="block w-full rounded-lg border-slate-200 text-sm"
+                    className="block w-full rounded-lg border-campo text-sm"
                     value={observaciones}
                     onChange={(e) => setObservaciones(e.target.value)}
                   />
@@ -486,7 +486,7 @@ function PanelDescuadre({
           id="descripcion"
           rows={4}
           maxLength={1000}
-          className={`mt-1 block w-full rounded-lg text-sm ${errores.descripcion ? 'border-rose-400' : 'border-slate-200'}`}
+          className={`mt-1 block w-full rounded-lg text-sm ${errores.descripcion ? 'border-rose-500' : 'border-campo'}`}
           value={descripcion}
           onChange={(e) => setDescripcion(e.target.value)}
         />

@@ -40,6 +40,7 @@ import {
 } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { motosDeJornada } from '../servicios/lectura.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { dispositivoRegistrado, MOTO_NO_DISPONIBLE } from '../servicios/reglas.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
@@ -154,6 +155,7 @@ export class GasolinaService {
     private readonly unidad: UnidadDeTrabajo,
     private readonly eventos: EventosOperacion,
     private readonly cambios: CambiosLiquidacion,
+    private readonly notificaciones: NotificacionesService,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -263,7 +265,17 @@ export class GasolinaService {
     }
     await this.cambios.registrar(j.id);
     await this.eventos.moto(j.id, e.moto_id);
-    return { tanqueo: await this.tanqueo(e.id), creado: true };
+    const tanqueo = await this.tanqueo(e.id);
+    await this.notificaciones.crear({
+      rol_destino: 'jefe_playa',
+      tipo: 'tanqueo_por_aprobar',
+      titulo: `Tanqueo por aprobar · ${jm.nombre}`,
+      cuerpo: `${tanqueo.registrado_por.nombre ?? 'El equipo de playa'} registró ${Number(e.galones)} galones.`,
+      enlace: '/admin/gasolina',
+      datos: { tanqueo_id: e.id },
+      jornada_id: j.id,
+    });
+    return { tanqueo, creado: true };
   }
 
   async listarTanqueos(

@@ -3,7 +3,7 @@
 // respuesta real contra el esquema. Un endpoint nuevo sin ejemplo aquí hace fallar la prueba: se vuelve
 // a correr al cerrar cada historia (plan.md, apps/api/test/contrato/).
 import { createHash, randomUUID } from 'node:crypto';
-import type { Response } from 'supertest';
+import request, { type Response } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { type Rol, SinContenido } from '@malibu/contratos';
@@ -24,6 +24,7 @@ import {
   ingresar,
   levantarEntorno,
 } from '../apoyo/entorno.js';
+import { binario } from '../apoyo/cierre.js';
 import { type Ruta, rutasRegistradas as rutasDeLaApp } from '../apoyo/rutas.js';
 import {
   apertura as cuerpoApertura,
@@ -711,6 +712,10 @@ const laDefinitiva = () =>
     );
     const id = rows[0]!.id;
     await e.db.query(
+      `INSERT INTO alquiler.jornada_moto (jornada_id, moto_id, gasolina_inicial_pct) VALUES ($1, $2, 80)`,
+      [id, fl.motos[0]!.id],
+    );
+    await e.db.query(
       `INSERT INTO alquiler.servicio (id, jornada_id, moto_id, plan_tarifa_id, minutos_contratados,
          valor_plan, valor_minuto, motorista_id)
        VALUES ($1, $2, $3, $4, 60, 400000, 8000, $5)`,
@@ -865,14 +870,6 @@ async function cierreHasta(
   );
   return id;
 }
-
-/** Recibe el cuerpo binario (PDF) como bytes. */
-const binario = (res: Response, cb: (err: Error | null, body: unknown) => void) => {
-  const flujo = res as unknown as NodeJS.ReadableStream;
-  const partes: Buffer[] = [];
-  flujo.on('data', (c: Buffer) => partes.push(c));
-  flujo.on('end', () => cb(null, Buffer.concat(partes)));
-};
 
 const EJEMPLOS_HISTORIA_5: Record<string, () => Promise<Response>> = {
   'GET /jornadas/:id/caja': async () =>
@@ -1040,6 +1037,148 @@ const EJEMPLOS_HISTORIA_6: Record<string, () => Promise<Response>> = {
 };
 
 /** Llamada de ejemplo de cada endpoint con un rol permitido. */
+/** Jornada cerrada de ayer, con el dueño de la primera moto de la flota. */
+async function cerradaDeAyer(): Promise<{ id: string; dueno_id: string }> {
+  await laDefinitiva();
+  const { rows } = await e.db.query<{ id: string; dueno_id: string }>(
+    `SELECT j.id, m.dueno_id FROM alquiler.jornada j, alquiler.moto m
+     WHERE j.fecha = $1 AND m.id = $2`,
+    [fechaLocal(-1), (await laFlota()).motos[0]!.id],
+  );
+  return rows[0]!;
+}
+
+/** Sesión de un usuario vinculado al dueño de la flota de ejemplo. */
+async function comoDuenoDeLaFlota(duenoId: string): Promise<Record<string, string>> {
+  const u = await crearUsuario(e.db, 'dueno');
+  await e.db.query(`UPDATE alquiler.dueno SET usuario_id = NULL WHERE id = $1`, [u.duenoId]);
+  await e.db.query(`UPDATE alquiler.dueno SET usuario_id = $1 WHERE id = $2`, [u.id, duenoId]);
+  return { Authorization: `Bearer ${(await ingresar(e, u)).token}` };
+}
+
+const notificar = async (usuarioId: string): Promise<string> => {
+  const { rows } = await e.db.query<{ id: string }>(
+    `INSERT INTO alquiler.notificacion (usuario_id, tipo, titulo)
+     VALUES ($1, 'aviso', 'Ejemplo') RETURNING id`,
+    [usuarioId],
+  );
+  return rows[0]!.id;
+};
+
+const suscripcionPush = {
+  endpoint: 'https://fcm.googleapis.com/fcm/send/ejemplo',
+  keys: { p256dh: 'BPublica', auth: 'secreto' },
+};
+let conPush: Promise<{ http: Entorno['http']; auth: Record<string, string> }> | null = null;
+/** La suscripción exige las claves VAPID: otra aplicación que sí las tiene. */
+const laAppConPush = () =>
+  (conPush ??= (async () => {
+    const app = await e.otraApp({ VAPID_PUBLICA: 'publica', VAPID_PRIVADA: 'privada' });
+    const http = () => request(app.getHttpServer());
+    const { token } = await ingresar({ http }, await crearUsuario(e.db, 'jefe_playa'));
+    return { http, auth: { Authorization: `Bearer ${token}` } };
+  })());
+
+const EJEMPLOS_HISTORIA_7: Record<string, () => Promise<Response>> = {
+  'GET /tablero': async () => {
+    await laJornada();
+    return e
+      .http()
+      .get('/api/v1/tablero')
+      .set(await como('secretaria'));
+  },
+  'GET /jornadas/:id/reportes/resumen.pdf': async () =>
+    e
+      .http()
+      .get(`/api/v1/jornadas/${await jornadaId()}/reportes/resumen.pdf`)
+      .set(await como('jefe_playa'))
+      .buffer(true)
+      .parse(binario),
+  'GET /jornadas/:id/reportes/resumen.xlsx': async () =>
+    e
+      .http()
+      .get(`/api/v1/jornadas/${await jornadaId()}/reportes/resumen.xlsx`)
+      .set(await como('secretaria'))
+      .buffer(true)
+      .parse(binario),
+  'POST /jornadas/:id/reportes/duenos/:dueno_id/enlace': async () => {
+    const j = await cerradaDeAyer();
+    return e
+      .http()
+      .post(`/api/v1/jornadas/${j.id}/reportes/duenos/${j.dueno_id}/enlace`)
+      .set(await como('secretaria'));
+  },
+  'POST /reportes/:tipo': async () =>
+    e
+      .http()
+      .post('/api/v1/reportes/ventas-moto-dia')
+      .set(await como('secretaria'))
+      .send({ desde: fechaLocal(-7), hasta: fechaLocal(), formato: 'xlsx' })
+      .buffer(true)
+      .parse(binario),
+  'GET /reportes/trabajos/:id': async () => {
+    const s = await conSesion(e, 'secretaria');
+    const { rows } = await e.db.query<{ id: string }>(
+      `INSERT INTO alquiler.trabajo_reporte (usuario_id, tipo, solicitud)
+       VALUES ($1, 'novedades', '{}') RETURNING id`,
+      [s.id],
+    );
+    return e.http().get(`/api/v1/reportes/trabajos/${rows[0]!.id}`).set(s.auth);
+  },
+  'GET /reportes/exportaciones': async () => {
+    const auth = await como('secretaria');
+    await e.http().get('/api/v1/motos?formato=xlsx').set(auth);
+    return e.http().get('/api/v1/reportes/exportaciones').set(auth);
+  },
+  'GET /notificaciones': async () => {
+    const u = await conSesion(e, 'dueno');
+    await notificar(u.id);
+    return e.http().get('/api/v1/notificaciones').set(u.auth);
+  },
+  'POST /notificaciones/leer': async () =>
+    e
+      .http()
+      .post('/api/v1/notificaciones/leer')
+      .set(await como('motorista')),
+  'POST /notificaciones/:id/leer': async () => {
+    const u = await conSesion(e, 'motorista');
+    return e
+      .http()
+      .post(`/api/v1/notificaciones/${await notificar(u.id)}/leer`)
+      .set(u.auth);
+  },
+  'GET /notificaciones/push': async () =>
+    e
+      .http()
+      .get('/api/v1/notificaciones/push')
+      .set(await como('planillero')),
+  'POST /notificaciones/suscripcion': async () => {
+    const { http, auth } = await laAppConPush();
+    return http().post('/api/v1/notificaciones/suscripcion').set(auth).send(suscripcionPush);
+  },
+  'DELETE /notificaciones/suscripcion': async () => {
+    const { http, auth } = await laAppConPush();
+    return http()
+      .delete('/api/v1/notificaciones/suscripcion')
+      .set(auth)
+      .send({ endpoint: suscripcionPush.endpoint });
+  },
+  'GET /dueno/resumen': async () => {
+    const j = await cerradaDeAyer();
+    return e
+      .http()
+      .get(`/api/v1/dueno/resumen?mes=${fechaLocal(-1).slice(0, 7)}`)
+      .set(await comoDuenoDeLaFlota(j.dueno_id));
+  },
+  'GET /dueno/liquidaciones/:jornada_id': async () => {
+    const j = await cerradaDeAyer();
+    return e
+      .http()
+      .get(`/api/v1/dueno/liquidaciones/${j.id}`)
+      .set(await comoDuenoDeLaFlota(j.dueno_id));
+  },
+};
+
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
   'GET /salud': () => e.http().get('/api/v1/salud'),
   'POST /auth/ingresar': async () => {
@@ -1085,6 +1224,7 @@ const EJEMPLOS: Record<string, () => Promise<Response>> = {
   ...EJEMPLOS_HISTORIA_4,
   ...EJEMPLOS_HISTORIA_5,
   ...EJEMPLOS_HISTORIA_6,
+  ...EJEMPLOS_HISTORIA_7,
 };
 
 async function archivoSolicitado() {

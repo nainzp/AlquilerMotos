@@ -17,3 +17,25 @@ export function sumarDias(fecha: string, dias: number): string {
   d.setUTCDate(d.getUTCDate() + dias);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * Hora local del negocio escrita como si fuera UTC. Excel no guarda la zona: una celda de fecha muestra lo
+ * que reciba, así que el instante se convierte antes.
+ */
+export function instanteLocal(zona: string, instante: Date): Date {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: zona,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(instante)
+      .map((x) => [x.type, Number(x.value)]),
+  );
+  return new Date(Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!));
+}

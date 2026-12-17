@@ -1,7 +1,7 @@
 // Estado de un listado paginado con búsqueda y filtro de estado, y la exportación a Excel.
 import { useState } from 'react';
-import { api } from '../../comun/api/cliente.js';
 import type { TamanoPagina } from '../../comun/componentes/Tabla.js';
+import { descargarArchivo } from '../../comun/descargas.js';
 import { consulta, type FiltroEstado } from './formularios.js';
 
 export function useListado(estadoInicial: FiltroEstado = 'activos') {
@@ -45,13 +45,5 @@ export function useListado(estadoInicial: FiltroEstado = 'activos') {
 
 /** Descarga la exportación del listado con los mismos filtros. */
 export async function exportar(ruta: string, filtros: Record<string, string | null | undefined>) {
-  const { blob, nombre } = await api.descargar(
-    `${ruta}${consulta({ ...filtros, formato: 'xlsx' })}`,
-  );
-  const url = URL.createObjectURL(blob);
-  const enlace = document.createElement('a');
-  enlace.href = url;
-  enlace.download = nombre;
-  enlace.click();
-  URL.revokeObjectURL(url);
+  await descargarArchivo(`${ruta}${consulta({ ...filtros, formato: 'xlsx' })}`);
 }

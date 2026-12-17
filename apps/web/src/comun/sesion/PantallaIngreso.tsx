@@ -58,7 +58,7 @@ export function PantallaIngreso() {
         <label className="block text-sm font-medium text-slate-700">
           Usuario
           <input
-            className="mt-1 w-full rounded-lg border-slate-300 text-base"
+            className="mt-1 w-full rounded-lg border-campo text-base"
             autoComplete="username"
             autoCapitalize="none"
             required
@@ -69,7 +69,7 @@ export function PantallaIngreso() {
         <label className="mt-4 block text-sm font-medium text-slate-700">
           Contraseña
           <input
-            className="mt-1 w-full rounded-lg border-slate-300 text-base"
+            className="mt-1 w-full rounded-lg border-campo text-base"
             type={mostrar ? 'text' : 'password'}
             autoComplete="current-password"
             required
@@ -80,7 +80,7 @@ export function PantallaIngreso() {
         <label className="mt-2 inline-flex items-center gap-2 text-sm text-slate-600">
           <input
             type="checkbox"
-            className="rounded border-slate-300 text-primario"
+            className="rounded border-campo text-primario"
             checked={mostrar}
             onChange={(e) => setMostrar(e.target.checked)}
           />

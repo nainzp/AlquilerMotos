@@ -2,6 +2,12 @@
 // en el código (principio VI).
 import { z } from 'zod';
 
+/** Una variable escrita sin valor en el `.env` cuenta como ausente. */
+const opcional = z
+  .string()
+  .optional()
+  .transform((v) => v?.trim() || undefined);
+
 const Esquema = z.object({
   DATABASE_URL: z.string().min(1),
   JWT_CLAVE: z.string().min(32, 'JWT_CLAVE debe tener al menos 32 caracteres'),
@@ -18,6 +24,10 @@ const Esquema = z.object({
   TRABAJOS_DESACTIVADOS: z.enum(['true', 'false']).default('false'),
   /** Navegador para los PDF (RF-045); sin él, el de Playwright, Chrome o Edge. */
   PDF_NAVEGADOR: z.string().optional(),
+  /** Avisos push (SRS 9.5): sin las dos claves quedan apagados. Contacto: `mailto:` o `https://`. */
+  VAPID_PUBLICA: opcional,
+  VAPID_PRIVADA: opcional,
+  VAPID_CONTACTO: opcional,
   NODE_ENV: z.string().default('development'),
   /** Límites por minuto (R-18): inicio de sesión por IP y resto de la API por usuario. */
   LIMITE_INGRESO_MIN: z.coerce.number().int().positive().default(10),

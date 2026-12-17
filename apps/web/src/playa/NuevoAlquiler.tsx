@@ -140,7 +140,7 @@ export default function NuevoAlquiler() {
             min={0}
             max={480}
             aria-label="Minutos adicionales"
-            className="cifra min-h-tactil w-24 rounded-lg border-slate-200 text-center"
+            className="cifra min-h-tactil w-24 rounded-lg border-campo text-center"
             value={adicionales}
             onChange={(e) =>
               setAdicionales(Math.min(480, Math.max(0, Math.trunc(Number(e.target.value) || 0))))
@@ -174,7 +174,7 @@ export default function NuevoAlquiler() {
         <input
           aria-label="Nombre del cliente"
           placeholder="Nombre"
-          className="min-h-tactil w-full rounded-lg border-slate-200"
+          className="min-h-tactil w-full rounded-lg border-campo"
           value={cliente.nombre}
           maxLength={120}
           onChange={(e) => setCliente({ ...cliente, nombre: e.target.value })}
@@ -184,7 +184,7 @@ export default function NuevoAlquiler() {
             aria-label="Teléfono del cliente"
             placeholder="Teléfono (10 dígitos)"
             inputMode="tel"
-            className="min-h-tactil flex-1 rounded-lg border-slate-200"
+            className="min-h-tactil flex-1 rounded-lg border-campo"
             value={cliente.telefono}
             maxLength={10}
             onChange={(e) =>
@@ -193,7 +193,7 @@ export default function NuevoAlquiler() {
           />
           <select
             aria-label="Personas"
-            className="min-h-tactil rounded-lg border-slate-200"
+            className="min-h-tactil rounded-lg border-campo"
             value={cliente.personas}
             onChange={(e) => setCliente({ ...cliente, personas: Number(e.target.value) })}
           >

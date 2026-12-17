@@ -9,6 +9,7 @@ import { exigirPermiso } from '../../comun/alcance.js';
 import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import type { Modulo } from '../../comun/permisos.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
+import { fechaLocal, instanteLocal } from '../../comun/fecha.js';
 
 export type TipoColumna = 'texto' | 'monto' | 'numero' | 'decimal' | 'instante';
 
@@ -29,10 +30,13 @@ const FORMATOS: Partial<Record<TipoColumna, string>> = {
   instante: 'yyyy-mm-dd hh:mm:ss',
 };
 
+/** Zona del negocio (R-06): las horas del Excel son las de la playa, no las del servidor. */
+const ZONA = process.env.TZ_NEGOCIO || 'America/Bogota';
+
 function celda(valor: unknown, tipo: TipoColumna): ExcelJS.CellValue {
   if (valor === null || valor === undefined || valor === '') return null;
   if (tipo === 'monto' || tipo === 'numero' || tipo === 'decimal') return Number(valor);
-  if (tipo === 'instante') return new Date(String(valor));
+  if (tipo === 'instante') return instanteLocal(ZONA, new Date(String(valor)));
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
   return String(valor);
 }
@@ -78,9 +82,14 @@ export async function exportarListado<T>(opciones: {
   await registrarEventoSeguridad(opciones.bd, {
     tipo: 'exportacion',
     usuarioId: opciones.usuario.id,
-    detalle: { listado: opciones.listado, filtros: opciones.filtros, filas: filas.length },
+    detalle: {
+      listado: opciones.listado,
+      formato: 'xlsx',
+      filtros: opciones.filtros,
+      filas: filas.length,
+    },
   });
-  const fecha = new Date().toISOString().slice(0, 10);
+  const fecha = fechaLocal(ZONA);
   opciones.res.setHeader(
     'Content-Disposition',
     `attachment; filename="${opciones.listado}-${fecha}.xlsx"`,

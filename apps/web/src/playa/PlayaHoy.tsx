@@ -10,21 +10,14 @@ import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
 import { useEnLinea } from '../comun/conexion.js';
 import { formatearFecha } from '../comun/formato.js';
 import { useSesion } from '../comun/sesion/ContextoSesion.js';
+import { FiltroDeMotos } from './componentes/FiltroDeMotos.js';
 import { SoloConSenal } from './componentes/SinConexion.js';
 import { TarjetaMoto } from './componentes/TarjetaMoto.js';
 import { useAhora } from './hooks/useCronometro.js';
 import { useAlertas } from './hooks/useAlertas.js';
 import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
 import { useMarcas } from './hooks/useMarcas.js';
-import { estadoCronometro, type FiltroMotos, pasaFiltro, servicioDeTarjeta } from './logica.js';
-
-const FILTROS: { valor: FiltroMotos; texto: string }[] = [
-  { valor: 'todas', texto: 'Todas' },
-  { valor: 'disponible', texto: 'Disponibles' },
-  { valor: 'en_agua', texto: 'En el agua' },
-  { valor: 'por_vencer', texto: 'Por vencer' },
-  { valor: 'mantenimiento', texto: 'Mantenimiento' },
-];
+import { type FiltroMotos, pasaFiltro, tarjetasDe } from './logica.js';
 
 export default function PlayaHoy() {
   const { tienePermiso } = useSesion();
@@ -78,14 +71,7 @@ export default function PlayaHoy() {
     );
   }
 
-  const tarjetas = estado.motos.map((moto) => {
-    const servicio = servicioDeTarjeta(moto, servicios);
-    const tono =
-      servicio?.estado === 'en_agua' && servicio.salida_en
-        ? estadoCronometro(servicio.salida_en, servicio.minutos_contratados, ahora, previos).tono
-        : null;
-    return { moto, servicio, tono };
-  });
+  const tarjetas = tarjetasDe(estado, ahora, previos);
   const visibles = tarjetas.filter((t) => pasaFiltro(filtro, t.moto, t.tono));
   const puedeMarcar = tienePermiso('M09', 'C');
   const puedeCobrar = tienePermiso('M08', 'C');
@@ -96,26 +82,7 @@ export default function PlayaHoy() {
         <h1 className="text-lg font-semibold">Playa hoy</h1>
         <span className="text-sm text-slate-500">{formatearFecha(estado.jornada.fecha)}</span>
       </div>
-      <div
-        className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1"
-        role="group"
-        aria-label="Filtrar motos"
-      >
-        {FILTROS.map((f) => {
-          const cuantas = tarjetas.filter((t) => pasaFiltro(f.valor, t.moto, t.tono)).length;
-          return (
-            <button
-              key={f.valor}
-              type="button"
-              aria-pressed={filtro === f.valor}
-              onClick={() => setFiltro(f.valor)}
-              className={`min-h-[40px] shrink-0 rounded-full border px-3 text-sm ${filtro === f.valor ? 'border-primario bg-sky-50 font-semibold text-primario' : 'border-slate-200 bg-white text-slate-600'}`}
-            >
-              {f.texto} <span className="cifra">{cuantas}</span>
-            </button>
-          );
-        })}
-      </div>
+      <FiltroDeMotos tarjetas={tarjetas} valor={filtro} alCambiar={setFiltro} />
 
       {visibles.length === 0 ? (
         <EstadoVacio icono="filter_alt_off" titulo="Ninguna moto en este filtro" />
@@ -128,11 +95,11 @@ export default function PlayaHoy() {
               servicio={servicio}
               pendiente={servicio !== null && pendientes.has(servicio.id)}
               minutosPrevios={previos}
-              acciones={puedeMarcar || puedeCobrar}
+              acciones={(accion) => (accion === 'cobrar' ? puedeCobrar : puedeMarcar)}
               alAbrir={(s) => navegar(`/playa/servicios/${s.id}`)}
               alAccion={(accion, s) => {
                 if (accion === 'cobrar') navegar(`/playa/servicios/${s.id}/cobro`);
-                else if (puedeMarcar) marcas.pedir(accion, s);
+                else marcas.pedir(accion, s);
               }}
             />
           ))}

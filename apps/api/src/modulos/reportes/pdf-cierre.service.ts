@@ -18,19 +18,13 @@ import { ROL_ETAPA } from '../cierre/verificacion.service.js';
 import { LiquidacionService } from '../liquidacion/liquidacion.service.js';
 import { plantillaCierre } from './plantillas/cierre.js';
 import { plantillaDueno } from './plantillas/dueno.js';
-
-/** Usuario técnico con el que se arma la liquidación completa del PDF (sin alcance propio). */
-const SISTEMA: UsuarioSesion = {
-  id: '00000000-0000-0000-0000-000000000000',
-  rol: 'administrador',
-  empleadoId: null,
-  duenoId: null,
-  sesionId: '',
-};
+import { SISTEMA } from './sistema.js';
 
 export interface PdfListo {
   bytes: Uint8Array;
   nombre: string;
+  fecha: string;
+  version: number;
 }
 
 @Injectable()
@@ -64,7 +58,7 @@ export class PdfCierreService {
     const clave = clavePdf.cierre(jornadaId, version);
     let bytes = await this.leer(clave);
     if (!bytes) bytes = await this.cierre(await this.datos(jornadaId, version));
-    return { bytes, nombre: `cierre-${fecha}-v${version}.pdf` };
+    return { bytes, nombre: `cierre-${fecha}-v${version}.pdf`, fecha, version };
   }
 
   /** `GET /jornadas/{id}/reportes/duenos/{dueno_id}.pdf`: la oficina, o el dueño el suyo. */
@@ -88,7 +82,12 @@ export class PdfCierreService {
       }
       bytes = await this.dueno(datos, duenoId);
     }
-    return { bytes, nombre: `liquidacion-${fecha}-v${version}-${duenoId.slice(0, 8)}.pdf` };
+    return {
+      bytes,
+      nombre: `liquidacion-${fecha}-v${version}-${duenoId.slice(0, 8)}.pdf`,
+      fecha,
+      version,
+    };
   }
 
   private async version(jornadaId: string, pedida?: number) {
@@ -130,8 +129,11 @@ export class PdfCierreService {
       bd
         .selectFrom('servicio as s')
         .innerJoin('moto as m', 'm.id', 's.moto_id')
+        .innerJoin('plan_tarifa as pt', 'pt.id', 's.plan_tarifa_id')
         .leftJoin('empleado as e', 'e.id', 's.motorista_id')
         .select([
+          's.moto_id',
+          'pt.nombre as plan',
           'm.nombre as moto',
           'e.nombre_completo as motorista',
           's.salida_en',
@@ -184,6 +186,8 @@ export class PdfCierreService {
       liquidacion,
       caja,
       servicios: servicios.map((s) => ({
+        moto_id: s.moto_id,
+        plan: s.plan,
         moto: s.moto,
         motorista: s.motorista,
         salida_en: s.salida_en,
@@ -270,6 +274,7 @@ export class PdfCierreService {
       zona: this.config.TZ_NEGOCIO,
       dueno,
       motos: d.liquidacion.por_moto.filter((m) => m.dueno.id === duenoId),
+      servicios: d.servicios,
       lineas: d.liquidacion.beneficiarios.filter(
         (l) => l.tipo === 'dueno' && l.beneficiario.id === duenoId,
       ),

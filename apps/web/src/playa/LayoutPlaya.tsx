@@ -3,6 +3,7 @@
 // sonido, PIN, versión y cierre de sesión). Pensado para < 640 px; entre 640 y 1023 px las tarjetas van en 2 columnas.
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { Campana } from '../comun/componentes/Campana.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { type EstadoConexion, IndicadorConexion } from '../comun/componentes/IndicadorConexion.js';
 import { useEnLinea } from '../comun/conexion.js';
@@ -46,13 +47,7 @@ export function LayoutPlaya({ children }: { children: ReactNode }) {
         >
           <IndicadorConexion estado={conexion} />
         </Link>
-        <button
-          type="button"
-          aria-label="Notificaciones"
-          className="flex min-h-tactil min-w-[48px] items-center justify-center rounded-lg text-slate-600"
-        >
-          <Icono nombre="notifications" />
-        </button>
+        <Campana />
       </header>
       {cercaDelLimite(vista) ? (
         <p role="alert" className="bg-amber-50 px-4 py-2 text-sm text-amber-800">

@@ -61,6 +61,11 @@ export function esSinConexion(error: unknown): boolean {
   );
 }
 
+export interface ArchivoDescargado {
+  blob: Blob;
+  nombre: string;
+}
+
 export interface OpcionesSolicitud<T> {
   cuerpo?: unknown;
   /** Esquema Zod de la respuesta: si se da, la respuesta se valida antes de devolverla. */
@@ -237,17 +242,37 @@ export class ClienteApi {
     return this.solicitar('PUT', ruta, { ...opciones, cuerpo });
   }
 
-  /** Descarga un archivo (exportación .xlsx o PDF) con la sesión y devuelve el blob y su nombre. */
-  async descargar(ruta: string): Promise<{ blob: Blob; nombre: string }> {
-    const opciones = { cabeceras: { Accept: '*/*' } };
-    let respuesta = await this.enviar('GET', ruta, opciones);
+  private async pedirArchivo(metodo: string, ruta: string, cuerpo?: unknown): Promise<Response> {
+    const opciones = { cabeceras: { Accept: '*/*' }, cuerpo };
+    let respuesta = await this.enviar(metodo, ruta, opciones);
     if (respuesta.status === 401 && this.token !== null && (await this.renovar())) {
-      respuesta = await this.enviar('GET', ruta, opciones);
+      respuesta = await this.enviar(metodo, ruta, opciones);
     }
     if (!respuesta.ok) throw await ClienteApi.error(respuesta);
+    return respuesta;
+  }
+
+  private static async archivo(respuesta: Response): Promise<ArchivoDescargado> {
     const disposicion = respuesta.headers.get('Content-Disposition') ?? '';
     const nombre = /filename="?([^";]+)"?/.exec(disposicion)?.[1] ?? 'descarga';
     return { blob: await respuesta.blob(), nombre };
+  }
+
+  /** Descarga un archivo (exportación .xlsx o PDF) con la sesión y devuelve el blob y su nombre. */
+  async descargar(ruta: string): Promise<ArchivoDescargado> {
+    return ClienteApi.archivo(await this.pedirArchivo('GET', ruta));
+  }
+
+  /** Pide un reporte: el archivo (200) o el trabajo que lo prepara en segundo plano (202, RNF-04). */
+  async generar<T>(
+    ruta: string,
+    cuerpo: unknown,
+    esquemaTrabajo: { parse: (valor: unknown) => T },
+  ): Promise<{ archivo: ArchivoDescargado } | { trabajo: T }> {
+    const respuesta = await this.pedirArchivo('POST', ruta, cuerpo);
+    return respuesta.status === 202
+      ? { trabajo: esquemaTrabajo.parse(await respuesta.json()) }
+      : { archivo: await ClienteApi.archivo(respuesta) };
   }
 }
 

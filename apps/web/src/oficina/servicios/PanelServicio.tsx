@@ -120,7 +120,7 @@ function ModalAnulacion({
           <textarea
             rows={3}
             maxLength={500}
-            className="mt-1 w-full rounded-lg border-slate-300 text-sm"
+            className="mt-1 w-full rounded-lg border-campo text-sm"
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
           />
@@ -135,7 +135,7 @@ function ModalAnulacion({
               aria-label="Usuario del administrador"
               placeholder="Usuario"
               autoComplete="off"
-              className="w-full rounded-lg border-slate-300 text-sm"
+              className="w-full rounded-lg border-campo text-sm"
               value={usuario}
               onChange={(e) => setUsuario(e.target.value)}
             />
@@ -144,7 +144,7 @@ function ModalAnulacion({
               placeholder="Contraseña"
               type="password"
               autoComplete="off"
-              className="w-full rounded-lg border-slate-300 text-sm"
+              className="w-full rounded-lg border-campo text-sm"
               value={contrasena}
               onChange={(e) => setContrasena(e.target.value)}
             />
@@ -212,7 +212,7 @@ function FormularioCobro({
       <div className="grid grid-cols-2 gap-2">
         <select
           aria-label="Medio de pago"
-          className="rounded-lg border-slate-200 text-sm"
+          className="rounded-lg border-campo text-sm"
           value={medioId}
           onChange={(e) => setMedioId(Number(e.target.value))}
         >
@@ -225,7 +225,7 @@ function FormularioCobro({
         <input
           aria-label="Valor"
           inputMode="numeric"
-          className="cifra rounded-lg border-slate-200 text-sm"
+          className="cifra rounded-lg border-campo text-sm"
           value={valor}
           onChange={(e) => setValor(e.target.value.replace(/[^\d]/g, ''))}
         />
@@ -235,7 +235,7 @@ function FormularioCobro({
           aria-label="Referencia"
           placeholder="Referencia"
           maxLength={60}
-          className="w-full rounded-lg border-slate-200 text-sm"
+          className="w-full rounded-lg border-campo text-sm"
           value={referencia}
           onChange={(e) => setReferencia(e.target.value)}
         />
@@ -304,7 +304,7 @@ function CambioPlan({
       <label className="block">
         Plan
         <select
-          className="mt-1 block w-full rounded-lg border-slate-200 text-sm"
+          className="mt-1 block w-full rounded-lg border-campo text-sm"
           value={planId}
           onChange={(e) => setPlanId(Number(e.target.value))}
         >
@@ -321,7 +321,7 @@ function CambioPlan({
           type="number"
           min={0}
           max={480}
-          className="cifra mt-1 block w-full rounded-lg border-slate-200 text-sm"
+          className="cifra mt-1 block w-full rounded-lg border-campo text-sm"
           value={adicionales}
           onChange={(e) =>
             setAdicionales(Math.min(480, Math.max(0, Math.trunc(Number(e.target.value) || 0))))
@@ -331,7 +331,7 @@ function CambioPlan({
       <label className="block">
         Moto
         <select
-          className="mt-1 block w-full rounded-lg border-slate-200 text-sm"
+          className="mt-1 block w-full rounded-lg border-campo text-sm"
           value={motoId}
           onChange={(e) => setMotoId(e.target.value)}
         >

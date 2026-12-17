@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { IngresoRespuesta, YoRespuesta } from '@malibu/contratos';
 import { api, esSinConexion } from '../api/cliente.js';
+import { reponerPush } from '../avisos.js';
 import { cuandoVuelva } from '../conexion.js';
 import { TiempoReal } from '../tiempo-real.js';
 import {
@@ -60,6 +61,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     await recordarSesion(yo);
     setSesion({ estado: 'activo', yo });
     setConToken(true);
+    void reponerPush(yo.id, yo.rol).catch(() => undefined);
     return yo;
   }, []);
 

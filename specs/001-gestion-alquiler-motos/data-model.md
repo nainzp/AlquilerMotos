@@ -24,7 +24,7 @@
 | D-13 | `sesion.familia_id UUID NOT NULL DEFAULT gen_random_uuid()` y `sesion.reemplazada_en TIMESTAMPTZ`, con índice parcial por familia vigente (migración `20261207000700`). | R-08 y CP-21 piden tokens de renovación rotativos que, si se reutiliza uno ya rotado, revoquen toda la familia; el DDL no permite saber qué tokens vienen del mismo ingreso ni cuáles ya se rotaron. |
 | D-14 | `archivo.confirmado_en TIMESTAMPTZ DEFAULT now()` (migración `20261207000800`): la solicitud de carga lo inserta en `NULL` (pendiente) y la confirmación lo fija tras verificar tamaño, SHA-256 y *magic bytes*. Los archivos que crea el Sistema (PDF) quedan confirmados al insertarse. | SRS 9.1 pide crear el archivo «en estado pendiente» al solicitar la carga, pero la tabla no tiene estado y `app_runtime` no puede borrar filas. Un archivo pendiente no se puede leer ni vincular. |
 | D-2 | Transición `liquidado → finalizado` en la reapertura (evento del Sistema), confirmada el 7-dic-2026 y anotada en RN-16 del SRS v1.3. No cambia el DDL; la reapertura cambia primero `jornada.estado` y después las firmas, las liquidaciones y los servicios (SRS 6.4). | RF-038, RN-16. |
-| D-11 | Migración propia, junto con las notificaciones *push*: `CREATE TABLE suscripcion_push (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id UUID NOT NULL REFERENCES usuario(id), dispositivo_id UUID NULL REFERENCES dispositivo(id), endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, activa BOOLEAN NOT NULL DEFAULT true, creada_en TIMESTAMPTZ NOT NULL DEFAULT now(), ultimo_envio_en TIMESTAMPTZ NULL)`, con el trigger `fn_auditar`. | SRS 9.5: Web Push opcional por usuario para JP y PLA (prioridad Media, candidata a la garantía). |
+| D-11 | Migración `20261216000300`, junto con las notificaciones *push*: `CREATE TABLE suscripcion_push (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), usuario_id UUID NOT NULL REFERENCES usuario(id), dispositivo_id UUID NULL REFERENCES dispositivo(id), endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, activa BOOLEAN NOT NULL DEFAULT true, creada_en TIMESTAMPTZ NOT NULL DEFAULT now(), ultimo_envio_en TIMESTAMPTZ NULL)`, con el trigger `fn_auditar`. | SRS 9.5: Web Push opcional por usuario para JP y PLA (prioridad Media, candidata a la garantía). |
 
 Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guardan en la auditoría (D-7). La huella SHA-256 de firmas y liquidaciones se calcula sobre JSON canónico RFC 8785 (D-5).
 
@@ -38,7 +38,7 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 | `dueno` | Propietario y beneficiario | `nombre_completo`, `tipo_documento` (CC, CE, NIT, PP), `numero_documento`, `telefono`, `banco`, `tipo_cuenta`, `numero_cuenta` | 1..N `moto` | Documento único por tipo; si hay banco, hay número de cuenta; no se inactiva con motos activas (RF-001). |
 | `empleado` | Jefe de playa, planillero(a), motorista o vendedor | `cargo`, documento, cuenta bancaria, `usuario_id` | Asignado en `jornada_moto`, `jornada`, `servicio` | Documento único; rol del usuario igual al cargo; no se inactiva si está asignado a una jornada abierta (RF-004). |
 | `sesion` | Token de renovación (hash) | `refresh_hash`, `expira_en`, `revocada_en`, `dispositivo_id` | N..1 `usuario` | 12 h playa, 8 h oficina, 30 días dueños; revocación en cascada por reutilización (RF-058, CP-21). |
-| `dispositivo` | PWA instalada | `id` (UUID del dispositivo), `nombre`, `ultimo_latido`, `pendientes` | 1..N `operacion_sync` | Latido cada 30 s en línea (RF-063). |
+| `dispositivo` | PWA instalada | `id` (UUID del dispositivo), `nombre`, `ultimo_latido`, `pendientes`, `pendientes_desde` | 1..N `operacion_sync` | Latido cada 30 s en línea (RF-063). |
 
 ### 3.2 Flota y configuración
 
@@ -84,6 +84,8 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 |---|---|---|
 | `archivo` | Metadatos de fotos, soportes y PDF | `clave_objeto` en el *bucket* privado, MIME permitido, ≤ 10 MB, SHA-256. Los PDF del cierre y por dueño no se regeneran. |
 | `dispositivo_confirmacion` | Pendientes de un dispositivo aceptados para cerrar | Única por jornada y dispositivo; `pendientes`, `motivo`, quién y cuándo. Si los pendientes aumentan, deja de valer (RF-042). |
+| `notificacion_lectura` | Quién leyó una notificación dirigida a un rol | Única por notificación y usuario. `notificacion.leida_en` queda para las de un solo usuario (RF-052). |
+| `trabajo_reporte` | Reporte por rango que se prepara en segundo plano | `estado` (`en_cola`, `en_proceso`, `listo`, `fallido`), la solicitud y la clave del archivo en el almacenamiento privado; solo lo consulta quien lo pidió (RNF-04). |
 | `operacion_sync` | Registro de cada operación recibida | El `id` es la clave de idempotencia del dispositivo; `resultado` (`aplicada`, `duplicada`, `conflicto`, `rechazada`); `detalle` con el error o el conflicto. |
 | `notificacion` | Centro de notificaciones | Destino por usuario o por rol; `leida_en`. |
 | `suscripcion_push` | Suscripción Web Push de un navegador (D-11) | Una por `endpoint`; se desactiva si el servicio de *push* responde 404 o 410. Solo JP y PLA, opcional por usuario. |

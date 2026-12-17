@@ -117,10 +117,13 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `GET /jornadas/{id}/reportes/resumen.{pdf|xlsx}` | ADM, SEC, JP | Preliminar con la marca «PRELIMINAR» | RF-049 |
 | `GET /jornadas/{id}/reportes/duenos/{dueno_id}.pdf` | ADM, SEC; DUE (p) | | RF-048 |
 | `POST /jornadas/{id}/reportes/duenos/{dueno_id}/enlace` | ADM, SEC | Enlace firmado de 7 días para compartir | RF-048, 9.5 |
-| `POST /reportes/{tipo}` | ADM, SEC | Rango y filtros; responde el archivo o, si tarda más de 30 s, un trabajo | RF-050, RNF-04 |
-| `GET /reportes/trabajos/{id}` | Quien lo pidió | Estado y enlace de descarga | RNF-04 |
+| `POST /reportes/{tipo}` | ADM, SEC | `{desde, hasta, formato, incluir_preliminar, moto_id?, empleado_id?, tipo_beneficiario?}`, hasta 366 días; `tipo`: `ventas-moto-dia`, `ventas-medio`, `pagos-beneficiario`, `fondo-mantenimiento`, `gasolina-moto`, `diferencia-gasolina`, `motoristas`, `novedades` o `descuadres`. Responde el archivo (200) o, si tarda más de 30 s, un trabajo (202) | RF-050, RNF-04 |
+| `GET /reportes/trabajos/{id}` | Quien lo pidió | Estado y enlace de descarga (15 min) | RNF-04 |
+| `GET /reportes/exportaciones` | ADM, SEC, JP | Últimas exportaciones del usuario y sus trabajos en segundo plano | O-15 |
 | `GET /tablero` | ADM, SEC, JP | KPIs, ventas por moto, medios de pago, motos en el agua, alertas, actividad | RF-046 |
-| `GET /notificaciones`, `POST /notificaciones/{id}/leer` | Todos | Por usuario y por rol | RF-052 |
+| `GET /notificaciones`, `POST /notificaciones/{id}/leer`, `POST /notificaciones/leer` | Todos | Las del usuario y las de su rol, de los últimos 30 días; cada usuario las lee por separado. Sin `{id}`, marca todas | RF-052 |
+| `GET /notificaciones/push` | Todos | `{clave_publica}`, o `null` si el servidor no tiene claves VAPID | SRS 9.5 |
+| `POST/DELETE /notificaciones/suscripcion` | JP, PLA | `{endpoint, keys: {p256dh, auth}}`; solo servicios de *push* de los navegadores; 409 `PUSH_NO_CONFIGURADO` sin claves | SRS 9.5 |
 
 ## 10. Archivos, sincronización, auditoría, dueño y salud
 

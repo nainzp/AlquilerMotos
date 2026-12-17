@@ -190,7 +190,7 @@ export default function Personal() {
         <label className="text-sm">
           <span className="text-slate-600">Cargo</span>
           <select
-            className="mt-1 block rounded-lg border-slate-200 text-sm"
+            className="mt-1 block rounded-lg border-campo text-sm"
             value={cargo}
             onChange={(e) => {
               setCargo(e.target.value);

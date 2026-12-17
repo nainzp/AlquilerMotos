@@ -234,4 +234,19 @@ describe('Reloj', () => {
     reloj.registrarMuestra(0, 0, new Date(100).toISOString());
     expect(reloj.desfaseMs).toBe(100);
   });
+
+  it('pide un reporte: recibe el archivo o el trabajo en segundo plano (202)', async () => {
+    const archivo = new Response('abc', {
+      status: 200,
+      headers: { 'Content-Disposition': 'attachment; filename="malibu-sky_novedades.pdf"' },
+    });
+    const { c, fetch } = cliente([archivo, json(202, { id: 't' })]);
+    const esquema = { parse: (v: unknown) => v as { id: string } };
+    const r = await c.generar('/reportes/novedades', { formato: 'pdf' }, esquema);
+    expect('archivo' in r && r.archivo.nombre).toBe('malibu-sky_novedades.pdf');
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe('{"formato":"pdf"}');
+    expect(await c.generar('/reportes/novedades', {}, esquema)).toEqual({ trabajo: { id: 't' } });
+  });
 });

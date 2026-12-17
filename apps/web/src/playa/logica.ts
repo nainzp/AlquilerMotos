@@ -1,6 +1,7 @@
 // T096 a T101 · Lógica pura de la operación de playa (probada en apps/web/test/playa.test.ts): estado
 // del cronómetro, avisos sonoros, acción de cada tarjeta, filtros de M-02 y líneas del cobro de M-05.
 import type {
+  EstadoJornadaActual,
   MedioPagoBreve,
   MotoJornada,
   ServicioRespuesta,
@@ -137,6 +138,27 @@ export function pasaFiltro(
     case 'mantenimiento':
       return moto.estado === 'mantenimiento' || moto.estado === 'fuera_servicio';
   }
+}
+
+/** Tarjetas de la jornada con su servicio y el tono de su cronómetro (M-02 y O-03). */
+export function tarjetasDe(
+  estado: Pick<EstadoJornadaActual, 'motos' | 'servicios'>,
+  ahoraMs: number,
+  minutosPrevios: number,
+) {
+  return estado.motos.map((moto) => {
+    const servicio = servicioDeTarjeta(moto, estado.servicios);
+    const tono =
+      servicio?.estado === 'en_agua' && servicio.salida_en
+        ? estadoCronometro(
+            servicio.salida_en,
+            servicio.minutos_contratados,
+            ahoraMs,
+            minutosPrevios,
+          ).tono
+        : null;
+    return { moto, servicio, tono };
+  });
 }
 
 // Venta de M-04 ------------------------------------------------------------------------------

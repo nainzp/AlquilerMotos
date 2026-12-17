@@ -56,7 +56,7 @@ export function FiltrosCatalogo({
         <span className="text-slate-600">Buscar</span>
         <input
           type="search"
-          className="mt-1 block w-full rounded-lg border-slate-200 text-sm"
+          className="mt-1 block w-full rounded-lg border-campo text-sm"
           placeholder={marcador}
           value={listado.busqueda}
           onChange={(e) => listado.setBusqueda(e.target.value)}
@@ -65,7 +65,7 @@ export function FiltrosCatalogo({
       <label className="text-sm">
         <span className="text-slate-600">Estado</span>
         <select
-          className="mt-1 block rounded-lg border-slate-200 text-sm"
+          className="mt-1 block rounded-lg border-campo text-sm"
           value={listado.estado}
           onChange={(e) => listado.setEstado(e.target.value as FiltroEstado)}
         >

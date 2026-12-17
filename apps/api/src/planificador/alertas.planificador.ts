@@ -1,7 +1,9 @@
 // T095 · Planificador de alertas del cronómetro (RF-019, R-13, D-8). Cada 15 s revisa los servicios en
 // el agua de las jornadas abiertas: emite `cronometro.alerta` «por_vencer» una vez y «vencido» al
-// cumplirse y luego como máximo una vez por minuto; al vencer, notifica al jefe de playa. La memoria
-// de la última alerta se reconstruye al arrancar desde `notificacion` (tipo «vencido»).
+// cumplirse y luego como máximo una vez por minuto; al vencer, notifica al jefe de playa y al
+// administrador, y por push a JP y PLA (T169). La memoria de la última alerta se reconstruye al arrancar
+// desde `notificacion` (tipo «vencido»). También avisa, una vez, de los dispositivos que llevan más de
+// 15 minutos con operaciones por enviar (RF-052, T162).
 import {
   Inject,
   Injectable,
@@ -14,6 +16,8 @@ import type { AlertaCronometro } from '@malibu/contratos';
 import { UnidadDeTrabajo } from '../bd/unidad-trabajo.js';
 import { CONFIG, type Configuracion } from '../config.js';
 import { NotificacionesService } from '../modulos/notificaciones/notificaciones.service.js';
+import { PushService } from '../modulos/notificaciones/push.service.js';
+import { dispositivosRezagados } from '../modulos/sync/rezagados.js';
 import { TiempoRealGateway } from '../tiempo-real/tiempo-real.gateway.js';
 import { alertaDe } from './alertas.js';
 
@@ -39,6 +43,7 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
   constructor(
     private readonly unidad: UnidadDeTrabajo,
     private readonly notificaciones: NotificacionesService,
+    private readonly push: PushService,
     private readonly tiempoReal: TiempoRealGateway,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
@@ -51,6 +56,7 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
       if (this.revisando) return;
       this.revisando = true;
       this.revisar()
+        .then(() => this.revisarDispositivos())
         .catch((error: unknown) => this.registro.error(error))
         .finally(() => (this.revisando = false));
     }, INTERVALO_MS);
@@ -138,16 +144,69 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
     servicioId: string,
     moto: string,
   ): Promise<void> {
-    await this.unidad.ejecutar({}, () =>
-      this.notificaciones.crear({
-        rol_destino: 'jefe_playa',
-        tipo: 'vencido',
-        titulo: `${moto}: tiempo vencido`,
-        cuerpo: `El servicio de ${moto} cumplió el tiempo contratado y no ha registrado la llegada.`,
-        enlace: `/playa/servicios/${servicioId}`,
-        datos: { servicio_id: servicioId },
-        jornada_id: jornadaId,
-      }),
-    );
+    const titulo = `${moto}: tiempo vencido`;
+    const cuerpo = `El servicio de ${moto} cumplió el tiempo contratado y no ha registrado la llegada.`;
+    const enPlaya = `/playa/servicios/${servicioId}`;
+    await this.unidad.ejecutar({}, async () => {
+      for (const [rol_destino, enlace] of [
+        ['jefe_playa', enPlaya],
+        ['administrador', '/admin/operacion'],
+      ] as const) {
+        await this.notificaciones.crear({
+          rol_destino,
+          tipo: 'vencido',
+          titulo,
+          cuerpo,
+          enlace,
+          datos: { servicio_id: servicioId },
+          jornada_id: jornadaId,
+        });
+      }
+      this.push.avisar({ titulo, cuerpo, enlace: enPlaya, etiqueta: `vencido-${servicioId}` });
+    });
+  }
+
+  /**
+   * SRS 7.7: dispositivos con operaciones por enviar desde hace más de 15 minutos. Se avisa una vez por
+   * cada racha de pendientes. Devuelve los avisados (para las pruebas).
+   */
+  async revisarDispositivos(ahora = new Date()): Promise<string[]> {
+    const bd = this.unidad.bd;
+    const jornadas = await bd
+      .selectFrom('jornada')
+      .select('id')
+      .where('estado', '<>', 'cerrada')
+      .execute();
+    const avisados: string[] = [];
+    for (const j of jornadas) {
+      for (const d of await dispositivosRezagados(bd, j.id, ahora)) {
+        const desde = new Date(d.pendientes_desde).toISOString();
+        const previo = await bd
+          .selectFrom('notificacion')
+          .select('id')
+          .where('tipo', '=', 'dispositivo_rezagado')
+          .where(sql<boolean>`datos->>'dispositivo_id' = ${d.id} AND datos->>'desde' = ${desde}`)
+          .limit(1)
+          .executeTakeFirst();
+        if (previo) continue;
+        await this.unidad.ejecutar({}, async () => {
+          for (const rol_destino of ['jefe_playa', 'administrador'] as const) {
+            await this.notificaciones.crear({
+              rol_destino,
+              tipo: 'dispositivo_rezagado',
+              titulo: `${d.nombre}: sin sincronizar`,
+              cuerpo: `Tiene ${d.pendientes} ${
+                d.pendientes === 1 ? 'operación' : 'operaciones'
+              } por enviar desde hace más de 15 minutos.`,
+              enlace: '/admin/operacion',
+              datos: { dispositivo_id: d.id, desde },
+              jornada_id: j.id,
+            });
+          }
+        });
+        avisados.push(d.id);
+      }
+    }
+    return avisados;
   }
 }

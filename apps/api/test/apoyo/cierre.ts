@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'supertest';
 import { expect } from 'vitest';
-import type { Entorno } from './entorno.js';
+import { CLAVE_PRUEBA, type Entorno } from './entorno.js';
 import { type Flota, medio, type Planes, type Sesion, subirArchivo } from './operacion.js';
 
 export interface Medios {
@@ -171,3 +171,62 @@ export async function arqueo(
       ],
     });
 }
+
+/** Cierra la jornada con la caja cuadrada: arqueo, firmas del jefe y la secretaria, y aprobación. */
+export async function cerrarJornada(
+  e: Entorno,
+  jornadaId: string,
+  m: Medios,
+  s: { jefe: Sesion; sec: Sesion; adm: Sesion },
+): Promise<void> {
+  const ruta = (r: string) => `/api/v1/jornadas/${jornadaId}${r}`;
+  const ok = (r: Response) => expect(r.status, JSON.stringify(r.body)).toBe(200);
+  const v = async (quien: Sesion) =>
+    (await e.http().get(ruta('/cierre/verificacion')).set(quien.auth)).body as {
+      hash_resumen: string;
+      jornada: { version: number };
+    };
+  const { version } = (await v(s.sec)).jornada;
+  ok(await e.http().post(ruta('/cierre/iniciar')).set(s.sec.auth).send({ version }));
+  const caja = (await e.http().get(ruta('/caja')).set(s.sec.auth)).body as {
+    medios: { medio_pago: { id: number }; esperado: string }[];
+  };
+  const esperado = (id: number) =>
+    caja.medios.find((x) => x.medio_pago.id === id)?.esperado ?? '0.00';
+  ok(
+    await arqueo(e, s.sec, jornadaId, m, {
+      efectivo: esperado(m.efectivo),
+      nequi: esperado(m.nequi),
+      datafono: esperado(m.datafono),
+    }),
+  );
+  for (const [quien, etapa] of [
+    [s.jefe, 'revision_jefe'],
+    [s.sec, 'conciliacion'],
+  ] as const) {
+    const { hash_resumen } = await v(quien);
+    ok(
+      await e
+        .http()
+        .post(ruta('/cierre/firmas'))
+        .set(quien.auth)
+        .send({ etapa, credencial: { contrasena: CLAVE_PRUEBA }, hash_resumen }),
+    );
+  }
+  const { hash_resumen } = await v(s.adm);
+  ok(
+    await e
+      .http()
+      .post(ruta('/cierre/aprobar'))
+      .set(s.adm.auth)
+      .send({ contrasena: CLAVE_PRUEBA, hash_resumen }),
+  );
+}
+
+/** Recibe un archivo (PDF o Excel) como bytes: `.buffer(true).parse(binario)`. */
+export const binario = (res: Response, cb: (err: Error | null, body: unknown) => void) => {
+  const flujo = res as unknown as NodeJS.ReadableStream;
+  const partes: Buffer[] = [];
+  flujo.on('data', (c: Buffer) => partes.push(c));
+  flujo.on('end', () => cb(null, Buffer.concat(partes)));
+};

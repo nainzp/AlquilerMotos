@@ -9,6 +9,8 @@ export default {
     extend: {
       colors: {
         fondo: '#F8FAFC',
+        // Borde de los campos de formulario: contraste ≥ 3:1 sobre blanco (WCAG 1.4.11).
+        campo: '#7F8EA3',
         primario: { DEFAULT: '#0071BB', hover: '#005B96', oscuro: '#0369A1' },
         cian: '#00B7D9',
         cielo: '#9FD7E5',

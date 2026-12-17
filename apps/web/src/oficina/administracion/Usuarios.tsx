@@ -347,7 +347,7 @@ export default function Usuarios() {
         <label className="text-sm">
           <span className="text-slate-600">Rol</span>
           <select
-            className="mt-1 block rounded-lg border-slate-200 text-sm"
+            className="mt-1 block rounded-lg border-campo text-sm"
             value={rol}
             onChange={(e) => {
               setRol(e.target.value);

@@ -104,7 +104,7 @@ export function CorregirHoras({
             Salida
             <input
               type="time"
-              className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+              className="mt-1 block min-h-tactil w-full rounded-lg border-campo"
               value={salida}
               disabled={!servicio.salida_en}
               onChange={(e) => setSalida(e.target.value)}
@@ -114,7 +114,7 @@ export function CorregirHoras({
             Llegada
             <input
               type="time"
-              className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+              className="mt-1 block min-h-tactil w-full rounded-lg border-campo"
               value={llegada}
               disabled={!servicio.llegada_en}
               onChange={(e) => setLlegada(e.target.value)}
@@ -125,7 +125,7 @@ export function CorregirHoras({
           Motivo
           <textarea
             rows={3}
-            className="mt-1 block w-full rounded-lg border-slate-200"
+            className="mt-1 block w-full rounded-lg border-campo"
             value={motivo}
             maxLength={500}
             onChange={(e) => setMotivo(e.target.value)}

@@ -1,5 +1,6 @@
 // T149 · Estado de sincronización de los dispositivos (RF-063): latido con pendientes y versión.
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import type { DispositivoRespuesta, LatidoEntrada } from '@malibu/contratos';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { iso } from '../../comun/listados.js';
@@ -29,6 +30,8 @@ export class DispositivosService {
       .updateTable('dispositivo')
       .set({
         pendientes: e.pendientes,
+        // SRS 7.7: desde cuándo tiene operaciones por enviar (aviso a los 15 minutos).
+        pendientes_desde: e.pendientes === 0 ? null : sql`coalesce(pendientes_desde, ${ahora})`,
         version_app: e.version_app,
         ultimo_latido: ahora,
         usuario_id: usuario.id,

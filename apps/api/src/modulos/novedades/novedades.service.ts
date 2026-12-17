@@ -25,6 +25,7 @@ import { CONFIG, type Configuracion } from '../../config.js';
 import { TiempoRealGateway } from '../../tiempo-real/tiempo-real.gateway.js';
 import { jornadaActual, jornadaPorId } from '../jornadas/jornada-actual.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
+import { PushService } from '../notificaciones/push.service.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { type FilaServicio, ServiciosLectura, restar } from '../servicios/lectura.service.js';
 import {
@@ -120,6 +121,7 @@ export class NovedadesService {
     private readonly eventos: EventosOperacion,
     private readonly cambios: CambiosLiquidacion,
     private readonly notificaciones: NotificacionesService,
+    private readonly push: PushService,
     private readonly tiempoReal: TiempoRealGateway,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
@@ -294,16 +296,28 @@ export class NovedadesService {
         .execute();
     }
     const novedad = await this.obtener(e.id);
-    await this.notificaciones.crear({
-      // RN-14: el descuadre lo aprueba el administrador.
-      rol_destino: descuadre ? 'administrador' : 'jefe_playa',
-      tipo: 'novedad',
-      titulo: `Novedad: ${tipo.nombre}${novedad.moto ? ` · ${novedad.moto.nombre}` : ''}`,
-      cuerpo: e.descripcion.slice(0, 200),
-      enlace: '/admin/gastos-novedades',
-      datos: { novedad_id: e.id },
-      jornada_id: j.id,
-    });
+    const titulo = `Novedad: ${tipo.nombre}${novedad.moto ? ` · ${novedad.moto.nombre}` : ''}`;
+    const cuerpo = e.descripcion.slice(0, 200);
+    // RN-14: el descuadre lo aprueba el administrador; las demás las ven también el jefe de playa y él.
+    for (const rol_destino of descuadre
+      ? (['administrador'] as const)
+      : (['jefe_playa', 'administrador'] as const)) {
+      await this.notificaciones.crear({
+        rol_destino,
+        tipo: 'novedad',
+        titulo,
+        cuerpo,
+        enlace: '/admin/gastos-novedades',
+        datos: { novedad_id: e.id },
+        jornada_id: j.id,
+      });
+    }
+    if (!descuadre) {
+      this.push.avisar(
+        { titulo, cuerpo, enlace: '/playa', etiqueta: `novedad-${e.id}` },
+        usuario.id,
+      );
+    }
     this.emitir('novedad.creada', novedad);
     if (servicio) await this.eventos.servicio(servicio.id);
     await this.cambios.revisarCierre(j.id);

@@ -588,10 +588,10 @@ describe('alertas del cronómetro (RF-019)', () => {
     expect(deEste(await planificador.revisar(ahora + 4 * MIN + 1_000))).toEqual(['vencido']);
 
     const { rows } = await e.db.query(
-      `SELECT rol_destino FROM alquiler.notificacion WHERE tipo = 'vencido' AND datos->>'servicio_id' = $1`,
+      `SELECT rol_destino FROM alquiler.notificacion WHERE tipo = 'vencido' AND datos->>'servicio_id' = $1 ORDER BY id`,
       [s.id],
     );
-    expect(rows).toEqual([{ rol_destino: 'jefe_playa' }]);
+    expect(rows).toEqual([{ rol_destino: 'jefe_playa' }, { rol_destino: 'administrador' }]);
     const estado = await e.http().get('/api/v1/jornadas/actual/estado').set(f.jefe.auth);
     expect(
       estado.body.alertas.find((a: { servicio_id: string }) => a.servicio_id === s.id),

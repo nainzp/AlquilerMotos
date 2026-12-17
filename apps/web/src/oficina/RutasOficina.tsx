@@ -1,7 +1,8 @@
 // Rutas de la oficina. Cada pantalla exige leer su módulo (la API vuelve a validar cada llamada); las
 // pantallas que aún no tienen su historia muestran un estado vacío.
-import type { ReactNode } from 'react';
+import { lazy, type ReactNode, Suspense } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
+import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { useSesion } from '../comun/sesion/ContextoSesion.js';
 import Auditoria from './administracion/Auditoria.js';
@@ -17,9 +18,14 @@ import Dron from './dron/Dron.js';
 import Gasolina from './gasolina/Gasolina.js';
 import GastosNovedades from './gastos/GastosNovedades.js';
 import Liquidaciones from './liquidaciones/Liquidaciones.js';
+import OperacionVivo from './operacion/OperacionVivo.js';
+import Reportes from './reportes/Reportes.js';
 import Servicios from './servicios/Servicios.js';
 import { LayoutOficina } from './LayoutOficina.js';
 import { entradaActiva } from './menu.js';
+
+/** Recharts viaja solo con el tablero (T164). */
+const Tablero = lazy(() => import('./tablero/Tablero.js'));
 
 function PantallaPendiente() {
   const { pathname } = useLocation();
@@ -28,7 +34,7 @@ function PantallaPendiente() {
     <EstadoVacio
       icono={entrada?.icono ?? 'construction'}
       titulo={entrada?.etiqueta ?? 'Página no encontrada'}
-      mensaje="Esta pantalla se habilita con su historia de usuario."
+      mensaje="Revise la dirección o elija una opción del menú."
     />
   );
 }
@@ -52,6 +58,32 @@ export default function RutasOficina() {
   return (
     <LayoutOficina>
       <Routes>
+        <Route
+          index
+          element={
+            <ConPermiso modulo="M17">
+              <Suspense fallback={<EsqueletoTarjetas />}>
+                <Tablero />
+              </Suspense>
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="operacion"
+          element={
+            <ConPermiso modulo="M07">
+              <OperacionVivo />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="reportes"
+          element={
+            <ConPermiso modulo="M17">
+              <Reportes />
+            </ConPermiso>
+          }
+        />
         <Route
           path="flota"
           element={

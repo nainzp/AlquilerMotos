@@ -57,7 +57,7 @@ export default function Jornadas() {
               <input
                 type="date"
                 aria-label="Desde"
-                className="rounded-lg border-slate-200 text-sm"
+                className="rounded-lg border-campo text-sm"
                 value={desde}
                 onChange={(e) => filtrar(() => setDesde(e.target.value))}
               />
@@ -67,7 +67,7 @@ export default function Jornadas() {
               <input
                 type="date"
                 aria-label="Hasta"
-                className="rounded-lg border-slate-200 text-sm"
+                className="rounded-lg border-campo text-sm"
                 value={hasta}
                 onChange={(e) => filtrar(() => setHasta(e.target.value))}
               />

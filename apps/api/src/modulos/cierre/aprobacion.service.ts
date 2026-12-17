@@ -95,7 +95,7 @@ export class AprobacionCierre {
             ...new Map(calculo.datos.motos.map((m) => [m.duenoId, m.duenoNombre])).entries(),
           ].map(([id, nombre]) => ({ id, nombre }));
           const fecha = jornada.fecha;
-          for (const rol of ['secretaria', 'jefe_playa'] as const) {
+          for (const rol of ['administrador', 'secretaria', 'jefe_playa'] as const) {
             await this.notificaciones.crear({
               rol_destino: rol,
               tipo: 'jornada_cerrada',
@@ -125,7 +125,7 @@ export class AprobacionCierre {
               tipo: 'liquidacion_dueno',
               titulo: `Su liquidación del ${fecha}`,
               cuerpo: 'La jornada se cerró: su reporte diario está disponible.',
-              enlace: '/dueno',
+              enlace: `/dueno/liquidaciones/${jornadaId}`,
               datos: { jornada_id: jornadaId, version },
               jornada_id: jornadaId,
             });

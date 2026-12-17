@@ -29,9 +29,7 @@ interface Pedido {
 /** Corre en la página: usa la cola y el almacén de fotos de la aplicación. */
 async function encolar(page: Page, pedido: Pedido): Promise<void> {
   await page.evaluate(`(async (p) => {
-    const { cola, fotos } = await import('/src/offline/offline.ts');
-    const { nuevoId } = await import('/src/offline/cola.ts');
-    const { reloj } = await import('/src/offline/reloj.ts');
+    const { cola, fotos, nuevoId, reloj } = globalThis.__pruebasE2E;
     const jpeg = () => {
       const b = new Uint8Array(p.bytesFoto);
       for (let i = 0; i < b.length; i += 65536) crypto.getRandomValues(b.subarray(i, i + 65536));

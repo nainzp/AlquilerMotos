@@ -1,22 +1,16 @@
-// Rutas del dueño. D-01 y D-02 llegan con su historia de usuario.
-import { Route, Routes } from 'react-router-dom';
-import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
+// Rutas del dueño: D-01 Mis motos y D-02 Liquidación del día.
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { LayoutDueno } from './LayoutDueno.js';
+import LiquidacionDia from './LiquidacionDia.js';
+import MisMotos from './MisMotos.js';
 
 export default function RutasDueno() {
   return (
     <LayoutDueno>
       <Routes>
-        <Route
-          path="*"
-          element={
-            <EstadoVacio
-              icono="directions_boat"
-              titulo="Mis motos"
-              mensaje="Esta pantalla se habilita con su historia de usuario."
-            />
-          }
-        />
+        <Route index element={<MisMotos />} />
+        <Route path="liquidaciones/:jornada_id" element={<LiquidacionDia />} />
+        <Route path="*" element={<Navigate to="/dueno" replace />} />
       </Routes>
     </LayoutDueno>
   );

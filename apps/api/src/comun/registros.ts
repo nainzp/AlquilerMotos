@@ -96,3 +96,18 @@ export function exigirRol(usuario: UsuarioSesion, roles: readonly UsuarioSesion[
     throw new ErrorAcceso('SIN_PERMISO', 'Su rol no registra esta operación');
   }
 }
+
+/**
+ * Consultas de toda la empresa en un módulo donde otros roles solo tienen «lo suyo» (p): el permiso de la
+ * matriz existe, pero el contenido queda fuera de su alcance (403 registrado).
+ */
+export function exigirAlcanceDe(
+  usuario: UsuarioSesion,
+  roles: readonly UsuarioSesion['rol'][],
+  mensaje: string,
+): void {
+  if (!roles.includes(usuario.rol)) throw new ErrorAcceso('FUERA_DE_ALCANCE', mensaje);
+}
+
+/** Quienes ven el día completo: administrador, secretaria y jefe de playa. */
+export const VEN_TODO = ['administrador', 'secretaria', 'jefe_playa'] as const;

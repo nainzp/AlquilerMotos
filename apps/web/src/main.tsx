@@ -14,6 +14,7 @@ import { AvisoVersionNueva } from './comun/componentes/AvisoVersionNueva.js';
 import { Rutas } from './rutas.js';
 
 aplicarAltoContraste(altoContrasteGuardado());
+if (import.meta.env.VITE_PRUEBAS_E2E === '1') void import('./offline/pruebas-e2e.js');
 
 const consultas = new QueryClient({
   defaultOptions: {

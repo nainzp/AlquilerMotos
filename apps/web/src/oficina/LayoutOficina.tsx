@@ -3,6 +3,7 @@
 // el sidebar se colapsa en un panel que se abre con el botón de menú.
 import { type ReactNode, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { Campana } from '../comun/componentes/Campana.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { IndicadorConexion } from '../comun/componentes/IndicadorConexion.js';
 import { Avatar, NOMBRE_ROL } from '../comun/componentes/Perfil.js';
@@ -124,13 +125,7 @@ export function LayoutOficina({
             {jornada}
           </span>
         ) : null}
-        <button
-          type="button"
-          aria-label="Notificaciones"
-          className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
-        >
-          <Icono nombre="notifications" />
-        </button>
+        <Campana />
         <div className="flex items-center gap-2">
           <Avatar nombre={yo.nombre} />
           <div className="hidden text-sm leading-tight md:block">

@@ -20,6 +20,7 @@ import { Insignia } from '../../comun/componentes/Insignia.js';
 import { ModalConfirmacion } from '../../comun/componentes/ModalConfirmacion.js';
 import { TarjetaKpi } from '../../comun/componentes/TarjetaKpi.js';
 import { useToast } from '../../comun/componentes/Toast.js';
+import { abrirPdf } from '../../comun/descargas.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
 import { useSesion, useYo } from '../../comun/sesion/ContextoSesion.js';
 import { useJornada } from '../../playa/hooks/useJornada.js';
@@ -29,6 +30,7 @@ import { AccionFila, Encabezado } from '../comun/Encabezado.js';
 import { erroresDe } from '../comun/formularios.js';
 import { Pestanas, SelectorFecha, useJornadaDelDia } from '../comun/jornada.js';
 import { PanelLateral } from '../comun/PanelLateral.js';
+import { CompartirDueno } from './CompartirDueno.js';
 import {
   accionesLinea,
   marcaVersion,
@@ -588,6 +590,11 @@ function Beneficiarios({ l, alCambiar }: { l: LiquidacionJornada; alCambiar: () 
   const toast = useToast();
   const [transferir, setTransferir] = useState<LineaBeneficiario | null>(null);
   const [retener, setRetener] = useState<LineaBeneficiario | null>(null);
+  const [compartir, setCompartir] = useState<{ id: string; nombre: string } | null>(null);
+  const reporteDueno = (b: LineaBeneficiario) =>
+    l.tipo === 'definitiva' && l.vigente && b.tipo === 'dueno' && b.beneficiario.id
+      ? { id: b.beneficiario.id, nombre: b.beneficiario.nombre }
+      : null;
   const retencion = useMutation({
     mutationFn: ({ linea, motivo }: { linea: LineaBeneficiario; motivo: string }) =>
       api.post(`/beneficiarios/${linea.id}/retener`, { motivo }, { esquema: EsquemaLinea }),
@@ -662,8 +669,28 @@ function Beneficiarios({ l, alCambiar }: { l: LiquidacionJornada; alCambiar: () 
             titulo: '',
             celda: (b) => {
               const a = accionesLinea(b, yo.rol, l.vigente);
+              const dueno = reporteDueno(b);
+              const oficina = yo.rol === 'administrador' || yo.rol === 'secretaria';
               return (
                 <div className="flex justify-end gap-1">
+                  {dueno && oficina ? (
+                    <>
+                      <AccionFila
+                        icono="picture_as_pdf"
+                        etiqueta="Ver el PDF del dueño"
+                        alPulsar={() =>
+                          void abrirPdf(
+                            `/jornadas/${l.jornada.id}/reportes/duenos/${dueno.id}.pdf`,
+                          ).catch((e: Error) => toast('error', e.message))
+                        }
+                      />
+                      <AccionFila
+                        icono="share"
+                        etiqueta="Compartir con el dueño"
+                        alPulsar={() => setCompartir(dueno)}
+                      />
+                    </>
+                  ) : null}
                   {a.transferir ? (
                     <AccionFila
                       icono="send_money"
@@ -693,6 +720,13 @@ function Beneficiarios({ l, alCambiar }: { l: LiquidacionJornada; alCambiar: () 
             setTransferir(null);
             alCambiar();
           }}
+        />
+      ) : null}
+      {compartir ? (
+        <CompartirDueno
+          jornadaId={l.jornada.id}
+          dueno={compartir}
+          alCerrar={() => setCompartir(null)}
         />
       ) : null}
       <ModalConfirmacion

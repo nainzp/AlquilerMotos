@@ -42,7 +42,7 @@ export function SelectorFecha({
       <input
         type="date"
         max={hoy}
-        className="rounded-lg border-slate-200 text-sm"
+        className="rounded-lg border-campo text-sm"
         value={fecha}
         onChange={(e) => e.target.value && alCambiar(e.target.value)}
       />

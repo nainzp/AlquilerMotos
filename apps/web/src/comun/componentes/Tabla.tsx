@@ -105,7 +105,7 @@ export function Tabla<T>({
         <label className="flex items-center gap-2 text-slate-500">
           Filas por página
           <select
-            className="rounded-md border-slate-200 py-1 text-sm"
+            className="rounded-md border-campo py-1 text-sm"
             value={tamano}
             onChange={(e) => alCambiarTamano(Number(e.target.value) as TamanoPagina)}
           >

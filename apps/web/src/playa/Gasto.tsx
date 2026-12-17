@@ -66,7 +66,7 @@ export default function Gasto() {
 
   const formulario: FormularioGasto = { ...f, medioId, subiendo: foto.subiendo };
   const problema = problemaGasto(formulario);
-  const entrada = 'mt-1 block min-h-tactil w-full rounded-lg border-slate-200';
+  const entrada = 'mt-1 block min-h-tactil w-full rounded-lg border-campo';
 
   return (
     <div className="space-y-4 pb-40">
@@ -115,7 +115,7 @@ export default function Gasto() {
           <input
             type="checkbox"
             role="switch"
-            className="h-6 w-6 rounded border-slate-300 text-primario"
+            className="h-6 w-6 rounded border-campo text-primario"
             checked={f.saleDeCaja}
             onChange={(e) => cambiar({ saleDeCaja: e.target.checked })}
           />

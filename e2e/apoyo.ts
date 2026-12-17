@@ -1,5 +1,5 @@
 // Ayudas de los e2e. Las credenciales NO están en el repositorio: se leen de variables de entorno
-// (E2E_JP_USUARIO, E2E_JP_CLAVE, E2E_PLA_USUARIO, E2E_PLA_CLAVE, E2E_SEC_*, E2E_ADM_*, E2E_MOT_*), con usuarios
+// (E2E_JP_USUARIO, E2E_JP_CLAVE, E2E_PLA_USUARIO, E2E_PLA_CLAVE, E2E_SEC_*, E2E_ADM_*, E2E_MOT_*, E2E_DUE_*), con usuarios
 // de la semilla de desarrollo. Sin ellas, las pruebas que las necesitan se saltan.
 import {
   type APIRequestContext,
@@ -10,7 +10,7 @@ import {
   test,
 } from '@playwright/test';
 
-export type RolE2E = 'JP' | 'PLA' | 'SEC' | 'ADM' | 'MOT';
+export type RolE2E = 'JP' | 'PLA' | 'SEC' | 'ADM' | 'MOT' | 'DUE';
 
 const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 

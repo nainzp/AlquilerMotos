@@ -1,10 +1,18 @@
 // T083 · M-12 Más (SRS 7.3): alto contraste y silencio recordados en este dispositivo, cambio de PIN de
 // playa (con la contraseña actual, sin secuencias triviales), versión de la app y cierre de sesión.
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { pinTrivial } from '@malibu/contratos';
 import { api, ErrorApi } from '../comun/api/cliente.js';
+import {
+  activarPush,
+  admitePush,
+  configuracionPush,
+  desactivarPush,
+  quierePush,
+  ROLES_PUSH,
+} from '../comun/avisos.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { NOMBRE_ROL } from '../comun/componentes/Perfil.js';
@@ -29,11 +37,13 @@ function Ajuste({
   icono,
   texto,
   marcado,
+  ocupado = false,
   alCambiar,
 }: {
   icono: string;
   texto: string;
   marcado: boolean;
+  ocupado?: boolean;
   alCambiar: (v: boolean) => void;
 }) {
   return (
@@ -45,11 +55,52 @@ function Ajuste({
       <input
         type="checkbox"
         role="switch"
-        className="h-6 w-6 rounded border-slate-300 text-primario"
+        className="h-6 w-6 rounded border-campo text-primario"
         checked={marcado}
+        disabled={ocupado}
         onChange={(e) => alCambiar(e.target.checked)}
       />
     </label>
+  );
+}
+
+/** T169 · Avisos con la aplicación cerrada: solo JP y PLA, opcional y de cada usuario en este celular. */
+function AvisosPush() {
+  const yo = useYo();
+  const toast = useToast();
+  const enLinea = useEnLinea();
+  const [activo, setActivo] = useState(() => quierePush(yo.id));
+  const aplica = ROLES_PUSH.includes(yo.rol) && admitePush();
+  const { data } = useQuery({
+    queryKey: ['push'],
+    enabled: aplica && enLinea,
+    queryFn: configuracionPush,
+    staleTime: Infinity,
+  });
+  const clave = data?.clave_publica ?? null;
+  const cambiar = useMutation({
+    mutationFn: (v: boolean) => (v ? activarPush(yo.id, clave!) : desactivarPush(yo.id)),
+    onSuccess: (_, v) => {
+      setActivo(v);
+      toast('exito', v ? 'Este celular recibirá los avisos' : 'Avisos desactivados');
+    },
+    onError: (e) => toast('error', e.message),
+  });
+  // Sin claves en el servidor, la opción no existe.
+  if (!aplica || !clave) return null;
+  return (
+    <div>
+      <Ajuste
+        icono="notifications_active"
+        texto="Recibir avisos aunque la app esté cerrada"
+        marcado={activo}
+        ocupado={cambiar.isPending || !enLinea}
+        alCambiar={(v) => cambiar.mutate(v)}
+      />
+      <p className="px-1 pt-1 text-xs text-slate-500">
+        Tiempos vencidos y novedades. Deja de recibirlos al cerrar la sesión.
+      </p>
+    </div>
   );
 }
 
@@ -80,7 +131,7 @@ function CambiarPin() {
     setError(problema);
     if (!problema) guardar.mutate();
   };
-  const entrada = 'mt-1 block w-full rounded-lg border-slate-200 text-lg';
+  const entrada = 'mt-1 block w-full rounded-lg border-campo text-lg';
   if (!abierto) {
     return (
       <>
@@ -184,6 +235,7 @@ export default function Mas() {
           fijarSilencio(v);
         }}
       />
+      <AvisosPush />
       <Link
         to="/playa/sincronizacion"
         className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700"

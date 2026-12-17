@@ -2,7 +2,7 @@
 // (infra/docker-compose.e2e.yml), API en el puerto 3101 y web en el 5174. No usa ni cambia la base
 // de desarrollo. Las claves se generan al azar, no se imprimen y se borran al terminar.
 //
-// Uso: pnpm e2e:local            corre las ocho en orden (comparten la jornada de hoy)
+// Uso: pnpm e2e:local            corre las diez en orden (comparten la jornada de hoy)
 //      pnpm e2e:local reloj       corre solo las que se nombren
 //      pnpm e2e:local --conservar deja el entorno en marcha hasta pulsar Ctrl+C, para revisar
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,9 +16,10 @@ const TMP = fileURLToPath(new URL('./.tmp', import.meta.url));
 const CREDENCIALES = `${TMP}/credenciales.txt`;
 const WEB = 'http://localhost:5174';
 const API = 'http://localhost:3101/api/v1';
-// Las tres últimas cierran y reabren la jornada: van al final.
+// Las cuatro últimas cierran y reabren la jornada, o la necesitan cerrada: van al final.
 const PRUEBAS = [
   'flujo-a',
+  'tablero',
   'alertas',
   'sin-conexion',
   'reloj',
@@ -26,6 +27,7 @@ const PRUEBAS = [
   'descuadre',
   'flujo-b',
   'flujo-c',
+  'reportes',
 ];
 /** Nombres sueltos en la orden: corre solo esas, en el mismo orden. */
 const pedidas = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -59,6 +61,8 @@ const entorno = {
   LIMITE_INGRESO_MIN: '500',
   LIMITE_API_MIN: '5000',
   ARCHIVO_CREDENCIALES: CREDENCIALES,
+  // La prueba de volumen llena la cola de la aplicación compilada.
+  VITE_PRUEBAS_E2E: '1',
 };
 
 function correr(orden, args, opciones = {}) {
@@ -194,18 +198,24 @@ async function principal() {
   exigir('paquetes', pnpm('build:paquetes'));
   exigir('API', pnpm('--filter @malibu/api build'));
   arrancar('api', ['dist/main.js'], `${RAIZ}/apps/api`);
+  // La web va compilada, como en producción, y en su propia carpeta: un segundo servidor de desarrollo de
+  // Vite no arranca si ya hay uno abierto en el equipo.
+  exigir('web', pnpm(`--filter @malibu/web exec vite build --outDir "${TMP}/web" --emptyOutDir`));
   arrancar(
     'web',
-    ['node_modules/vite/bin/vite.js', '--port', '5174', '--strictPort'],
+    [
+      'node_modules/vite/bin/vite.js',
+      'preview',
+      '--outDir',
+      `${TMP}/web`,
+      '--port',
+      '5174',
+      '--strictPort',
+    ],
     `${RAIZ}/apps/web`,
   );
   await esperar('api', `${API}/salud`);
   await esperar('web', WEB);
-  // Vite compila las pantallas la primera vez que se piden: sin esto, la primera prueba puede encontrarlas a
-  // medio preparar («Failed to fetch dynamically imported module»).
-  for (const modulo of ['playa/RutasPlaya.tsx', 'oficina/RutasOficina.tsx'])
-    await fetch(`${WEB}/src/${modulo}`).then((r) => r.text());
-  await new Promise((r) => setTimeout(r, 5_000));
 
   const c = leerCredenciales();
   await prepararJornada(c);
@@ -219,6 +229,7 @@ async function principal() {
         SEC: 'secretaria',
         ADM: 'admin',
         MOT: 'motorista.uno',
+        DUE: 'dueno.uno',
       }).flatMap(([rol, usuario]) => [
         [`E2E_${rol}_USUARIO`, usuario],
         [`E2E_${rol}_CLAVE`, c[usuario]],

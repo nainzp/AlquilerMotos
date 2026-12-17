@@ -1,5 +1,6 @@
 // T060 · Layout del dueño (SRS 7.6): consulta de solo lectura, encabezado con marca, nombre y salida.
 import type { ReactNode } from 'react';
+import { Campana } from '../comun/componentes/Campana.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { Avatar } from '../comun/componentes/Perfil.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
@@ -18,6 +19,7 @@ export function LayoutDueno({ children }: { children: ReactNode }) {
             <p className="text-sm font-semibold text-slate-900">Malibú Sky</p>
             <p className="text-xs text-slate-500">Mis motos</p>
           </div>
+          <Campana />
           <Avatar nombre={yo.nombre} />
           <button
             type="button"

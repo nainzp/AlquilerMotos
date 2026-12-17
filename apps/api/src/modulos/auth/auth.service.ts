@@ -265,6 +265,16 @@ export class AuthService {
   }
 
   async salir(usuario: UsuarioSesion): Promise<void> {
+    // Al salir, el celular deja de recibir los avisos push de ese usuario (T169).
+    await this.bd
+      .updateTable('suscripcion_push')
+      .set({ activa: false })
+      .where('usuario_id', '=', usuario.id)
+      .where('activa', '=', true)
+      .where('dispositivo_id', '=', (eb) =>
+        eb.selectFrom('sesion').select('dispositivo_id').where('id', '=', usuario.sesionId),
+      )
+      .execute();
     await this.tokens.revocarFamiliaDe(usuario.sesionId);
   }
 

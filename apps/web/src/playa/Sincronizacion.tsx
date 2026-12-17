@@ -24,7 +24,7 @@ import {
 import { useCola, useSincronizador } from '../offline/SincronizacionPlaya.js';
 import { useJornada } from './hooks/useJornada.js';
 
-const CAMPO = 'min-h-tactil w-full rounded-lg border-slate-200 focus:border-cian focus:ring-cian';
+const CAMPO = 'min-h-tactil w-full rounded-lg border-campo focus:border-cian focus:ring-cian';
 
 export default function Sincronizacion() {
   const yo = useYo();

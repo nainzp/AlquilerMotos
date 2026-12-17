@@ -73,6 +73,8 @@ export const ESTILOS = `
            color: #92400E; margin: 6px 0; }
   .vacio { color: #64748b; font-style: italic; }
   section { break-inside: avoid; }
+  section.larga { break-inside: auto; }
+  tr { break-inside: avoid; }
 `;
 
 export function documento(titulo: string, cuerpo: string): string {

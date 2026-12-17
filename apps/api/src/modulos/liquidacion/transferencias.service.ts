@@ -2,20 +2,26 @@
 // liquidación definitiva vigente, con referencia y valor > 0; la retención exige motivo. Las registran
 // la secretaria y el administrador. La respuesta enmascara la cuenta según el rol (T045).
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import type { LineaBeneficiario, RetencionEntrada, TransferenciaEntrada } from '@malibu/contratos';
 import { Decimal } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { noEncontrado } from '../../comun/listados.js';
 import { exigirAdjuntos, exigirRol } from '../../comun/registros.js';
+import { pesos } from '../../comun/pesos.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { COLUMNAS_LINEA, armarLineas, desdeFila } from './lineas.js';
 
 const REGISTRAN = ['administrador', 'secretaria'] as const;
 
 @Injectable()
 export class TransferenciasService {
-  constructor(private readonly unidad: UnidadDeTrabajo) {}
+  constructor(
+    private readonly unidad: UnidadDeTrabajo,
+    private readonly notificaciones: NotificacionesService,
+  ) {}
 
   /** La línea, bloqueada para actualizar, de una definitiva vigente y transferible. */
   private async lineaTransferible(id: string) {
@@ -83,7 +89,40 @@ export class TransferenciasService {
       })
       .where('id', '=', id)
       .execute();
+    await this.avisar(id, t.referencia);
     return this.respuesta(usuario, id);
+  }
+
+  /** RF-052: el dueño o el empleado que tiene usuario recibe el aviso de su transferencia. */
+  private async avisar(id: string, referencia: string): Promise<void> {
+    const l = await this.unidad.bd
+      .selectFrom('liquidacion_beneficiario as b')
+      .innerJoin('jornada as j', 'j.id', 'b.jornada_id')
+      .leftJoin('dueno as d', 'd.id', 'b.dueno_id')
+      .leftJoin('empleado as e', 'e.id', 'b.empleado_id')
+      .innerJoin('usuario as u', (x) =>
+        x.on(sql<boolean>`u.id = coalesce(d.usuario_id, e.usuario_id)`),
+      )
+      .select([
+        'u.id',
+        'b.tipo',
+        'b.valor',
+        'b.jornada_id',
+        sql<string>`to_char(j.fecha, 'DD/MM/YYYY')`.as('fecha'),
+      ])
+      .where('b.id', '=', id)
+      .where('u.activo', '=', true)
+      .executeTakeFirst();
+    if (!l) return;
+    await this.notificaciones.crear({
+      usuario_id: l.id,
+      tipo: 'transferencia',
+      titulo: `Transferencia registrada · ${l.fecha}`,
+      cuerpo: `Se registró el pago de ${pesos(l.valor)} con la referencia ${referencia}.`,
+      enlace: l.tipo === 'dueno' ? `/dueno/liquidaciones/${l.jornada_id}` : '/playa/mi-dia',
+      datos: { jornada_id: l.jornada_id, linea_id: id },
+      jornada_id: l.jornada_id,
+    });
   }
 
   async retener(

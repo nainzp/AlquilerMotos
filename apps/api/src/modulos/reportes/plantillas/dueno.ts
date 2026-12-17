@@ -3,7 +3,7 @@
 import type { FirmaCierre, LineaBeneficiario, LiquidacionMoto } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
 import { bloqueFirmas, cabecera } from './cierre.js';
-import { cop, documento, esc, fechaHora } from './comun.js';
+import { cop, documento, esc, fechaHora, hora } from './comun.js';
 
 export interface DatosDuenoPdf {
   fecha: string;
@@ -11,6 +11,15 @@ export interface DatosDuenoPdf {
   zona: string;
   dueno: { id: string; nombre: string };
   motos: LiquidacionMoto[];
+  /** Servicios no anulados de la jornada; se muestran los de sus motos (RF-048). */
+  servicios: {
+    moto_id: string;
+    plan: string;
+    salida_en: string | Date | null;
+    llegada_en: string | Date | null;
+    minutos: number;
+    valor: string;
+  }[];
   lineas: LineaBeneficiario[];
   /** Fondo de mantenimiento, bolsa común (P-K): aporte del día de sus motos y saldo de la bolsa. */
   fondo: { por_moto: { moto: string; aporte_dia: string }[]; saldo: string } | null;
@@ -40,7 +49,10 @@ export function plantillaDueno(d: DatosDuenoPdf): string {
           (m) => `<section><h2>${esc(m.moto.nombre)} · ${m.servicios} servicio${
             m.servicios === 1 ? '' : 's'
           }, ${m.minutos_facturados} min, ${esc(m.galones)} gal</h2>
-<table class="kv"><tbody>${FILAS.map(
+${servicios(
+  d.servicios.filter((s) => s.moto_id === m.moto.id),
+  d.zona,
+)}<table class="kv"><tbody>${FILAS.map(
             ([c, n, resta]) =>
               `<tr><td>${resta ? '− ' : ''}${esc(n)}</td><td class="n">${cop(m[c] as string)}</td></tr>`,
           ).join('')}</tbody></table>${
@@ -70,6 +82,25 @@ ${fondo(d.fondo)}
 ${bloqueFirmas(d.firmas, d.hash, d.zona)}
 <p class="sub">Generado el ${esc(fechaHora(d.generado_en, d.zona))}.</p>`;
   return documento(`Liquidación ${d.dueno.nombre} ${d.fecha}`, cuerpo);
+}
+
+/** Salidas de la moto con su subtotal. */
+function servicios(lista: DatosDuenoPdf['servicios'], zona: string): string {
+  if (lista.length === 0) return '';
+  const minutos = lista.reduce((t, s) => t + s.minutos, 0);
+  const valor = aTexto(lista.reduce((t, s) => t.plus(s.valor), new Decimal(0)));
+  return `<table><thead><tr><th>Salida</th><th>Llegada</th><th>Plan</th><th class="n">Minutos</th><th class="n">Valor</th></tr></thead><tbody>${lista
+    .map(
+      (s) =>
+        `<tr><td>${hora(s.salida_en, zona)}</td><td>${hora(s.llegada_en, zona)}</td><td>${esc(
+          s.plan,
+        )}</td><td class="n">${s.minutos}</td><td class="n">${cop(s.valor)}</td></tr>`,
+    )
+    .join(
+      '',
+    )}</tbody><tfoot><tr><td colspan="3">Subtotal</td><td class="n">${minutos}</td><td class="n">${cop(
+    valor,
+  )}</td></tr></tfoot></table>`;
 }
 
 /** Aporte del día de cada moto del dueño al fondo común y saldo de la bolsa de toda la flota (P-K). */

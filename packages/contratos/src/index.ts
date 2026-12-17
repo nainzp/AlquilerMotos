@@ -19,3 +19,7 @@ export * from './liquidacion.js';
 export * from './caja.js';
 export * from './cierre.js';
 export * from './sync.js';
+export * from './tablero.js';
+export * from './reportes.js';
+export * from './notificaciones.js';
+export * from './dueno.js';

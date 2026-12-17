@@ -352,7 +352,7 @@ function Novedades({ jornada }: { jornada: JornadaRespuesta }) {
       <label className="flex items-center gap-2 text-sm text-slate-600">
         Estado
         <select
-          className="rounded-lg border-slate-200 text-sm"
+          className="rounded-lg border-campo text-sm"
           value={estado}
           onChange={(e) => {
             setEstado(e.target.value as FiltroNovedad);

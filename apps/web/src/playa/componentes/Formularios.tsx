@@ -155,7 +155,7 @@ export function BotonFoto({
 }) {
   return (
     <label
-      className={`flex min-h-tactil items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600 ${deshabilitado ? 'opacity-50' : 'cursor-pointer'}`}
+      className={`flex min-h-tactil items-center gap-2 rounded-lg border border-dashed border-campo px-3 text-sm text-slate-600 ${deshabilitado ? 'opacity-50' : 'cursor-pointer'}`}
     >
       <Icono nombre="photo_camera" />
       {texto}

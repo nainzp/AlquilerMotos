@@ -142,7 +142,7 @@ export default function Novedad() {
               <label className="block text-sm">
                 Servicio (opcional)
                 <select
-                  className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+                  className="mt-1 block min-h-tactil w-full rounded-lg border-campo"
                   value=""
                   onChange={(e) => cambiar({ servicioId: e.target.value || null })}
                 >
@@ -162,7 +162,7 @@ export default function Novedad() {
           <textarea
             rows={4}
             maxLength={1000}
-            className="mt-1 block w-full rounded-lg border-slate-200"
+            className="mt-1 block w-full rounded-lg border-campo"
             value={f.descripcion}
             onChange={(e) => cambiar({ descripcion: e.target.value })}
           />
@@ -185,7 +185,7 @@ export default function Novedad() {
             <input
               inputMode="numeric"
               aria-label="Valor del ajuste"
-              className="cifra block min-h-tactil w-full rounded-lg border-slate-200 text-lg"
+              className="cifra block min-h-tactil w-full rounded-lg border-campo text-lg"
               value={f.ajuste}
               onChange={(e) => cambiar({ ajuste: e.target.value.replace(/[^\d]/g, '') })}
             />

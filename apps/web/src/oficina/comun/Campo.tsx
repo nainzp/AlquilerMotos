@@ -8,7 +8,7 @@ interface Base {
 }
 
 const clasesEntrada = (error?: string) =>
-  `mt-1 block w-full rounded-lg text-sm ${error ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-primario'}`;
+  `mt-1 block w-full rounded-lg text-sm ${error ? 'border-rose-500 focus:border-rose-600' : 'border-campo focus:border-primario'}`;
 
 function Envoltura({
   id,
@@ -92,7 +92,7 @@ export function Interruptor({
     <label className="flex items-center gap-2 text-sm text-slate-700">
       <input
         type="checkbox"
-        className="h-4 w-4 rounded border-slate-300 text-primario"
+        className="h-4 w-4 rounded border-campo text-primario"
         checked={marcado}
         onChange={(e) => alCambiar(e.target.checked)}
       />

@@ -14,10 +14,12 @@ import { useOperacion } from '../../offline/useOperacion.js';
 
 export type Marca = { tipo: 'salida' | 'llegada'; servicio: ServicioRespuesta; larga?: boolean };
 
-export function useMarcas() {
+/** `alCobrar` abre el cobro del servicio; en la playa, la pantalla M-05. */
+export function useMarcas(alCobrar?: (servicioId: string) => void) {
   const consultas = useQueryClient();
   const navegar = useNavigate();
   const toast = useToast();
+  const cobrar = alCobrar ?? ((id: string) => navegar(`/playa/servicios/${id}/cobro`));
   const [pendiente, setPendiente] = useState<Marca | null>(null);
 
   const operar = useOperacion();
@@ -49,7 +51,7 @@ export function useMarcas() {
           ? `${s.moto.nombre} salió al agua`
           : `${s.moto.nombre} llegó: ${s.minutos_reales ?? 0} min${s.minutos_exceso > 0 ? `, exceso ${s.minutos_exceso} min` : ''}`,
       );
-      if (tipo === 'llegada' && s.minutos_exceso > 0) navegar(`/playa/servicios/${s.id}/cobro`);
+      if (tipo === 'llegada' && s.minutos_exceso > 0) cobrar(s.id);
     },
     onError: (error, marca) => {
       if (error instanceof ErrorApi && error.codigo === 'CONFIRMAR_DURACION') {
@@ -59,7 +61,7 @@ export function useMarcas() {
       setPendiente(null);
       if (error instanceof ErrorApi && error.codigo === 'SALDO_PENDIENTE') {
         toast('alerta', error.message);
-        navegar(`/playa/servicios/${marca.servicio.id}/cobro`);
+        cobrar(marca.servicio.id);
         return;
       }
       toast('error', error instanceof Error ? error.message : 'No se pudo registrar');

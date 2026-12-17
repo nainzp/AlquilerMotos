@@ -24,3 +24,47 @@ self.addEventListener('activate', (evento) => evento.waitUntil(self.clients.clai
 self.addEventListener('message', (evento: ExtendableMessageEvent) => {
   if ((evento.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting();
 });
+
+// T169 · Avisos con la aplicación cerrada (SRS 9.5): los envía el servidor a JP y PLA.
+interface CargaAviso {
+  titulo: string;
+  cuerpo?: string | null;
+  enlace?: string | null;
+  etiqueta?: string;
+}
+
+self.addEventListener('push', (evento) => {
+  let aviso: CargaAviso;
+  try {
+    aviso = evento.data!.json() as CargaAviso;
+  } catch {
+    aviso = { titulo: 'Malibú Sky' };
+  }
+  evento.waitUntil(
+    self.registration.showNotification(aviso.titulo, {
+      body: aviso.cuerpo ?? '',
+      lang: 'es-CO',
+      // La misma etiqueta reemplaza el aviso anterior de ese servicio o novedad.
+      ...(aviso.etiqueta ? { tag: aviso.etiqueta } : {}),
+      data: { enlace: aviso.enlace ?? '/' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (evento) => {
+  evento.notification.close();
+  const { enlace } = evento.notification.data as { enlace: string };
+  const destino = new URL(enlace, self.location.origin);
+  // Solo pantallas de la aplicación.
+  if (destino.origin !== self.location.origin) return;
+  evento.waitUntil(
+    (async () => {
+      const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const abierta = ventanas[0];
+      if (!abierta) return void (await self.clients.openWindow(destino.href));
+      await abierta.focus();
+      if (new URL(abierta.url).pathname !== destino.pathname)
+        await abierta.navigate(destino.href).catch(() => null);
+    })(),
+  );
+});

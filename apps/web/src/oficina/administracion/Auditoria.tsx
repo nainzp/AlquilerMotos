@@ -214,7 +214,7 @@ export default function Auditoria() {
     value: borrador[clave],
     onChange: (e: { target: { value: string } }) =>
       setBorrador({ ...borrador, [clave]: e.target.value }),
-    className: 'mt-1 block rounded-lg border-slate-200 text-sm',
+    className: 'mt-1 block rounded-lg border-campo text-sm',
   });
   const activos = (Object.keys(filtros) as (keyof Filtros)[])
     .filter((k) => filtros[k])

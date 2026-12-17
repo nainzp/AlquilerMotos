@@ -305,7 +305,7 @@ function AhorroDeHoy({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string })
             <span className="sr-only">Ahorro voluntario de hoy</span>
             <input
               inputMode="numeric"
-              className="block w-full rounded-lg border-slate-200 text-lg cifra"
+              className="block w-full rounded-lg border-campo text-lg cifra"
               value={texto}
               aria-invalid={Boolean(error)}
               onChange={(e) => setTexto(e.target.value)}
@@ -396,7 +396,7 @@ function FirmarDia({
             maxLength={6}
             autoComplete="off"
             autoFocus
-            className="cifra mt-1 block w-full rounded-lg border-slate-200 text-center text-2xl tracking-[0.5em]"
+            className="cifra mt-1 block w-full rounded-lg border-campo text-center text-2xl tracking-[0.5em]"
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
           />

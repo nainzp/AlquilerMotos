@@ -176,7 +176,7 @@ export default function AbrirJornada() {
               <input
                 type="checkbox"
                 role="switch"
-                className="h-6 w-6 rounded border-slate-300 text-primario"
+                className="h-6 w-6 rounded border-campo text-primario"
                 checked={elegidas[m.id]?.incluida ?? false}
                 onChange={(e) => cambiar(m.id, { incluida: e.target.checked })}
               />
@@ -210,7 +210,7 @@ export default function AbrirJornada() {
             <label key={m.id} className="block text-sm">
               <span className="font-medium">{m.nombre}</span>
               <select
-                className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+                className="mt-1 block min-h-tactil w-full rounded-lg border-campo"
                 value={elegidas[m.id]!.motoristaId}
                 onChange={(e) => cambiar(m.id, { motoristaId: e.target.value })}
               >
@@ -226,7 +226,7 @@ export default function AbrirJornada() {
           <label className="block text-sm">
             <span className="font-medium">Planillera</span>
             <select
-              className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+              className="mt-1 block min-h-tactil w-full rounded-lg border-campo"
               value={planillero}
               onChange={(e) => setPlanillero(e.target.value)}
             >

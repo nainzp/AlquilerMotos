@@ -161,6 +161,7 @@ export interface Dispositivo {
   id: string;
   nombre: string;
   pendientes: Generated<number>;
+  pendientes_desde: Timestamp | null;
   registrado_en: Generated<Timestamp>;
   ultimo_latido: Timestamp | null;
   user_agent: string | null;
@@ -386,6 +387,12 @@ export interface Notificacion {
   usuario_id: string | null;
 }
 
+export interface NotificacionLectura {
+  leida_en: Generated<Timestamp>;
+  notificacion_id: Int8;
+  usuario_id: string;
+}
+
 export interface Novedad {
   comentario_resolucion: string | null;
   descripcion: string;
@@ -534,6 +541,18 @@ export interface Sesion {
   usuario_id: string;
 }
 
+export interface SuscripcionPush {
+  activa: Generated<boolean>;
+  auth: string;
+  creada_en: Generated<Timestamp>;
+  dispositivo_id: string | null;
+  endpoint: string;
+  id: Generated<string>;
+  p256dh: string;
+  ultimo_envio_en: Timestamp | null;
+  usuario_id: string;
+}
+
 export interface Tanqueo {
   anulado: Generated<boolean>;
   anulado_en: Timestamp | null;
@@ -568,6 +587,19 @@ export interface TipoNovedad {
   nombre: string;
   permite_ajuste_valor: Generated<boolean>;
   requiere_foto: Generated<boolean>;
+}
+
+export interface TrabajoReporte {
+  clave_objeto: string | null;
+  creado_en: Generated<Timestamp>;
+  error: string | null;
+  estado: Generated<string>;
+  id: Generated<string>;
+  nombre: string | null;
+  solicitud: Json;
+  terminado_en: Timestamp | null;
+  tipo: string;
+  usuario_id: string;
 }
 
 export interface TramoPagoPlanillera {
@@ -659,6 +691,7 @@ export interface DB {
   medio_pago: MedioPago;
   moto: Moto;
   notificacion: Notificacion;
+  notificacion_lectura: NotificacionLectura;
   novedad: Novedad;
   novedad_archivo: NovedadArchivo;
   operacion_sync: OperacionSync;
@@ -668,9 +701,11 @@ export interface DB {
   registro_dron: RegistroDron;
   servicio: Servicio;
   sesion: Sesion;
+  suscripcion_push: SuscripcionPush;
   tanqueo: Tanqueo;
   tipo_gasto: TipoGasto;
   tipo_novedad: TipoNovedad;
+  trabajo_reporte: TrabajoReporte;
   tramo_pago_planillera: TramoPagoPlanillera;
   usuario: Usuario;
   v_ahorro_motorista: VAhorroMotorista;

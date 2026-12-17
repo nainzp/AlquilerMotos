@@ -32,7 +32,7 @@ export function TarjetaMoto({
   minutosPrevios,
   alAccion,
   alAbrir,
-  acciones = true,
+  acciones = () => true,
   pendiente = false,
 }: {
   moto: MotoJornada;
@@ -40,8 +40,8 @@ export function TarjetaMoto({
   minutosPrevios: number;
   alAccion: (accion: Exclude<AccionTarjeta, null>, servicio: ServicioRespuesta) => void;
   alAbrir: (servicio: ServicioRespuesta) => void;
-  /** Sin permiso de marcar o cobrar, la tarjeta es solo de consulta. */
-  acciones?: boolean;
+  /** Acciones que puede hacer el rol; sin ninguna, la tarjeta es solo de consulta. */
+  acciones?: (accion: Exclude<AccionTarjeta, null>) => boolean;
   /** Su servicio tiene operaciones sin sincronizar (T152). */
   pendiente?: boolean;
 }) {
@@ -130,7 +130,7 @@ export function TarjetaMoto({
         </div>
       </dl>
 
-      {acciones && accion && servicio ? (
+      {accion && servicio && acciones(accion) ? (
         <Boton
           tactil
           variante={accion === 'cobrar' ? 'secundario' : 'primario'}

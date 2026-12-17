@@ -33,6 +33,8 @@ import { LiquidacionModule } from './modulos/liquidacion/liquidacion.module.js';
 import { CierreModule } from './modulos/cierre/cierre.module.js';
 import { SyncModule } from './modulos/sync/sync.module.js';
 import { ReportesModule } from './modulos/reportes/reportes.module.js';
+import { TableroModule } from './modulos/tablero/tablero.module.js';
+import { DuenoModule } from './modulos/dueno/dueno.module.js';
 import { PlanificadorModule } from './planificador/planificador.module.js';
 import { TiempoRealModule } from './tiempo-real/tiempo-real.module.js';
 import { TrabajosModule } from './trabajos/trabajos.module.js';
@@ -91,6 +93,8 @@ export class AppModule {
         CierreModule,
         ReportesModule,
         SyncModule,
+        TableroModule,
+        DuenoModule,
         PlanificadorModule,
       ],
       providers: [

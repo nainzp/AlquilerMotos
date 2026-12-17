@@ -67,7 +67,7 @@ export function ModalConfirmacion({
           <label className="mt-4 block text-sm">
             <span className="font-medium text-slate-700">{etiquetaMotivo}</span>
             <textarea
-              className="mt-1 w-full rounded-lg border-slate-300 text-sm"
+              className="mt-1 w-full rounded-lg border-campo text-sm"
               rows={3}
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}

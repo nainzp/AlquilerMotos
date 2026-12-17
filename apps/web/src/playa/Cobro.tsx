@@ -168,7 +168,7 @@ export default function Cobro() {
               Valor
               <input
                 inputMode="numeric"
-                className="cifra mt-1 block min-h-tactil w-full rounded-lg border-slate-200 text-lg"
+                className="cifra mt-1 block min-h-tactil w-full rounded-lg border-campo text-lg"
                 value={l.valor}
                 onChange={(e) => cambiar(l.clave, { valor: e.target.value.replace(/[^\d]/g, '') })}
               />
@@ -179,7 +179,7 @@ export default function Cobro() {
                   Recibido
                   <input
                     inputMode="numeric"
-                    className="cifra mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+                    className="cifra mt-1 block min-h-tactil w-full rounded-lg border-campo"
                     value={l.recibido}
                     onChange={(e) =>
                       cambiar(l.clave, { recibido: e.target.value.replace(/[^\d]/g, '') })
@@ -199,14 +199,14 @@ export default function Cobro() {
                   <label className="block text-sm">
                     Referencia
                     <input
-                      className="mt-1 block min-h-tactil w-full rounded-lg border-slate-200"
+                      className="mt-1 block min-h-tactil w-full rounded-lg border-campo"
                       maxLength={60}
                       value={l.referencia}
                       onChange={(e) => cambiar(l.clave, { referencia: e.target.value })}
                     />
                   </label>
                 ) : null}
-                <label className="flex min-h-tactil cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600">
+                <label className="flex min-h-tactil cursor-pointer items-center gap-2 rounded-lg border border-dashed border-campo px-3 text-sm text-slate-600">
                   <Icono nombre={l.comprobanteId ? 'check_circle' : 'photo_camera'} />
                   {subiendo === l.clave
                     ? 'Subiendo…'

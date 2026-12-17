@@ -19,6 +19,7 @@ import { EstadoVacio } from '../../comun/componentes/EstadoVacio.js';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { ModalConfirmacion } from '../../comun/componentes/ModalConfirmacion.js';
 import { useToast } from '../../comun/componentes/Toast.js';
+import { abrirPdf } from '../../comun/descargas.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
 import { Campo, Selector } from '../comun/Campo.js';
@@ -29,14 +30,6 @@ import { PanelLateral } from '../comun/PanelLateral.js';
 import { ESTADO_JORNADA, pasosCierre, validarReapertura } from './cierre.js';
 
 type Dialogo = 'firmar' | 'aprobar' | 'devolver' | 'reabrir' | null;
-
-/** Descarga un PDF de la API con la sesión y lo abre en una pestaña nueva. */
-async function abrirPdf(ruta: string) {
-  const { blob } = await api.descargar(ruta.replace(/^\/api\/v1/, ''));
-  const url = URL.createObjectURL(blob);
-  window.open(url, '_blank', 'noopener');
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 export default function CierreDia() {
   const { tiempoReal, tienePermiso } = useSesion();
@@ -743,7 +736,7 @@ function PanelReabrir({
           id="motivo-reapertura"
           rows={4}
           maxLength={1000}
-          className={`mt-1 block w-full rounded-lg text-sm ${errores.motivo ? 'border-rose-400' : 'border-slate-200'}`}
+          className={`mt-1 block w-full rounded-lg text-sm ${errores.motivo ? 'border-rose-500' : 'border-campo'}`}
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
         />

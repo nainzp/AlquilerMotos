@@ -98,7 +98,7 @@ export default function Tanqueo() {
             inputMode="decimal"
             autoComplete="off"
             placeholder="0,00"
-            className="cifra mt-1 block min-h-tactil w-full rounded-lg border-slate-200 text-2xl"
+            className="cifra mt-1 block min-h-tactil w-full rounded-lg border-campo text-2xl"
             value={galones}
             onChange={(e) => setGalones(e.target.value.replace(/[^\d.,]/g, ''))}
           />

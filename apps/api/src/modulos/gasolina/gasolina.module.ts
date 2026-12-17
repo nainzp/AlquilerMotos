@@ -2,12 +2,13 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ArchivosModule } from '../archivos/archivos.module.js';
 import { ArchivosService } from '../archivos/archivos.service.js';
+import { NotificacionesModule } from '../notificaciones/notificaciones.module.js';
 import { ServiciosModule } from '../servicios/servicios.module.js';
 import { GasolinaController } from './gasolina.controller.js';
 import { GasolinaService } from './gasolina.service.js';
 
 @Module({
-  imports: [ServiciosModule, ArchivosModule],
+  imports: [ServiciosModule, ArchivosModule, NotificacionesModule],
   controllers: [GasolinaController],
   providers: [GasolinaService],
   exports: [GasolinaService],
