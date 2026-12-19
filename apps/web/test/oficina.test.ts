@@ -75,7 +75,7 @@ describe('formularios de la oficina', () => {
 
 describe('parámetros de O-16', () => {
   it('describe todas las claves del snapshot', () => {
-    expect(Object.keys(PARAMETROS)).toHaveLength(19);
+    expect(Object.keys(PARAMETROS)).toHaveLength(20);
   });
 
   it('convierte el valor escrito al tipo de la API', () => {

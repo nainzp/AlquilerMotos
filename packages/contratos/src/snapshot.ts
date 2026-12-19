@@ -5,7 +5,10 @@ import { Monto, Pct, FechaLocal, Uuid } from './comunes.js';
 
 const MontoNoNegativo = Monto.refine((v) => !v.startsWith('-'), 'El monto no puede ser negativo');
 
-/** Los 19 parámetros de SRS 6.5, con montos y porcentajes como texto decimal. */
+/**
+ * Los 20 parámetros de SRS 6.5, con montos y porcentajes como texto decimal. `clientes.meses_anonimizacion`
+ * (RNF-17, T175) es opcional porque las jornadas abiertas antes de crearlo no lo tienen en su snapshot.
+ */
 export const ParametrosVigentes = z.strictObject({
   'empresa.porcentaje': Pct,
   'motorista.porcentaje': Pct,
@@ -26,6 +29,7 @@ export const ParametrosVigentes = z.strictObject({
   'salida.permite_sin_pago': z.boolean(),
   'dueno.ve_preliminar': z.boolean(),
   'reapertura.dias_maximos': z.number().int().min(0),
+  'clientes.meses_anonimizacion': z.number().int().min(1).max(120).optional(),
 });
 export type ParametrosVigentes = z.infer<typeof ParametrosVigentes>;
 

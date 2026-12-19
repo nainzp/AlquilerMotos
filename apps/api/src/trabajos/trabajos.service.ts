@@ -17,6 +17,7 @@ export type Manejador<T extends object = object> = (datos: T) => Promise<void>;
 export class TrabajosService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly registro = new Logger('Trabajos');
   private readonly manejadores = new Map<string, Manejador>();
+  private readonly programas = new Map<string, { cron: string; zona: string }>();
   private boss: PgBoss | null = null;
 
   constructor(@Inject(CONFIG) private readonly config: Configuracion) {}
@@ -29,6 +30,11 @@ export class TrabajosService implements OnApplicationBootstrap, OnModuleDestroy 
   registrar<T extends object>(nombre: string, manejador: Manejador<T>): void {
     if (this.manejadores.has(nombre)) throw new Error(`La cola ${nombre} ya tiene manejador`);
     this.manejadores.set(nombre, manejador as Manejador);
+  }
+
+  /** Ejecuta una cola con una expresión cron en la zona dada (solo con la cola activa). */
+  programar(nombre: string, cron: string, zona: string): void {
+    this.programas.set(nombre, { cron, zona });
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -46,6 +52,9 @@ export class TrabajosService implements OnApplicationBootstrap, OnModuleDestroy 
       await boss.work<object>(nombre, async (trabajos) => {
         for (const trabajo of trabajos) await manejador(trabajo.data);
       });
+    }
+    for (const [nombre, { cron, zona }] of this.programas) {
+      await boss.schedule(nombre, cron, {}, { tz: zona });
     }
     this.boss = boss;
   }

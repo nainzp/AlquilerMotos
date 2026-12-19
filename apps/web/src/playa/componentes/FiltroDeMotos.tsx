@@ -30,7 +30,7 @@ export function FiltroDeMotos({
           type="button"
           aria-pressed={valor === f.valor}
           onClick={() => alCambiar(f.valor)}
-          className={`min-h-[40px] shrink-0 rounded-full border px-3 text-sm ${valor === f.valor ? 'border-primario bg-sky-50 font-semibold text-primario' : 'border-slate-200 bg-white text-slate-600'}`}
+          className={`min-h-tactil shrink-0 rounded-full border px-3 text-sm ${valor === f.valor ? 'border-primario bg-sky-50 font-semibold text-primario' : 'border-slate-200 bg-white text-slate-600'}`}
         >
           {f.texto}{' '}
           <span className="cifra">

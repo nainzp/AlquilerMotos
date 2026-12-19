@@ -58,3 +58,7 @@ export const SinContenido = z.undefined();
 
 export const SaludRespuesta = z.object({ estado: z.literal('ok'), base: z.literal('ok') });
 export type SaludRespuesta = z.infer<typeof SaludRespuesta>;
+
+/** `GET /metricas`: texto en el formato de exposición de Prometheus (T174). */
+export const TextoMetricas = z.string().includes('malibu_http_peticiones_duracion_segundos');
+export type TextoMetricas = z.infer<typeof TextoMetricas>;

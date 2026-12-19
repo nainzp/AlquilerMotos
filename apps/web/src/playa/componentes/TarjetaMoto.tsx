@@ -101,7 +101,7 @@ export function TarjetaMoto({
       ) : servicio ? (
         <button
           type="button"
-          className="text-left text-sm text-slate-600"
+          className="min-h-tactil text-left text-sm text-slate-600"
           onClick={() => alAbrir(servicio)}
         >
           {servicio.plan.nombre}

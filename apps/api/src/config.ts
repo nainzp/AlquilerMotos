@@ -32,6 +32,11 @@ const Esquema = z.object({
   /** Límites por minuto (R-18): inicio de sesión por IP y resto de la API por usuario. */
   LIMITE_INGRESO_MIN: z.coerce.number().int().positive().default(10),
   LIMITE_API_MIN: z.coerce.number().int().positive().default(300),
+  // T174: token del recolector de métricas (GET /metricas); sin él, el endpoint no existe.
+  METRICAS_TOKEN: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().min(24, 'METRICAS_TOKEN debe tener al menos 24 caracteres').optional(),
+  ),
   LOG_NIVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

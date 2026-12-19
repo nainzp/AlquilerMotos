@@ -23,6 +23,7 @@ import {
   fechaLocal,
   ingresar,
   levantarEntorno,
+  TOKEN_METRICAS,
 } from '../apoyo/entorno.js';
 import { binario } from '../apoyo/cierre.js';
 import { type Ruta, rutasRegistradas as rutasDeLaApp } from '../apoyo/rutas.js';
@@ -1181,6 +1182,18 @@ const EJEMPLOS_HISTORIA_7: Record<string, () => Promise<Response>> = {
 
 const EJEMPLOS: Record<string, () => Promise<Response>> = {
   'GET /salud': () => e.http().get('/api/v1/salud'),
+  'GET /metricas': () =>
+    e
+      .http()
+      .get('/api/v1/metricas')
+      .set('Authorization', `Bearer ${TOKEN_METRICAS}`)
+      .buffer(true)
+      .parse((res, cb) => {
+        let texto = '';
+        res.setEncoding('utf8');
+        res.on('data', (c: string) => (texto += c));
+        res.on('end', () => cb(null, texto));
+      }),
   'POST /auth/ingresar': async () => {
     const u = await crearUsuario(e.db, 'secretaria');
     return e.http().post('/api/v1/auth/ingresar').send({ usuario: u.usuario, contrasena: u.clave });

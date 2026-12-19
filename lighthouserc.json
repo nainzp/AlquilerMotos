@@ -1,0 +1,32 @@
+{
+  "ci": {
+    "collect": {
+      "url": ["http://localhost:5174/playa"],
+      "numberOfRuns": 3,
+      "puppeteerScript": "./e2e/lighthouse/ingresar.cjs",
+      "puppeteerLaunchOptions": { "args": ["--no-sandbox"] },
+      "settings": {
+        "formFactor": "mobile",
+        "throttlingMethod": "simulate",
+        "onlyCategories": ["performance", "accessibility", "best-practices"],
+        "disableStorageReset": false
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:performance": [
+          "error",
+          { "minScore": 0.85, "aggregationMethod": "median-run" }
+        ],
+        "categories:accessibility": [
+          "error",
+          { "minScore": 0.95, "aggregationMethod": "median-run" }
+        ]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "./e2e/.tmp/lighthouse"
+    }
+  }
+}

@@ -1,5 +1,4 @@
 import '@fontsource-variable/inter';
-import 'material-symbols/outlined.css';
 import './comun/estilos.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';

@@ -45,7 +45,7 @@ export function LayoutOficina({
     <nav aria-label="Principal" className="flex-1 overflow-y-auto pb-4">
       {menuVisible(yo).map((g) => (
         <div key={g.titulo} className="mt-4">
-          <p className="px-5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <p className="px-5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
             {g.titulo}
           </p>
           <ul>

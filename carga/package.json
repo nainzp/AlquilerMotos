@@ -2,8 +2,14 @@
   "name": "@malibu/carga",
   "version": "0.1.0",
   "private": true,
-  "description": "Pruebas de carga con k6 (RNF-01, RNF-02, RNF-07). Requiere k6 instalado en el equipo.",
+  "description": "Pruebas de carga con k6 (RNF-01, RNF-02 y RNF-07). Se corren con pnpm carga:local desde la raíz (k6 va en Docker).",
   "scripts": {
-    "carga": "k6 run escenarios.js"
+    "carga": "k6 run escenarios.js",
+    "volumen": "node --experimental-strip-types --no-warnings semillas-volumen.ts"
+  },
+  "type": "module",
+  "devDependencies": {
+    "argon2": "^0.45.2",
+    "pg": "^8.23.1"
   }
 }

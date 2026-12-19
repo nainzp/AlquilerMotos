@@ -62,7 +62,7 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | Método y ruta | Roles | Notas | Origen |
 |---|---|---|---|
 | `POST /servicios` | VEN, PLA, JP, SEC, ADM | `{id, moto_id, plan_tarifa_id, minutos_adicionales, motorista_id, vendedor_id?, cliente_nombre?, cliente_telefono?, personas}` → servicio `vendido` con valores calculados | RF-010, RF-011 |
-| `GET /servicios` | Según matriz; MOT y VEN (p); DUE (p) | Filtros: `jornada_id` o rango (≤ 31 días en pantalla, ≤ 366 al exportar), moto, estado, motorista, vendedor, medio, `con_novedad`, `con_saldo` | RF-015 |
+| `GET /servicios` | Según matriz; MOT y VEN (p); DUE (p) | Filtros: `jornada_id` o rango (≤ 31 días en pantalla, ≤ 366 al exportar; la exportación exige uno de los dos, 422 `RANGO_REQUERIDO`), moto, estado, motorista, vendedor, medio, `con_novedad`, `con_saldo` | RF-015 |
 | `GET /servicios/{id}` | Idem | Detalle con línea de tiempo, pagos, novedades y auditoría del registro | O-05 |
 | `PATCH /servicios/{id}` | JP, PLA, SEC, ADM; VEN (p) | Solo en `vendido` o `pagado`: `{version, moto_id?, plan_tarifa_id?, minutos_adicionales?, motorista_id?}` | RF-016 |
 | `POST /servicios/{id}/salida` | PLA, JP; MOT (p) | `{version, salida_en?, hora_origen, motivo?}`; con saldo, solo JP y ADM si `salida.permite_sin_pago` | RF-017 |
@@ -138,3 +138,4 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `GET /dueno/resumen?mes=&moto_id=` | DUE | KPIs del mes y lista por día de sus motos | RF-051, D-01 |
 | `GET /dueno/liquidaciones/{jornada_id}` | DUE | Sus motos en esa jornada; la preliminar solo si `dueno.ve_preliminar` | RF-051, D-02 |
 | `GET /salud` | Público | Estado de la API y de la base; sin datos sensibles | RNF-19 |
+| `GET /metricas` | Token del recolector (`METRICAS_TOKEN`) | Métricas de Prometheus: latencia y errores por ruta (plantilla), métricas del proceso; 404 si no hay token configurado (T174) | RNF-19 |

@@ -2,12 +2,15 @@
 // (infra/docker-compose.e2e.yml), API en el puerto 3101 y web en el 5174. No usa ni cambia la base
 // de desarrollo. Las claves se generan al azar, no se imprimen y se borran al terminar.
 //
-// Uso: pnpm e2e:local            corre las once en orden (comparten la jornada de hoy)
+// Uso: pnpm e2e:local            corre las doce en orden (comparten la jornada de hoy)
 //      pnpm e2e:local reloj       corre solo las que se nombren
 //      pnpm e2e:local --conservar deja el entorno en marcha hasta pulsar Ctrl+C, para revisar
+//      pnpm carga:local           en lugar de las e2e, corre la carga de k6 (carga/escenarios.js) en Docker
+//      pnpm carga:local --volumen antes siembra 30 motos, 60 usuarios y 5 años de historia (RNF-07)
+//      pnpm lighthouse:local      en lugar de las e2e, mide M-02 con Lighthouse CI (lighthouserc.json) en Docker
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +25,7 @@ const PRUEBAS = [
   'tablero',
   'alertas',
   'bloqueo',
+  'accesibilidad',
   'sin-conexion',
   'reloj',
   'sincronizacion-volumen',
@@ -33,6 +37,14 @@ const PRUEBAS = [
 /** Nombres sueltos en la orden: corre solo esas, en el mismo orden. */
 const pedidas = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const conservar = process.argv.includes('--conservar');
+const carga = process.argv.includes('--carga');
+const volumen = process.argv.includes('--volumen');
+const lighthouse = process.argv.includes('--lighthouse');
+// Claves para los contenedores de k6 y Lighthouse: se borra al terminar.
+const ENTORNO_CLAVES = `${TMP}/claves.env`;
+// T173: Chromium en Linux, como en un servidor o un CI (en Windows, la protección web del antivirus
+// descomprime el tráfico HTTP del navegador y Lighthouse mediría los archivos sin comprimir).
+const IMAGEN_LIGHTHOUSE = 'mcr.microsoft.com/playwright:v1.65.2-noble';
 
 const clave = () => randomBytes(24).toString('hex');
 const claves = { bd: clave(), runtime: clave(), reportes: clave(), s3: clave(), jwt: clave() };
@@ -115,6 +127,92 @@ function limpiar() {
   for (const p of procesos.splice(0)) p.kill();
   compose('down', '-v');
   rmSync(CREDENCIALES, { force: true });
+  rmSync(ENTORNO_CLAVES, { force: true });
+}
+
+/** T172: k6 en Docker contra la API del entorno; las claves van en un archivo que se borra al final. */
+function correrCarga(c, nombre) {
+  // CARGA_DURACION=0 prepara el entorno (y el volumen) sin correr k6, para medir a mano con --conservar.
+  if (process.env.CARGA_DURACION === '0') return 0;
+  const usuarios = {
+    JP: 'jefe.playa',
+    PLA: 'planillera',
+    SEC: 'secretaria',
+    ADM: 'admin',
+    MOT: 'motorista.uno',
+  };
+  writeFileSync(
+    ENTORNO_CLAVES,
+    Object.entries(usuarios)
+      .flatMap(([rol, u]) => [`CARGA_${rol}_USUARIO=${u}`, `CARGA_${rol}_CLAVE=${c[u]}`])
+      .join('\n') + '\n',
+  );
+  return correr('docker', [
+    'run',
+    '--rm',
+    '--env-file',
+    ENTORNO_CLAVES,
+    '-e',
+    'CARGA_API=http://host.docker.internal:3101',
+    '-e',
+    `CARGA_DURACION=${process.env.CARGA_DURACION ?? '5m'}`,
+    '-v',
+    `${RAIZ}carga:/carga:ro`,
+    '-v',
+    `${TMP}:/salida`,
+    'grafana/k6:latest',
+    'run',
+    '--summary-export',
+    `/salida/carga-${nombre}.json`,
+    '/carga/escenarios.js',
+  ]);
+}
+
+/**
+ * T173: Lighthouse CI en Docker con lighthouserc.json. La web compilada se sirve en el mismo contenedor
+ * (e2e/lighthouse/servidor.mjs, con gzip y en el mismo puerto 5174), y la API se alcanza por
+ * host.docker.internal. Los informes quedan en e2e/.tmp/lighthouse.
+ */
+function correrLighthouse(c) {
+  const base = JSON.parse(readFileSync(`${RAIZ}lighthouserc.json`, 'utf8'));
+  const rc = {
+    ci: {
+      ...base.ci,
+      // lhci busca el guion respecto de la carpeta de trabajo (/salida).
+      collect: { ...base.ci.collect, puppeteerScript: 'guion/ingresar.cjs' },
+      upload: { target: 'filesystem', outputDir: '/salida/lighthouse' },
+    },
+  };
+  writeFileSync(`${TMP}/lighthouserc.docker.json`, JSON.stringify(rc, null, 2));
+  writeFileSync(ENTORNO_CLAVES, `LHCI_USUARIO=jefe.playa\nLHCI_CLAVE=${c['jefe.playa']}\n`);
+  const version = JSON.parse(
+    readFileSync(`${RAIZ}node_modules/@lhci/cli/package.json`, 'utf8'),
+  ).version;
+  const guion = [
+    'set -e',
+    'node /salida/guion/servidor.mjs /salida/web 5174 host.docker.internal 3101 &',
+    `npm install --prefix /opt/lhci --no-audit --no-fund --loglevel=error @lhci/cli@${version} puppeteer-core@26`,
+    "export CHROME_PATH=$(find /ms-playwright -type f -name chrome -path '*chrome-linux*' | head -1)",
+    'cd /salida',
+    '/opt/lhci/node_modules/.bin/lhci autorun --config=/salida/lighthouserc.docker.json',
+  ].join('\n');
+  return correr('docker', [
+    'run',
+    '--rm',
+    '--shm-size=1g',
+    '--env-file',
+    ENTORNO_CLAVES,
+    '-v',
+    'malibu-lhci-npm:/root/.npm',
+    '-v',
+    `${TMP}:/salida`,
+    '-v',
+    `${RAIZ}e2e/lighthouse:/salida/guion:ro`,
+    IMAGEN_LIGHTHOUSE,
+    'bash',
+    '-c',
+    guion,
+  ]);
 }
 
 function leerCredenciales() {
@@ -239,7 +337,27 @@ async function principal() {
   });
 
   const resultados = [];
-  for (const prueba of PRUEBAS.filter((p) => pedidas.length === 0 || pedidas.includes(p))) {
+  if (carga) {
+    if (volumen) {
+      console.log('\nSembrando 30 motos, 60 usuarios y 5 años de historia...');
+      exigir(
+        'semillas de volumen',
+        pnpm(
+          '--filter @malibu/carga exec node --experimental-strip-types --no-warnings semillas-volumen.ts',
+        ),
+      );
+    }
+    const nombre = volumen ? 'volumen' : 'base';
+    console.log(`\n=== carga (${nombre}) ===`);
+    resultados.push([`carga ${nombre}`, correrCarga(c, nombre) === 0]);
+  }
+  if (lighthouse) {
+    console.log('\n=== lighthouse (M-02) ===');
+    resultados.push(['lighthouse M-02', correrLighthouse(c) === 0]);
+  }
+  for (const prueba of carga || lighthouse
+    ? []
+    : PRUEBAS.filter((p) => pedidas.length === 0 || pedidas.includes(p))) {
     console.log(`\n=== ${prueba} ===`);
     const estado = pnpm(
       `--filter @malibu/e2e exec playwright test ${prueba}.spec.ts --project=chromium-escritorio --workers=1 --reporter=list --output=.tmp/resultados/${prueba}`,

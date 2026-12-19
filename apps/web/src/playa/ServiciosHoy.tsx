@@ -37,7 +37,7 @@ export default function ServiciosHoy() {
             >
               <span className="min-w-0">
                 <span
-                  className={`block font-medium ${s.estado === 'anulado' ? 'line-through text-slate-400' : ''}`}
+                  className={`block font-medium ${s.estado === 'anulado' ? 'line-through text-slate-500' : ''}`}
                 >
                   {s.moto.nombre} · {s.minutos_contratados} min
                 </span>

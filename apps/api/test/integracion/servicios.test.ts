@@ -564,6 +564,12 @@ describe('consulta (RF-015)', () => {
     expect(r.status).toBe(200);
     expect(r.headers['content-type']).toMatch(/spreadsheetml/);
   });
+
+  it('no exporta sin jornada ni rango de fechas (RNF-07)', async () => {
+    const r = await e.http().get('/api/v1/servicios').query({ formato: 'xlsx' }).set(adm.auth);
+    expect(r.status).toBe(422);
+    expect(r.body.codigo).toBe('RANGO_REQUERIDO');
+  });
 });
 
 describe('alertas del cronómetro (RF-019)', () => {

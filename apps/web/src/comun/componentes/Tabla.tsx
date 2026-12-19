@@ -59,7 +59,10 @@ export function Tabla<T>({
   );
   return (
     <div className="superficie overflow-hidden">
-      <div className="overflow-x-auto">
+      <div
+        tabIndex={0}
+        className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-primario"
+      >
         <table className="min-w-full text-sm">
           <thead className="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500">
             <tr>

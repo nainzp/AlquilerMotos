@@ -30,10 +30,8 @@ export default defineConfig(({ mode }) => {
           icons: [],
         },
         injectManifest: {
+          // La fuente de íconos ya va recortada (scripts/fuente-iconos.mjs): cabe en el límite por defecto.
           globPatterns: ['**/*.{js,css,html,woff2,svg,png}'],
-          // La fuente completa de Material Symbols pesa ~4 MB y debe quedar en la precarga para la playa sin
-          // señal. Pendiente: recortarla a los íconos que usa la PWA.
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: { enabled: false },
       }),

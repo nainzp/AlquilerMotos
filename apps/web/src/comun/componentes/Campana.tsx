@@ -110,7 +110,8 @@ export function Campana() {
         {sinLeer > 0 ? (
           <span
             aria-hidden
-            className="cifra absolute right-1 top-1.5 min-w-[18px] rounded-full bg-peligro px-1 text-center text-[11px] font-bold leading-[18px] text-white"
+            data-tono="peligro"
+            className="cifra absolute right-1 top-1.5 min-w-[18px] rounded-full bg-rose-700 px-1 text-center text-[11px] font-bold leading-[18px] text-white"
           >
             {textoContador(sinLeer)}
           </span>

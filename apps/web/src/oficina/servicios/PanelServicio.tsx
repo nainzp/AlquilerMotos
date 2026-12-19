@@ -542,7 +542,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                 <ul className="divide-y divide-slate-100 text-sm">
                   {s.pagos.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2 py-2">
-                      <span className={p.anulado ? 'text-slate-400 line-through' : ''}>
+                      <span className={p.anulado ? 'text-slate-500 line-through' : ''}>
                         {p.medio_pago.nombre}
                         {p.referencia ? ` · ${p.referencia}` : ''} ·{' '}
                         {formatearHora(p.registrado_en)}

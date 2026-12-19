@@ -10,6 +10,7 @@ import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import type { Configuracion } from './config.js';
 import type { OpcionesInfra } from './infra/infra.module.js';
+import { MetricasService } from './modulos/salud/metricas.service.js';
 
 export const PREFIJO_API = 'api/v1';
 
@@ -46,6 +47,8 @@ export async function crearAplicacion(
   app.disable('x-powered-by');
   // Un lote de /sync trae hasta 50 operaciones con descripciones: 100 KB (por defecto) no alcanza.
   app.useBodyParser('json', { limit: '1mb' });
+  // T174: latencia y errores por ruta (RNF-19), medidos desde que llega la petición.
+  app.use(app.get(MetricasService).medir());
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({ origin: config.ORIGEN_APP, credentials: true });

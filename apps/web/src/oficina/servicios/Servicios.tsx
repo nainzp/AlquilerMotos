@@ -146,7 +146,7 @@ export default function Servicios() {
       clave: 'estado',
       titulo: 'Estado',
       celda: (s) => (
-        <span className={s.estado === 'anulado' ? 'text-slate-400 line-through' : ''}>
+        <span className={s.estado === 'anulado' ? 'text-slate-500 line-through' : ''}>
           {TEXTO_ESTADO[s.estado]}
           {s.con_novedad ? ' · novedad' : ''}
         </span>

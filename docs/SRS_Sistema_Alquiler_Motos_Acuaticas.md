@@ -1019,6 +1019,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   | `salida.permite_sin_pago` | false | RF-017 |
   | `dueno.ve_preliminar` | false | RF-051 |
   | `reapertura.dias_maximos` | 30 | RF-038 |
+  | `clientes.meses_anonimizacion` | 24 | RNF-17 |
 
 - **Validaciones:**
   - Los porcentajes están entre 0 y 100.
@@ -2476,7 +2477,8 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
   ('alerta.minutos_previos', '3', DATE '2026-12-07'),
   ('salida.permite_sin_pago', 'false', DATE '2026-12-07'),
   ('dueno.ve_preliminar', 'false', DATE '2026-12-07'),
-  ('reapertura.dias_maximos', '30', DATE '2026-12-07');
+  ('reapertura.dias_maximos', '30', DATE '2026-12-07'),
+  ('clientes.meses_anonimizacion', '24', DATE '2026-12-07');
 -- Las motos (ESCORPION II, MELISSA I, MISS NATALY II, DEREK, CELI) se cargan con sus dueños reales en la semana 1 (S-08).
 ```
 
@@ -2663,7 +2665,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | RNF-14 | Cifrado | TLS 1.2+ con HSTS. Disco del servidor y copias cifrados (AES-256). Números de cuenta enmascarados en la interfaz (solo los últimos 4 dígitos) salvo para ADM y SEC. Secretos en variables de entorno o gestor de secretos, nunca en el repositorio. | Revisión de configuración |
 | RNF-15 | OWASP | Controles mínimos alineados con OWASP ASVS nivel 2 y el Top 10: validación de entradas con esquemas en la API; consultas parametrizadas; CSP restrictiva; cabeceras de seguridad; CORS limitado al dominio propio; límite de tasa (login 10/min por IP, API 300/min por usuario); validación de archivos por *magic bytes*, tamaño y tipo, con eliminación de metadatos EXIF; URLs firmadas de 10 min para archivos; autorización por recurso en cada endpoint (prevención de IDOR); escaneo de dependencias en cada construcción. | Análisis estático y prueba de penetración básica antes de producción |
 | RNF-16 | Trazabilidad | Toda escritura de negocio queda en `auditoria.registro` con usuario, dispositivo, IP, fecha y valores. Los eventos de seguridad quedan en `auditoria.evento_seguridad`. Retención mínima de 5 años. | CP-15 |
-| RNF-17 | Privacidad | Cumplimiento de la Ley 1581 de 2012 (protección de datos personales en Colombia): datos mínimos del cliente final (nombre y teléfono opcionales), aviso de privacidad en la venta cuando se pidan datos, acceso restringido por rol, eliminación o anonimización de datos de clientes finales a los 24 meses (parámetro). | Revisión |
+| RNF-17 | Privacidad | Cumplimiento de la Ley 1581 de 2012 (protección de datos personales en Colombia): datos mínimos del cliente final (nombre y teléfono opcionales), aviso de privacidad en la venta cuando se pidan datos, acceso restringido por rol, eliminación o anonimización de datos de clientes finales a los 24 meses (parámetro `clientes.meses_anonimizacion`). | Revisión |
 | RNF-18 | Mantenibilidad | TypeScript estricto en frontend y backend. Migraciones versionadas de la base de datos. Motor de liquidación como módulo puro, sin acceso a E/S, con 100 % de cobertura de ramas. Cobertura global ≥ 70 % en el backend. Linter y formateador obligatorios. | Pipeline de CI |
 | RNF-19 | Observabilidad | Logs estructurados en JSON con identificador de petición (sin contraseñas ni tokens), endpoint de salud, métricas de latencia y errores, alertas por error de API > 2 % en 5 min, por caída o por copia fallida. | Revisión del tablero de monitoreo |
 | RNF-20 | Localización | Interfaz en español (Colombia); moneda `$1.234.567`; fecha `dd/mm/aaaa`; hora de 24 h; zona `America/Bogota`. | Revisión |

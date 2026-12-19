@@ -230,17 +230,47 @@ export class ServiciosLectura {
     c: ConsultaServicios,
   ): Promise<ListadoServicios> {
     const f = ServiciosLectura.filtros(c);
-    const [filas, todas] = await Promise.all([
+    const [filas, resumen] = await Promise.all([
       this.filas(usuario, alcance, f, c),
-      this.filas(usuario, alcance, f),
+      this.resumen(usuario, alcance, f),
     ]);
-    const datos = filas.map(armarServicio);
     return {
-      datos,
-      total: todas.length,
+      datos: filas.map(armarServicio),
+      total: resumen.servicios,
       pagina: c.pagina,
       tamano: c.tamano,
-      kpis: kpis(todas.map(armarServicio)),
+      kpis: resumen,
+    };
+  }
+
+  /**
+   * Total e indicadores de todo el filtro, calculados en la base (RNF-07): traer las filas para contarlas
+   * llevaba a memoria toda la historia cuando no se filtraba por jornada o fecha. Los anulados
+   * cuentan en el total, pero no en los valores ni en «en el agua».
+   */
+  async resumen(
+    usuario: UsuarioSesion | null,
+    alcance: Alcance | undefined,
+    f: FiltrosServicios,
+  ): Promise<z.infer<typeof KpisServicios>> {
+    const r = await this.filtrada(usuario, alcance, f)
+      .select([
+        sql<number>`count(*)::int`.as('servicios'),
+        sql<number>`(count(*) FILTER (WHERE s.estado = 'en_agua'))::int`.as('en_agua'),
+        sql<string>`coalesce(sum(s.valor_total) FILTER (WHERE s.estado <> 'anulado'), 0)::numeric(14,2)::text`.as(
+          'valor_total',
+        ),
+        sql<string>`coalesce(sum((SELECT coalesce(sum(pg.valor), 0) FROM alquiler.pago pg
+                     WHERE pg.servicio_id = s.id AND NOT pg.anulado))
+                     FILTER (WHERE s.estado <> 'anulado'), 0)::numeric(14,2)::text`.as('pagado'),
+      ])
+      .executeTakeFirstOrThrow();
+    return {
+      servicios: r.servicios,
+      en_agua: r.en_agua,
+      valor_total: r.valor_total,
+      pagado: r.pagado,
+      saldo: restar(r.valor_total, r.pagado),
     };
   }
 
@@ -431,25 +461,24 @@ export function armarPago(p: {
   };
 }
 
-export function kpis(servicios: ServicioRespuesta[]): z.infer<typeof KpisServicios> {
-  const vigentes = servicios.filter((s) => s.estado !== 'anulado');
-  const suma = (campo: 'valor_total' | 'pagado' | 'saldo') =>
-    vigentes.reduce((t, s) => restar(t, restar('0.00', s[campo])), '0.00');
-  return {
-    servicios: servicios.length,
-    en_agua: vigentes.filter((s) => s.estado === 'en_agua').length,
-    valor_total: suma('valor_total'),
-    pagado: suma('pagado'),
-    saldo: suma('saldo'),
-  };
-}
-
 export const RANGO_PANTALLA = 31;
 export const RANGO_EXPORTACION = 366;
 
-/** RF-015: el rango de fechas es de máximo 31 días en pantalla y 366 al exportar. */
+/**
+ * RF-015: el rango de fechas es de máximo 31 días en pantalla y 366 al exportar. La exportación pide la
+ * jornada o el rango: sin ninguno de los dos llevaría a un Excel toda la historia (RNF-07).
+ */
 export function exigirRango(c: ConsultaServicios): void {
-  if (!c.desde && !c.hasta) return;
+  if (!c.desde && !c.hasta) {
+    if (c.formato === 'xlsx' && !c.jornada_id) {
+      throw new ErrorNegocio(
+        422,
+        'RANGO_REQUERIDO',
+        `Indique la jornada o el rango de fechas (máximo ${RANGO_EXPORTACION} días)`,
+      );
+    }
+    return;
+  }
   const desde = Date.parse(`${c.desde ?? c.hasta}T00:00:00Z`);
   const hasta = Date.parse(`${c.hasta ?? c.desde}T00:00:00Z`);
   const dias = (hasta - desde) / 86_400_000 + 1;

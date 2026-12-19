@@ -151,3 +151,68 @@ describe('alcance «(p)» y exportaciones', () => {
     }
   });
 });
+
+// T170: además de la matriz por módulo, varios endpoints limitan los roles dentro del servicio según el
+// requisito funcional (los de sesión y los que la matriz da a más roles que el RF). Con un cuerpo válido,
+// cada rol que el RF excluye recibe 403 SIN_PERMISO y la negación queda registrada.
+describe('roles de los requisitos funcionales dentro de cada servicio', () => {
+  const cuerpoPush = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/permisos',
+    keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) },
+  };
+  const casos: {
+    ruta: string;
+    verbo: 'GET' | 'POST' | 'PUT';
+    cuerpo?: object;
+    permitidos: Rol[];
+  }[] = [
+    // M-11 Mi día: motorista, planillera y vendedor, cada uno lo suyo (RF-032, RF-036).
+    { ruta: '/yo/mi-dia', verbo: 'GET', permitidos: ['motorista', 'planillero', 'vendedor'] },
+    // RF-063: solo JP y ADM ven todos los dispositivos.
+    { ruta: '/dispositivos', verbo: 'GET', permitidos: ['jefe_playa', 'administrador'] },
+    // RF-025: la secretaria y el administrador fijan el precio real; el jefe de playa consulta.
+    {
+      ruta: `/jornadas/${randomUUID()}/precio-real-galon`,
+      verbo: 'PUT',
+      cuerpo: { precio: '16500' },
+      permitidos: ['secretaria', 'administrador'],
+    },
+    // RF-037: solo la oficina registra transferencias (la matriz da A en M16 también a JP y MOT).
+    {
+      ruta: `/beneficiarios/${randomUUID()}/transferencia`,
+      verbo: 'POST',
+      cuerpo: { referencia: 'TRF-1234', transferido_en: new Date().toISOString() },
+      permitidos: ['secretaria', 'administrador'],
+    },
+    // RF-052: los avisos push son para el jefe de playa y la planillera.
+    {
+      ruta: '/notificaciones/suscripcion',
+      verbo: 'POST',
+      cuerpo: cuerpoPush,
+      permitidos: ['jefe_playa', 'planillero'],
+    },
+    // RF-059: el PIN es de los usuarios de playa.
+    {
+      ruta: '/auth/pin',
+      verbo: 'PUT',
+      cuerpo: { contrasena: 'x', pin: '482915' },
+      permitidos: ['jefe_playa', 'planillero', 'motorista', 'vendedor'],
+    },
+  ];
+
+  it.each(casos)('$verbo $ruta', async ({ ruta, verbo, cuerpo, permitidos }) => {
+    const fallos: string[] = [];
+    for (const [rol, s] of sesiones) {
+      const url = `/api/v1${ruta}`;
+      const peticion = e.http()[verbo.toLowerCase() as 'get' | 'post' | 'put'](url).set(s.auth);
+      const r = verbo === 'GET' ? await peticion : await peticion.send(cuerpo ?? {});
+      const negado = r.status === 403 && r.body.codigo === 'SIN_PERMISO';
+      if (negado === permitidos.includes(rol)) {
+        fallos.push(`${rol}: ${r.status} ${r.body.codigo}`);
+      } else if (negado && (await negacionesRegistradas(s.id, url, verbo)) < 1) {
+        fallos.push(`${rol}: la negación no quedó en eventos de seguridad`);
+      }
+    }
+    expect(fallos).toEqual([]);
+  });
+});

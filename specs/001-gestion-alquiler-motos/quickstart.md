@@ -38,11 +38,11 @@ pnpm db:semillas
 pnpm dev
 ```
 
-**Resultado esperado**: la PWA responde en `http://localhost:5173`, la API en `http://localhost:3000/api/v1/salud` con `{"estado":"ok"}`, y la base tiene los datos iniciales de la sección 6.5 del SRS (6 medios de pago, 2 planes, 2 tramos, 18 parámetros) y un usuario de prueba por rol, cuyas credenciales quedan en el archivo de semillas de desarrollo.
+**Resultado esperado**: la PWA responde en `http://localhost:5173`, la API en `http://localhost:3000/api/v1/salud` con `{"estado":"ok"}`, y la base tiene los datos iniciales de la sección 6.5 del SRS (6 medios de pago, 2 planes, 2 tramos, 20 parámetros) y un usuario de prueba por rol, cuyas credenciales quedan en el archivo de semillas de desarrollo.
 
 ## 3. Escenarios de validación
 
-Las once e2e (flujos A, B y C, tablero, alertas, bloqueo con PIN, sin conexión, reloj, volumen, descuadre y reportes) comparten la jornada del día y cierran o reabren la caja. Para correrlos en orden y en un entorno desechable, sin tocar la base de desarrollo:
+Las doce e2e (flujos A, B y C, tablero, alertas, bloqueo con PIN, accesibilidad, sin conexión, reloj, volumen, descuadre y reportes) comparten la jornada del día y cierran o reabren la caja. Para correrlos en orden y en un entorno desechable, sin tocar la base de desarrollo:
 
 ```powershell
 pnpm e2e:local
@@ -62,21 +62,31 @@ pnpm e2e:local
 | V-10 | Coherencia de reportes | `pnpm --filter @malibu/api test -- reportes`; `pnpm e2e:local tablero` (RF-046 y RF-047 en ≤ 2 s) | Pantalla O-11, PDF del cierre, Excel y PDF del dueño con totales idénticos, al peso | CP-14 |
 | V-11 | Vigencia de parámetros | `pnpm --filter @malibu/api test -- vigencias` | `empresa.porcentaje` 25 % desde mañana: hoy se liquida al 20 %, mañana al 25 % | CP-19 |
 | V-12 | Dron | `pnpm e2e -- dron` | Registro de $300.000 en efectivo: empresa $60.000, operador $240.000, esperado de efectivo +$300.000 | CP-20 |
-| V-13 | Uso en exteriores y accesibilidad | `pnpm e2e -- accesibilidad` | M-02, M-04, M-05 y M-06 en alto contraste con contraste ≥ 7:1 en cifras y estados; objetivos táctiles ≥ 48 px; axe-core sin violaciones AA | CP-22, RNF-09, RNF-10 |
+| V-13 | Uso en exteriores y accesibilidad | `pnpm e2e:local accesibilidad` | M-02, M-04, M-05 y M-06 en alto contraste con contraste ≥ 7:1 en cifras y estados; objetivos táctiles ≥ 48 px; axe-core sin violaciones AA | CP-22, RNF-09, RNF-10 |
 
 ## 4. Validación no funcional (en cada entrega semanal)
 
-```powershell
-pnpm carga
-```
-
-Resultado esperado: p95 ≤ 300 ms en lecturas y ≤ 500 ms en escrituras con 20 usuarios; propagación en tiempo real ≤ 2 s p95 (RNF-01, RNF-02).
+Los tres corren en el mismo entorno desechable de las e2e y necesitan Docker (k6 y Lighthouse corren en contenedores).
 
 ```powershell
-pnpm lighthouse
+pnpm carga:local
 ```
 
-Resultado esperado en M-02 (móvil, 4G simulada): rendimiento ≥ 85, accesibilidad ≥ 95, JavaScript inicial de la vista de playa ≤ 250 KB comprimido (RNF-03).
+```powershell
+pnpm carga:local --volumen
+```
+
+Resultado esperado: p95 ≤ 300 ms en lecturas y ≤ 500 ms en escrituras con 20 usuarios; propagación en tiempo real ≤ 2 s p95 (RNF-01, RNF-02). Con `--volumen`, lo mismo sobre 30 motos, 60 usuarios y 5 años de historia a 400 servicios por día (RNF-07). La duración se cambia con `CARGA_DURACION` (5 minutos por defecto).
+
+```powershell
+pnpm lighthouse:local
+```
+
+```powershell
+pnpm --filter @malibu/web presupuesto
+```
+
+Resultado esperado en M-02 (móvil, 4G simulada): rendimiento ≥ 85, accesibilidad ≥ 95, JavaScript inicial de la vista de playa ≤ 250 KB comprimido (RNF-03). Lighthouse corre en Linux, con la web servida dentro del contenedor: en Windows, la protección web del antivirus descomprime el tráfico del navegador y la medición sale distorsionada. En un CI con Linux basta `pnpm lighthouse` con la web en `http://localhost:5174`.
 
 Antes de producción, además: OWASP ZAP *baseline* sin hallazgos altos, una restauración de copia probada con acta (sección 6.6 del SRS) y la jornada piloto en paralelo con la planilla de papel (criterios de salida 5, 6 y 8 del SRS 10.3).
 

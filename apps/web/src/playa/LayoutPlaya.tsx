@@ -40,11 +40,9 @@ export function LayoutPlaya({ children }: { children: ReactNode }) {
           <Icono nombre="sailing" className="!text-lg" />
         </div>
         <span className="flex-1 truncate text-sm font-semibold text-slate-900">Malibú Sky</span>
-        <Link
-          to="/playa/sincronizacion"
-          aria-label="Ver la sincronización"
-          className="flex min-h-tactil items-center"
-        >
+        <Link to="/playa/sincronizacion" className="flex min-h-tactil items-center">
+          {/* El nombre accesible incluye el texto visible del indicador (WCAG 2.5.3). */}
+          <span className="sr-only">Ver la sincronización:</span>
           <IndicadorConexion estado={conexion} />
         </Link>
         <Campana />

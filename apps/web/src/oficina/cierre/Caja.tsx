@@ -152,7 +152,10 @@ export default function Caja() {
                 : `${c.saldos_pendientes} servicios tienen saldo pendiente: cóbrelos o anúlelos antes del cierre.`}
             </p>
           ) : null}
-          <div className="superficie overflow-x-auto">
+          <div
+            tabIndex={0}
+            className="superficie overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-primario"
+          >
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
@@ -180,7 +183,7 @@ export default function Caja() {
                       : Number(m.diferencia);
                   const fuera = dif !== null && Math.abs(dif) > Number(c.tolerancia);
                   return (
-                    <tr key={id} className={m.con_movimiento ? '' : 'text-slate-400'}>
+                    <tr key={id} className={m.con_movimiento ? '' : 'text-slate-500'}>
                       <td className="whitespace-nowrap px-3 py-2 font-medium">
                         {m.medio_pago.nombre}
                         {m.medio_pago.requiere_soporte_cierre ? (
@@ -223,7 +226,7 @@ export default function Caja() {
                       <td
                         className={`cifra px-3 py-2 text-right font-semibold ${
                           dif === null
-                            ? 'text-slate-400'
+                            ? 'text-slate-500'
                             : fuera
                               ? 'text-rose-700'
                               : 'text-emerald-700'

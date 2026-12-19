@@ -1,4 +1,16 @@
-/* T054 · Sistema de diseño (SRS 7.1). Inter variable y Material Symbols se autoalojan (main.tsx). */
+/*
+ * T054 · Sistema de diseño (SRS 7.1). Inter variable (main.tsx) y Material Symbols se autoalojan. La fuente
+ * de íconos es la del paquete material-symbols con los ejes fijados al estilo de .icono y solo los íconos
+ * que nombra el código (T173, scripts/fuente-iconos.mjs): unos 12 KB en lugar de 4 MB.
+ */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./fuentes/material-symbols-outlined.woff2') format('woff2');
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -37,11 +49,8 @@
     display: inline-block;
     white-space: nowrap;
     direction: ltr;
-    font-variation-settings:
-      'FILL' 0,
-      'wght' 400,
-      'GRAD' 0,
-      'opsz' 24;
+    /* Sin font-variation-settings: los ejes ya vienen fijados en la fuente (FILL 0, wght 400, GRAD 0, opsz 24). */
+    font-feature-settings: 'liga';
     -webkit-font-smoothing: antialiased;
   }
 }
@@ -85,6 +94,24 @@ html.alto-contraste [data-tono='especial'] {
 html.alto-contraste .text-slate-400,
 html.alto-contraste .text-slate-500 {
   color: #334155;
+}
+/* Cifras y textos de color: los tonos 600 y 700 de Tailwind dan entre 4,5:1 y 5,5:1; aquí suben a ≥ 7:1. */
+html.alto-contraste .text-slate-600:not([data-tono], [data-tono] *) {
+  color: #1e293b;
+}
+html.alto-contraste .text-primario:not([data-tono], [data-tono] *),
+html.alto-contraste .text-sky-700:not([data-tono], [data-tono] *) {
+  color: #0c4a6e;
+}
+html.alto-contraste .text-amber-700:not([data-tono], [data-tono] *) {
+  color: #78350f;
+}
+html.alto-contraste .text-emerald-700:not([data-tono], [data-tono] *) {
+  color: #064e3b;
+}
+html.alto-contraste .text-rose-600:not([data-tono], [data-tono] *),
+html.alto-contraste .text-rose-700:not([data-tono], [data-tono] *) {
+  color: #881337;
 }
 
 @media (prefers-reduced-motion: reduce) {

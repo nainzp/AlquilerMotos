@@ -13,6 +13,7 @@ import { formatearMonto } from '../comun/formato.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { nuevoId } from '../offline/cola.js';
 import { useOperacion } from '../offline/useOperacion.js';
+import { AvisoPrivacidad } from './componentes/AvisoPrivacidad.js';
 import { useJornada } from './hooks/useJornada.js';
 import { planesDeVenta, totalVenta } from './logica.js';
 
@@ -35,6 +36,8 @@ export default function NuevoAlquiler() {
   const disponibles = estado?.motos.filter((m) => m.estado === 'disponible') ?? [];
   const moto = disponibles.find((m) => m.moto_id === motoId);
   const bloque60 = planes.find((p) => p.minutos === 60);
+  const pideDatos = cliente.nombre.trim() !== '' || cliente.telefono.trim() !== '';
+  const mesesPrivacidad = estado?.snapshot.parametros['clientes.meses_anonimizacion'] ?? 24;
 
   const vender = useMutation({
     mutationFn: () =>
@@ -204,6 +207,7 @@ export default function NuevoAlquiler() {
             ))}
           </select>
         </div>
+        {pideDatos ? <AvisoPrivacidad meses={mesesPrivacidad} /> : null}
       </section>
 
       <footer className="fixed inset-x-0 bottom-16 z-20 border-t border-slate-200 bg-white p-3">

@@ -114,7 +114,7 @@ function Gastos({ jornada, hoy }: { jornada: JornadaRespuesta; hoy: string }) {
       titulo: 'Descripción',
       celda: (g) => (
         <span
-          className={g.anulado ? 'text-slate-400 line-through' : ''}
+          className={g.anulado ? 'text-slate-500 line-through' : ''}
           title={g.anulado_motivo ?? undefined}
         >
           {g.descripcion}

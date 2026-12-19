@@ -76,7 +76,7 @@ export default function Dron() {
       titulo: 'Operador',
       celda: (r) => (
         <span
-          className={r.anulado ? 'text-slate-400 line-through' : ''}
+          className={r.anulado ? 'text-slate-500 line-through' : ''}
           title={r.anulado_motivo ?? undefined}
         >
           {r.operador_nombre}

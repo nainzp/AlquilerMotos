@@ -419,7 +419,7 @@ function Firmas({ v }: { v: VerificacionCierre }) {
                 ) : null}
               </div>
               {f.comentario ? <p className="text-xs text-slate-500">«{f.comentario}»</p> : null}
-              <p className="cifra truncate text-[11px] text-slate-400" title={f.hash_resumen}>
+              <p className="cifra truncate text-[11px] text-slate-500" title={f.hash_resumen}>
                 Huella {f.hash_resumen.slice(0, 16)}…
               </p>
             </li>
@@ -473,7 +473,7 @@ function Resumen({ v }: { v: VerificacionCierre }) {
       ) : (
         <p className="text-sm text-slate-500">El control de caja aparece con el arqueo completo.</p>
       )}
-      <p className="cifra truncate text-[11px] text-slate-400" title={v.hash_resumen}>
+      <p className="cifra truncate text-[11px] text-slate-500" title={v.hash_resumen}>
         Huella del resumen {v.hash_resumen}
       </p>
     </section>

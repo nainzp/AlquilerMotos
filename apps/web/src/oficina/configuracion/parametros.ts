@@ -102,6 +102,11 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
     tipo: 'entero',
     grupo: 'Reglas',
   },
+  'clientes.meses_anonimizacion': {
+    rotulo: 'Meses para borrar los datos del cliente',
+    tipo: 'entero',
+    grupo: 'Reglas',
+  },
 };
 
 const OPCIONES_TEXTO: Record<string, string> = {

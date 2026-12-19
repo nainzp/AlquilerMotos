@@ -31,3 +31,6 @@ e2e/.tmp/
 db/semillas/dev/credenciales.local.txt
 
 # Nota: apps/api/src/bd/tipos.ts (kysely-codegen) SÍ se versiona.
+
+# Informes de Lighthouse CI (pnpm lighthouse)
+.lighthouseci/

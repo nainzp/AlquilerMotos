@@ -39,6 +39,9 @@ export interface Entorno {
   cerrar: () => Promise<void>;
 }
 
+/** Token del recolector de métricas en las pruebas (T174). */
+export const TOKEN_METRICAS = 'token-de-metricas-para-pruebas';
+
 function configuracion(urlRuntime: string, cambios: Record<string, string> = {}): Configuracion {
   return leerConfiguracion({
     DATABASE_URL: urlRuntime,
@@ -48,6 +51,7 @@ function configuracion(urlRuntime: string, cambios: Record<string, string> = {})
     LIMITE_INGRESO_MIN: '1000',
     LIMITE_API_MIN: '10000',
     TRABAJOS_DESACTIVADOS: 'true',
+    METRICAS_TOKEN: TOKEN_METRICAS,
     NODE_ENV: 'test',
     ...cambios,
   });

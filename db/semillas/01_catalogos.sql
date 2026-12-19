@@ -50,5 +50,6 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
   ('alerta.minutos_previos', '3', DATE '2026-12-07'),
   ('salida.permite_sin_pago', 'false', DATE '2026-12-07'),
   ('dueno.ve_preliminar', 'false', DATE '2026-12-07'),
-  ('reapertura.dias_maximos', '30', DATE '2026-12-07');
+  ('reapertura.dias_maximos', '30', DATE '2026-12-07'),
+  ('clientes.meses_anonimizacion', '24', DATE '2026-12-07');
 -- Las motos (ESCORPION II, MELISSA I, MISS NATALY II, DEREK, CELI) se cargan con sus dueños reales en la semana 1 (S-08).
