@@ -5,6 +5,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type {
+  BolsaComisiones,
   FondoMantenimiento,
   LiquidacionJornada,
   LiquidacionMoto,
@@ -27,7 +28,14 @@ import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { jornadaActual } from '../jornadas/jornada-actual.js';
 import { huellaFirma } from './cambios.service.js';
-import { type Calculo, CargadorLiquidacion, ahorroDe } from './cargador.service.js';
+import {
+  type Calculo,
+  CargadorLiquidacion,
+  MENSAJE_SIN_REPARTIR,
+  ahorroDe,
+  firmable,
+  sinRepartir,
+} from './cargador.service.js';
 import type { DetalleMotoInstantanea, MotoristaInstantanea } from './definitiva.service.js';
 import {
   COLUMNAS_LINEA,
@@ -117,6 +125,7 @@ export class LiquidacionService {
 
     let porMoto = this.porMoto(calculo, v);
     let motoristas = await this.motoristas(calculo, v);
+    const bolsa = this.bolsa(calculo, v);
     let lineas = v.lineas;
     if (propio) {
       if (usuario.rol === 'dueno') {
@@ -141,6 +150,7 @@ export class LiquidacionService {
       hash_calculo: v.instantanea?.hashCalculo ?? calculo.salida.hashCalculo,
       por_moto: porMoto,
       motoristas,
+      bolsa: propio && usuario.rol !== 'motorista' ? null : bolsa,
       fondos: propio ? null : await this.fondos(calculo, v),
       beneficiarios: await armarLineas(this.unidad.bd, usuario.rol, lineas),
       resumen_final: propio ? null : (v.instantanea?.resumenFinal ?? this.resumen(calculo)),
@@ -287,6 +297,17 @@ export class LiquidacionService {
     });
   }
 
+  /** Bolsa de comisiones del día; `null` en las jornadas que pagan por servicio. */
+  private bolsa(c: Calculo, v: Version | null): BolsaComisiones | null {
+    if (!c.datos.enBolsa) return null;
+    return {
+      total:
+        v?.instantanea?.resumenFinal.comision_motoristas ??
+        c.salida.resumenFinal.comisionMotoristas,
+      motoristas: v?.instantanea?.motoristas.length ?? c.salida.motoristas.length,
+    };
+  }
+
   private async saldosAhorro(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
     const filas = await this.unidad.bd
@@ -393,6 +414,9 @@ export class LiquidacionService {
         mensaje: `${datos.tanqueosPendientes} tanqueo(s) por aprobar no entran en la gasolina`,
       });
     }
+    if (sinRepartir(c)) {
+      lista.push({ codigo: 'COMISION_SIN_REPARTIR', mensaje: MENSAJE_SIN_REPARTIR(c) });
+    }
     if (datos.precio.origen !== 'real') {
       lista.push({
         codigo: 'PRECIO_REAL_PENDIENTE',
@@ -464,6 +488,9 @@ export class LiquidacionService {
         empleado_id: empleadoId,
         servicios: c.datos.servicios.filter((s) => s.motoristaId === empleadoId).map(servicio),
         huella: huellaFirma(j.id, empleadoId, fila.comision, fila.ahorro),
+        bolsa: this.bolsa(c, null),
+        en_turno: c.datos.motoristas.has(empleadoId),
+        firmable: firmable(c.datos),
         editable: j.estado !== 'cerrada',
         pago: pago?.get('motorista') ?? null,
       };

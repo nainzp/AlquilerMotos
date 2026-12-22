@@ -1,6 +1,6 @@
 // T055 · Modal de confirmación (SRS 7.1): capa con desenfoque, título, resumen de la acción y su efecto,
 // campo de motivo cuando aplica (mínimo 10 caracteres) y Cancelar / Confirmar.
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Boton, type VarianteBoton } from './Boton.js';
 
 export interface PropsModalConfirmacion {
@@ -15,6 +15,8 @@ export interface PropsModalConfirmacion {
   /** Rótulo del campo de texto («Motivo», «Comentario»). */
   etiquetaMotivo?: string;
   cargando?: boolean;
+  /** Campos propios de la acción, entre el resumen y los botones. */
+  children?: ReactNode;
   alConfirmar: (motivo: string | null) => void;
   alCancelar: () => void;
 }
@@ -31,6 +33,7 @@ export function ModalConfirmacion({
   motivoMinimo = MOTIVO_MINIMO,
   etiquetaMotivo = 'Motivo',
   cargando,
+  children,
   alConfirmar,
   alCancelar,
 }: PropsModalConfirmacion) {
@@ -65,6 +68,7 @@ export function ModalConfirmacion({
           {titulo}
         </h2>
         <p className="mt-2 text-sm text-slate-600">{resumen}</p>
+        {children}
         {pedirMotivo ? (
           <label className="mt-4 block text-sm">
             <span className="font-medium text-slate-700">{etiquetaMotivo}</span>

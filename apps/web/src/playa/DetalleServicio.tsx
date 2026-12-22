@@ -10,7 +10,6 @@ import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { HojaInferior } from '../comun/componentes/HojaInferior.js';
-import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
 import { useToast } from '../comun/componentes/Toast.js';
 import { useEnLinea } from '../comun/conexion.js';
 import { formatearCronometro, formatearHora, formatearMonto } from '../comun/formato.js';
@@ -18,6 +17,8 @@ import { useSesion } from '../comun/sesion/ContextoSesion.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { ContratoServicio } from '../comun/contrato/ContratoServicio.js';
 import { AmpliarTiempo } from './componentes/AmpliarTiempo.js';
+import { ModalMarca } from './componentes/ModalMarca.js';
+import { QuienAtiende } from './componentes/QuienAtiende.js';
 import { useCronometro } from './hooks/useCronometro.js';
 import { AvisoPendiente, SoloConSenal } from './componentes/SinConexion.js';
 import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
@@ -217,7 +218,7 @@ export default function DetalleServicio() {
         <Dato rotulo="Pagado" valor={formatearMonto(s.pagado)} />
         <Dato rotulo="Saldo" valor={formatearMonto(s.saldo)} />
       </dl>
-      <p className="text-sm text-slate-600">Motorista: {s.motorista.nombre}</p>
+      <QuienAtiende servicio={s} pendiente={pendiente} />
       {s.salida_origen === 'revision' || s.llegada_origen === 'revision' ? (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
           La hora del dispositivo difería de la del servidor: quedó marcada para revisión.
@@ -306,15 +307,7 @@ export default function DetalleServicio() {
       {corrigiendo && fecha ? (
         <CorregirHoras servicio={s} fecha={fecha} alCerrar={() => setCorrigiendo(false)} />
       ) : null}
-      <ModalConfirmacion
-        abierto={marcas.pendiente !== null}
-        titulo={marcas.titulo}
-        resumen={marcas.resumen}
-        textoConfirmar={marcas.titulo}
-        cargando={marcas.cargando}
-        alConfirmar={marcas.confirmar}
-        alCancelar={marcas.cancelar}
-      />
+      <ModalMarca marcas={marcas} />
     </div>
   );
 }

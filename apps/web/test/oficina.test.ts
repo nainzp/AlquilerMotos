@@ -77,7 +77,7 @@ describe('formularios de la oficina', () => {
 describe('parámetros de O-16', () => {
   it('describe todas las claves configurables (los datos del responsable están en Empresa)', () => {
     expect(Object.keys(PARAMETROS).sort()).toEqual([...ClaveParametro.options].sort());
-    expect(Object.keys(PARAMETROS)).toHaveLength(21);
+    expect(Object.keys(PARAMETROS)).toHaveLength(22);
   });
 
   it('convierte el valor escrito al tipo de la API', () => {

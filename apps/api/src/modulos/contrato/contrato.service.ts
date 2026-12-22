@@ -86,7 +86,7 @@ export class ContratoService {
       })),
       moto: s.moto_nombre,
       moto_al_firmar: c.moto_id === s.moto_id ? null : c.moto_firmada,
-      motorista: s.motorista_nombre,
+      motorista: s.motorista_id ? s.motorista_nombre : null,
       planillera: c.planillera,
       minutos_iniciales: c.minutos_iniciales,
       valor_inicial: c.valor_inicial,

@@ -473,7 +473,20 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
       .http()
       .patch(`/api/v1/jornadas/${await jornadaId()}/motos/${fl.motos[5]!.id}`)
       .set(fl.jefe.auth)
-      .send({ motorista_id: fl.motoristas[0]!.empleadoId });
+      .send({ estado: 'disponible' });
+  },
+  'PUT /jornadas/:id/motoristas': async () => {
+    const fl = await laFlota();
+    const id = await jornadaId();
+    const estado = await e.http().get('/api/v1/jornadas/actual/estado').set(fl.jefe.auth);
+    return e
+      .http()
+      .put(`/api/v1/jornadas/${id}/motoristas`)
+      .set(fl.jefe.auth)
+      .send({
+        version: estado.body.version,
+        motoristas: fl.motoristas.map((m) => m.empleadoId),
+      });
   },
   'PATCH /jornadas/:id/planillera': async () => {
     const fl = await laFlota();
@@ -569,6 +582,19 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
       .post(`/api/v1/servicios/${s.id}/llegada`)
       .set((await laFlota()).planillero.auth)
       .send({ version: s.version });
+  },
+  'PATCH /servicios/:id/motorista': async () => {
+    const fl = await laFlota();
+    // Sirve cualquiera que esté en el agua por otro ejemplo; si no hay, sale uno.
+    const estado = await e.http().get('/api/v1/jornadas/actual/estado').set(fl.jefe.auth);
+    const s: { id: string; version: number } =
+      estado.body.servicios?.find((x: { estado: string }) => x.estado === 'en_agua') ??
+      (await enElAgua(3));
+    return e
+      .http()
+      .patch(`/api/v1/servicios/${s.id}/motorista`)
+      .set(fl.jefe.auth)
+      .send({ version: s.version, motorista_id: fl.motoristas[2]!.empleadoId });
   },
   'PATCH /servicios/:id/horas': async () => {
     const fl = await laFlota();
@@ -821,6 +847,10 @@ const laDefinitiva = () =>
       [id, fl.motos[0]!.id],
     );
     await e.db.query(
+      `INSERT INTO alquiler.jornada_motorista (jornada_id, empleado_id) VALUES ($1, $2)`,
+      [id, fl.motoristas[0]!.empleadoId],
+    );
+    await e.db.query(
       `INSERT INTO alquiler.servicio (id, jornada_id, moto_id, plan_tarifa_id, minutos_contratados,
          valor_plan, valor_minuto, motorista_id)
        VALUES ($1, $2, $3, $4, 60, 400000, 8000, $5)`,
@@ -867,11 +897,20 @@ const EJEMPLOS_HISTORIA_4: Record<string, () => Promise<Response>> = {
     await laJornada();
     await e.http().put('/api/v1/auth/pin').set(m.auth).send({ contrasena: m.clave, pin: '583920' });
     const dia = await e.http().get('/api/v1/yo/mi-dia').set(m.auth);
-    return e
+    // Se firma con el cierre iniciado; los demás ejemplos necesitan la jornada abierta.
+    const pasarA = async (estado: string) =>
+      e.db.query(`UPDATE alquiler.jornada SET estado = $2 WHERE id = $1`, [
+        await jornadaId(),
+        estado,
+      ]);
+    await pasarA('en_cierre');
+    const r = await e
       .http()
       .post(`/api/v1/jornadas/${await jornadaId()}/motoristas/${m.empleadoId}/firma`)
       .set(m.auth)
       .send({ pin: '583920', hash: dia.body.motorista.huella });
+    await pasarA('abierta');
+    return r;
   },
   'POST /beneficiarios/:id/transferencia': async () =>
     e

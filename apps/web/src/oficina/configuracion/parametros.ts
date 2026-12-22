@@ -75,6 +75,12 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
     tipo: 'booleano',
     grupo: 'Reglas',
   },
+  'motorista.reparto': {
+    rotulo: 'Reparto de la comisión de los motoristas',
+    tipo: 'opcion',
+    grupo: 'Reglas',
+    opciones: ['partes_iguales', 'por_servicio'],
+  },
   'liquidacion.base_negativa': {
     rotulo: 'Base negativa',
     tipo: 'opcion',
@@ -118,6 +124,8 @@ const OPCIONES_TEXTO: Record<string, string> = {
   arriba: 'Hacia arriba',
   abajo: 'Hacia abajo',
   cargo_dueno: 'La asume el dueño',
+  partes_iguales: 'En partes iguales entre los del día',
+  por_servicio: 'A quien atendió cada alquiler',
 };
 
 /** Valor legible en la tabla. */

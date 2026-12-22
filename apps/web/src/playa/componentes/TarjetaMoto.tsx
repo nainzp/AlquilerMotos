@@ -52,6 +52,10 @@ export function TarjetaMoto({
     minutosPrevios,
   );
   const accion = accionDe(servicio);
+  // Las motos no tienen motorista fijo: solo se muestra quién atiende el alquiler en curso. El motorista no
+  // recibe los alquileres de los demás, pero sí quién ocupa la moto.
+  const ocupada = servicio !== null || moto.servicio_actual_id !== null;
+  const atiende = servicio ? servicio.motorista : moto.motorista;
   const insignia = insigniaDe(moto, crono?.tono ?? null);
   const tonoTexto =
     crono?.tono === 'vencido'
@@ -123,11 +127,13 @@ export function TarjetaMoto({
           <dt className="sr-only">Gasolina inicial</dt>
           <dd className="cifra">{moto.gasolina_inicial_pct} %</dd>
         </div>
-        <div className="flex min-w-0 items-center gap-1">
-          <Icono nombre="person" className="!text-base" />
-          <dt className="sr-only">Motorista</dt>
-          <dd className="truncate">{moto.motorista?.nombre ?? 'Sin motorista'}</dd>
-        </div>
+        {ocupada ? (
+          <div className="flex min-w-0 items-center gap-1">
+            <Icono nombre="person" className="!text-base" />
+            <dt className="sr-only">Motorista</dt>
+            <dd className="truncate">{atiende?.nombre ?? 'Por definir'}</dd>
+          </div>
+        ) : null}
       </dl>
 
       {accion && servicio && acciones(accion) ? (

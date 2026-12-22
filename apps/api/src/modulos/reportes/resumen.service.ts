@@ -179,7 +179,7 @@ export class ResumenService {
       ],
       filas: vigentes.map((s) => [
         s.moto.nombre,
-        s.motorista.nombre,
+        s.motorista?.nombre ?? '',
         s.plan.nombre,
         s.salida_en,
         s.llegada_en,

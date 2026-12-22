@@ -16,7 +16,13 @@ import type { Origen } from '../auth/auth.service.js';
 import { PinService } from '../auth/pin.service.js';
 import { dispositivoRegistrado } from '../servicios/reglas.js';
 import { CambiosLiquidacion, huellaFirma } from './cambios.service.js';
-import { CargadorLiquidacion, type DatosJornada, comisionDe, netoDe } from './cargador.service.js';
+import {
+  CargadorLiquidacion,
+  type DatosJornada,
+  comisionDe,
+  firmable,
+  netoDe,
+} from './cargador.service.js';
 import { monto } from './lineas.js';
 
 const JORNADA_CERRADA = () =>
@@ -31,17 +37,15 @@ export class MotoristasService {
     private readonly pin: PinService,
   ) {}
 
-  /** El motorista trabaja en la jornada: asignado a una moto, con servicios o ya registrado. */
+  /** El motorista trabaja en la jornada: está en la lista del día o atendió algún servicio. */
   private exigirDeLaJornada(datos: DatosJornada, empleadoId: string): void {
     const esta =
-      datos.asignados.has(empleadoId) ||
-      datos.motoristas.has(empleadoId) ||
-      datos.servicios.some((s) => s.motoristaId === empleadoId);
+      datos.motoristas.has(empleadoId) || datos.servicios.some((s) => s.motoristaId === empleadoId);
     if (!esta) {
       throw new ErrorNegocio(
         422,
         'MOTORISTA_SIN_JORNADA',
-        'El motorista no tiene moto asignada ni servicios en la jornada',
+        'El motorista no está en la lista de motoristas de la jornada',
       );
     }
   }
@@ -128,6 +132,13 @@ export class MotoristasService {
     const datos = await this.cargador.cargar(jornadaId);
     if (datos.jornada.estado === 'cerrada') throw JORNADA_CERRADA();
     this.exigirDeLaJornada(datos, empleadoId);
+    if (!firmable(datos)) {
+      throw new ErrorNegocio(
+        409,
+        'FIRMA_ANTES_DEL_CIERRE',
+        'Podrá firmar cuando la oficina inicie el cierre: antes, cada alquiler cambia su parte',
+      );
+    }
     await this.pin.verificarPropio(usuario, entrada.pin, origen);
 
     const calculo = this.cargador.calcular(datos);

@@ -190,6 +190,7 @@ export class EmpleadosService {
         .innerJoin('jornada as j', 'j.id', 'jmo.jornada_id')
         .select('j.fecha')
         .where('jmo.empleado_id', '=', empleadoId)
+        .where('jmo.en_turno', '=', true)
         .where('j.estado', '<>', 'cerrada')
         .executeTakeFirst(),
     ]);

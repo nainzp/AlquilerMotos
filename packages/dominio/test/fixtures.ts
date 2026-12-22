@@ -52,6 +52,7 @@ export const EJEMPLO_2: EntradaJornada = {
     },
   ],
   drones: [],
+  motoristasDelDia: ['mot-1'],
   precioRealGalon: '16500',
   planilleroId: 'pla-1',
   ahorros: [],

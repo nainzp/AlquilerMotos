@@ -115,7 +115,7 @@ export function armarServicio(f: FilaServicio): ServicioRespuesta {
     valor_total: total,
     pagado: f.pagado,
     saldo: f.estado === 'anulado' ? '0.00' : restar(total, f.pagado),
-    motorista: { id: f.motorista_id, nombre: f.motorista_nombre },
+    motorista: f.motorista_id ? { id: f.motorista_id, nombre: f.motorista_nombre } : null,
     vendedor: f.vendedor_id ? { id: f.vendedor_id, nombre: f.vendedor_nombre ?? '' } : null,
     cliente_nombre: f.cliente_nombre,
     cliente_telefono: f.cliente_telefono,
@@ -156,7 +156,7 @@ export class ServiciosLectura {
       .selectFrom('servicio as s')
       .innerJoin('moto as m', 'm.id', 's.moto_id')
       .innerJoin('plan_tarifa as pt', 'pt.id', 's.plan_tarifa_id')
-      .innerJoin('empleado as em', 'em.id', 's.motorista_id')
+      .leftJoin('empleado as em', 'em.id', 's.motorista_id')
       .leftJoin('empleado as ev', 'ev.id', 's.vendedor_id') as never;
   }
 
@@ -200,7 +200,7 @@ export class ServiciosLectura {
                     FROM alquiler.pago pg WHERE pg.servicio_id = s.id AND NOT pg.anulado)`;
       q = q.where(f.conSaldo ? saldo : sql<boolean>`NOT (${saldo})`);
     }
-    // Alcance «(p)»: el motorista, sus servicios; el vendedor, los que vendió o creó; el dueño, sus motos.
+    // Alcance «(p)»: el motorista, sus servicios y los que nadie atiende en su día; el vendedor, los que vendió o creó; el dueño, sus motos.
     const propio = usuario ? filtroPropio(usuario, alcance) : null;
     if (propio?.columna === 'dueno_id') q = q.where('m.dueno_id', '=', propio.valor);
     else if (propio?.columna === 'empleado_id') {
@@ -210,6 +210,13 @@ export class ServiciosLectura {
           eb('s.motorista_id', '=', id),
           eb('s.vendedor_id', '=', id),
           eb('s.creado_por', '=', usuario!.id),
+          ...(usuario!.rol === 'motorista'
+            ? [
+                sql<boolean>`(s.motorista_id IS NULL AND EXISTS (
+                  SELECT 1 FROM alquiler.jornada_motorista jt
+                   WHERE jt.jornada_id = s.jornada_id AND jt.empleado_id = ${id}::uuid AND jt.en_turno))`,
+              ]
+            : []),
         ]),
       );
     } else if (propio) q = q.where('s.creado_por', '=', propio.valor);
@@ -503,7 +510,20 @@ export function exigirRango(c: ConsultaServicios): void {
   }
 }
 
-/** Motos de una jornada con su motorista y el servicio que las ocupa (tarjetas de M-02). */
+/** Motoristas del día, por nombre (RF-006). */
+export function motoristasDeJornada(bd: UnidadDeTrabajo['bd'], jornadaId: string) {
+  return bd
+    .selectFrom('jornada_motorista as jm')
+    .innerJoin('empleado as e', 'e.id', 'jm.empleado_id')
+    .select(['e.id', 'e.nombre_completo as nombre'])
+    .where('jm.jornada_id', '=', jornadaId)
+    .where('jm.en_turno', '=', true)
+    .orderBy('e.nombre_completo')
+    .orderBy('e.id')
+    .execute();
+}
+
+/** Motos de una jornada, el servicio que las ocupa y quién lo atiende (tarjetas de M-02). */
 export async function motosDeJornada(
   bd: UnidadDeTrabajo['bd'],
   jornadaId: string,
@@ -512,20 +532,31 @@ export async function motosDeJornada(
   let q = bd
     .selectFrom('jornada_moto as jm')
     .innerJoin('moto as m', 'm.id', 'jm.moto_id')
-    .leftJoin('empleado as e', 'e.id', 'jm.motorista_id')
+    .leftJoinLateral(
+      (eb) =>
+        eb
+          .selectFrom('servicio as s')
+          .select(['s.id', 's.motorista_id'])
+          .whereRef('s.jornada_id', '=', 'jm.jornada_id')
+          .whereRef('s.moto_id', '=', 'jm.moto_id')
+          .where('s.estado', 'in', ['en_agua', 'vendido', 'pagado'])
+          .orderBy(sql`(s.estado = 'en_agua')`, 'desc')
+          .orderBy('s.creado_en')
+          .limit(1)
+          .as('sa'),
+      (join) => join.onTrue(),
+    )
+    .leftJoin('empleado as e', 'e.id', 'sa.motorista_id')
     .select([
       'jm.moto_id',
       sql<string>`m.nombre::text`.as('nombre'),
       'm.codigo',
       'jm.estado',
       'jm.gasolina_inicial_pct',
-      'jm.motorista_id',
+      'sa.motorista_id',
       'e.nombre_completo as motorista_nombre',
       'jm.observacion',
-      sql<string | null>`(SELECT s.id FROM alquiler.servicio s
-        WHERE s.jornada_id = jm.jornada_id AND s.moto_id = jm.moto_id
-          AND s.estado IN ('en_agua', 'vendido', 'pagado')
-        ORDER BY (s.estado = 'en_agua') DESC, s.creado_en LIMIT 1)`.as('servicio_actual_id'),
+      'sa.id as servicio_actual_id',
     ])
     .where('jm.jornada_id', '=', jornadaId)
     .orderBy('m.nombre');

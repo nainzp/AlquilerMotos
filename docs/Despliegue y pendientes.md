@@ -24,6 +24,8 @@ contratar.
 | C-12 | Datáfono: ¿el 8 % queda para pagar la comisión del banco? Hoy no entra en el reparto: ni empresa, ni dueño, ni motorista. ¿Se aplica también al dron? (hoy sí). | No |
 | C-13 | La foto muestra la moto CHLOE, que no está en la flota de la planilla. ¿Se agrega y de quién es? | Carga inicial |
 | C-14 | ¿Qué son «Acompañamiento» y «30 video», anotados a mano en el contrato? ¿Se cobran aparte? | No |
+| C-15 | Bolsa de comisiones: ¿quien trabaja medio día o llega tarde recibe la misma parte que los demás? Hoy sí: cuentan todos los de la lista del día. | No |
+| C-16 | ¿Se puede sacar de la lista del día a un motorista que ya atendió un alquiler (por ejemplo, si se va)? Hoy no: sigue contando en el reparto. | No |
 
 ### Para el desarrollador
 

@@ -91,23 +91,23 @@ for (let i = 1; usuarios < USUARIOS; i++, usuarios++) {
   );
 }
 
-// Las motos nuevas entran a la jornada de hoy, cada una con un motorista.
+// Las motos y los motoristas nuevos entran a la jornada de hoy.
 await bd.query(
-  `WITH m AS (
-     SELECT id, row_number() OVER (ORDER BY codigo) AS n FROM alquiler.moto
-      WHERE activo AND id NOT IN (SELECT moto_id FROM alquiler.jornada_moto WHERE jornada_id = $1)),
-   e AS (
-     SELECT id, row_number() OVER (ORDER BY numero_documento) AS n FROM alquiler.empleado
-      WHERE cargo = 'motorista' AND activo)
-   INSERT INTO alquiler.jornada_moto (jornada_id, moto_id, gasolina_inicial_pct, motorista_id)
-   SELECT $1, m.id, 100, (SELECT id FROM e WHERE e.n = 1 + (m.n % (SELECT count(*) FROM e)))
-     FROM m`,
+  `INSERT INTO alquiler.jornada_moto (jornada_id, moto_id, gasolina_inicial_pct)
+   SELECT $1, id, 100 FROM alquiler.moto
+    WHERE activo AND id NOT IN (SELECT moto_id FROM alquiler.jornada_moto WHERE jornada_id = $1)`,
+  [hoy.id],
+);
+await bd.query(
+  `INSERT INTO alquiler.jornada_motorista (jornada_id, empleado_id)
+   SELECT $1, id FROM alquiler.empleado WHERE cargo = 'motorista' AND activo
+   ON CONFLICT DO NOTHING`,
   [hoy.id],
 );
 await bd.query('COMMIT');
 
 // Historia -------------------------------------------------------------------------------------
-// Tablas auxiliares: motos con su motorista fijo y los planes de 15 y 60 minutos.
+// Tablas auxiliares: motos con el motorista que las atendió en la historia y los planes de 15 y 60 minutos.
 await bd.query(`SET session_replication_role = replica`);
 await bd.query(`
   CREATE TEMP TABLE vol_moto AS
@@ -144,8 +144,12 @@ for (let desde = DIAS; desde > 0; desde -= LOTE_DIAS) {
     SELECT j.id, j.fecha, j.abierta_por, j.planillero_id FROM alquiler.jornada j
      WHERE j.estado = 'cerrada' AND j.id NOT IN (SELECT DISTINCT jornada_id FROM alquiler.liquidacion_moto)`);
   await bd.query(`
-    INSERT INTO alquiler.jornada_moto (jornada_id, moto_id, gasolina_inicial_pct, motorista_id)
-    SELECT j.id, m.id, 100, m.motorista_id FROM vol_jornada j CROSS JOIN vol_moto m`);
+    INSERT INTO alquiler.jornada_moto (jornada_id, moto_id, gasolina_inicial_pct)
+    SELECT j.id, m.id, 100 FROM vol_jornada j CROSS JOIN vol_moto m`);
+  await bd.query(`
+    INSERT INTO alquiler.jornada_motorista (jornada_id, empleado_id)
+    SELECT j.id, m.motorista_id FROM vol_jornada j
+     CROSS JOIN (SELECT DISTINCT motorista_id FROM vol_moto) m`);
   // 400 servicios por día: cada moto sale unas 13 veces, cada 40 minutos desde las 8:00, en el bloque
   // de 15 minutos; uno de cada tres contrata 15 minutos adicionales, uno de cada siete regresa con 5 de
   // exceso y uno de cada cuatro guarda nombre y teléfono del cliente.

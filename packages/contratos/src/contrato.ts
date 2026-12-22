@@ -175,7 +175,7 @@ export const ContratoRespuesta = z.object({
   moto: z.string(),
   /** Moto con la que se firmó, si después se cambió. */
   moto_al_firmar: z.string().nullable(),
-  motorista: z.string(),
+  motorista: z.string().nullable(),
   planillera: z.string().nullable(),
   minutos_iniciales: z.number().int(),
   valor_inicial: Monto,

@@ -15,7 +15,6 @@ import type { Alcance } from '../../comun/permisos.js';
 import { pesos } from '../../comun/pesos.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
-import { exigirEmpleado } from '../jornadas/jornadas.service.js';
 import {
   exigirAbierta,
   jornadaActual,
@@ -29,6 +28,7 @@ import {
   dispositivoRegistrado,
   ESTADO_INVALIDO,
   exigirMotoDisponible,
+  exigirEnTurno,
   exigirVersion,
   propiedad,
   VERSION_DESACTUALIZADA,
@@ -134,10 +134,9 @@ export class ServiciosService {
     exigirAbierta(j);
     const jm = await exigirMotoDisponible(bd, j.id, e.moto_id);
     const c = calcularContratado(j, e.plan_tarifa_id, e.minutos_adicionales);
+    // Se define al salir la moto. El de `jornada_moto` solo existe en jornadas anteriores a la rotación.
     const motoristaId = e.motorista_id ?? jm.motorista_id;
-    if (!motoristaId)
-      throw new ErrorNegocio(422, 'MOTORISTA_INVALIDO', 'La moto no tiene motorista asignado');
-    await exigirEmpleado(bd, motoristaId, 'motorista');
+    if (e.motorista_id) await exigirEnTurno(bd, j.id, e.motorista_id);
     let vendedorId: string | null = e.vendedor_id ?? null;
     if (usuario.rol === 'vendedor') vendedorId = usuario.empleadoId;
     else if (vendedorId) {
@@ -279,7 +278,7 @@ export class ServiciosService {
     const motoId = c.moto_id ?? f.moto_id;
     if (motoId !== f.moto_id) await exigirMotoDisponible(bd, j.id, motoId);
     const motoristaId = c.motorista_id ?? f.motorista_id;
-    if (c.motorista_id) await exigirEmpleado(bd, c.motorista_id, 'motorista');
+    if (c.motorista_id) await exigirEnTurno(bd, j.id, c.motorista_id);
     const r = calcularContratado(
       j,
       c.plan_tarifa_id ?? f.plan_id,

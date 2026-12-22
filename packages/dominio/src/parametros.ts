@@ -8,6 +8,12 @@ export interface ParametrosJornada {
     'motorista.porcentaje': string;
     /** P-L: la empresa descuenta el ahorro voluntario de la transferencia y lo guarda. */
     'motorista.retiene_ahorro': boolean;
+    /**
+     * Cómo se paga la comisión (respuesta del cliente, 22-dic-2026): `partes_iguales` junta la de todas las
+     * motos y la divide entre los motoristas del día; `por_servicio` paga a quien atendió cada alquiler. Falta
+     * en las jornadas abiertas antes de esa fecha, que se liquidan por servicio.
+     */
+    'motorista.reparto'?: 'partes_iguales' | 'por_servicio';
     'mantenimiento.porcentaje': string;
     'tarifa.valor_minuto': string;
     'tarifa.repite_bloque_60': boolean;

@@ -111,7 +111,7 @@ export default function Servicios() {
     { clave: 'moto', titulo: 'Moto', celda: (s) => s.moto.nombre },
     { clave: 'plan', titulo: 'Plan', celda: (s) => s.plan.nombre },
     { clave: 'contratados', titulo: 'Min.', numerica: true, celda: (s) => s.minutos_contratados },
-    { clave: 'motorista', titulo: 'Motorista', celda: (s) => s.motorista.nombre },
+    { clave: 'motorista', titulo: 'Motorista', celda: (s) => s.motorista?.nombre ?? '—' },
     { clave: 'vendedor', titulo: 'Vendedor', celda: (s) => s.vendedor?.nombre ?? '—' },
     {
       clave: 'salida',

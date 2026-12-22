@@ -29,7 +29,7 @@ export const ServicioEntrada = z.strictObject({
   moto_id: Uuid,
   plan_tarifa_id: z.number().int().positive(),
   minutos_adicionales: z.number().int().min(0).max(480).default(0),
-  /** Por defecto, el motorista asignado a la moto en la jornada. */
+  /** Se suele elegir al salir la moto; la venta no lo pide. */
   motorista_id: Uuid.optional(),
   /** Si quien vende tiene rol de vendedor, es él; los demás roles pueden elegirlo. */
   vendedor_id: Uuid.nullable().optional(),
@@ -59,7 +59,8 @@ export const ServicioRespuesta = z.object({
   valor_total: Monto,
   pagado: Monto,
   saldo: Monto,
-  motorista: Breve,
+  /** `null` mientras no se defina quién atiende. */
+  motorista: Breve.nullable(),
   vendedor: Breve.nullable(),
   cliente_nombre: z.string().nullable(),
   cliente_telefono: z.string().nullable(),
@@ -141,6 +142,8 @@ export const MarcaSalida = z
     salida_en: Instante.optional(),
     hora_origen: OrigenDeclarado.default('servidor'),
     motivo: Motivo.optional(),
+    /** Quien atiende la salida; `null` lo deja por definir y, si falta, queda el que tuviera el servicio. */
+    motorista_id: Uuid.nullable().optional(),
   })
   .refine((m) => m.hora_origen === 'servidor' || !!m.salida_en, {
     message: 'La hora del dispositivo es obligatoria',
@@ -160,6 +163,13 @@ export const MarcaLlegada = z
     path: ['llegada_en'],
   });
 export type MarcaLlegada = z.input<typeof MarcaLlegada>;
+
+/** Quién atendió un alquiler, para definirlo o corregirlo después de la salida; `null`, por definir. */
+export const CambioMotoristaServicio = z.strictObject({
+  version: z.number().int(),
+  motorista_id: Uuid.nullable(),
+});
+export type CambioMotoristaServicio = z.infer<typeof CambioMotoristaServicio>;
 
 export const CorreccionHoras = z
   .strictObject({

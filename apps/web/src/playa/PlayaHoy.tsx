@@ -6,12 +6,13 @@ import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { Icono } from '../comun/componentes/Icono.js';
-import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
 import { useEnLinea } from '../comun/conexion.js';
 import { formatearFecha } from '../comun/formato.js';
-import { useSesion } from '../comun/sesion/ContextoSesion.js';
+import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
 import { FiltroDeMotos } from './componentes/FiltroDeMotos.js';
 import { SoloConSenal } from './componentes/SinConexion.js';
+import { ModalMarca } from './componentes/ModalMarca.js';
+import { MotoristasDelDia } from './componentes/MotoristasDelDia.js';
 import { TarjetaMoto } from './componentes/TarjetaMoto.js';
 import { useAhora } from './hooks/useCronometro.js';
 import { useAlertas } from './hooks/useAlertas.js';
@@ -21,6 +22,7 @@ import { type FiltroMotos, pasaFiltro, tarjetasDe } from './logica.js';
 
 export default function PlayaHoy() {
   const { tienePermiso } = useSesion();
+  const yo = useYo();
   const navegar = useNavigate();
   const { data: estado, isLoading, isError, refetch } = useJornada();
   const [filtro, setFiltro] = useState<FiltroMotos>('todas');
@@ -75,6 +77,8 @@ export default function PlayaHoy() {
   const visibles = tarjetas.filter((t) => pasaFiltro(filtro, t.moto, t.tono));
   const puedeMarcar = tienePermiso('M09', 'C');
   const puedeCobrar = tienePermiso('M08', 'C');
+  // El motorista solo ve sus alquileres: no tiene con qué ordenar la rotación de los demás.
+  const veRotacion = puedeMarcar && yo.rol !== 'motorista';
 
   return (
     <div className="space-y-3">
@@ -82,6 +86,7 @@ export default function PlayaHoy() {
         <h1 className="text-lg font-semibold">Playa hoy</h1>
         <span className="text-sm text-slate-500">{formatearFecha(estado.jornada.fecha)}</span>
       </div>
+      {veRotacion ? <MotoristasDelDia estado={estado} /> : null}
       <FiltroDeMotos tarjetas={tarjetas} valor={filtro} alCambiar={setFiltro} />
 
       {visibles.length === 0 ? (
@@ -117,15 +122,7 @@ export default function PlayaHoy() {
         </button>
       ) : null}
 
-      <ModalConfirmacion
-        abierto={marcas.pendiente !== null}
-        titulo={marcas.titulo}
-        resumen={marcas.resumen}
-        textoConfirmar={marcas.titulo}
-        cargando={marcas.cargando}
-        alConfirmar={marcas.confirmar}
-        alCancelar={marcas.cancelar}
-      />
+      <ModalMarca marcas={marcas} />
     </div>
   );
 }

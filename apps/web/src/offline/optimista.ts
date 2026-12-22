@@ -78,7 +78,8 @@ function servicioNuevo(e: EstadoJornadaActual, op: Operacion): ServicioRespuesta
     valor_total: valor.r.valorContratado,
     pagado: '0.00',
     saldo: valor.r.valorContratado,
-    motorista: moto.motorista ?? { id: op.entidad_id, nombre: 'Sin motorista' },
+    // Se define al marcar la salida.
+    motorista: null,
     vendedor: null,
     cliente_nombre: contrato?.titular.nombre ?? texto(c.cliente_nombre),
     cliente_telefono: texto(c.cliente_telefono),
@@ -119,15 +120,20 @@ export function aplicarAServicio(
         estado: s.estado === 'vendido' && saldado ? 'pagado' : s.estado,
       });
     }
-    case 'servicio.salida':
+    case 'servicio.salida': {
       if (!vigente || s.salida_en) return s;
+      const elegido = op.carga.motorista_id;
       return {
         ...s,
         version,
+        ...(elegido === undefined
+          ? {}
+          : { motorista: (e.motoristas ?? []).find((m) => m.id === elegido) ?? null }),
         estado: 'en_agua',
         salida_en: op.creada_en_disp,
         salida_origen: origen,
       };
+    }
     case 'servicio.llegada': {
       if (!vigente || !s.salida_en || s.llegada_en) return s;
       const r = calcularExceso({
@@ -210,6 +216,7 @@ function conMotos(e: EstadoJornadaActual, tocadas: ReadonlySet<string>): EstadoJ
         ...m,
         estado: enAgua ? 'en_agua' : m.estado === 'en_agua' ? 'disponible' : m.estado,
         servicio_actual_id: enAgua?.id ?? espera?.id ?? null,
+        motorista: (enAgua ?? espera)?.motorista ?? null,
       };
     }),
   };

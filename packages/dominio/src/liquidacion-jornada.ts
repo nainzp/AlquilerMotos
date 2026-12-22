@@ -7,6 +7,7 @@ import { diferenciaGasolina } from './gasolina.js';
 import { huella } from './hash.js';
 import { liquidarMoto, type SalidaMoto, type ServicioLiquidacion } from './liquidacion-moto.js';
 import type { ParametrosJornada } from './parametros.js';
+import { repartirBolsa } from './reparto-motoristas.js';
 
 export type TipoBeneficiario =
   | 'empresa'
@@ -59,6 +60,8 @@ export interface EntradaJornada {
   drones: readonly EntradaDron[];
   /** Precio real del galón confirmado para la jornada (RF-025). */
   precioRealGalon: EntradaDecimal;
+  /** Motoristas que trabajan ese día: con `partes_iguales`, entre ellos se divide la bolsa de comisiones. */
+  motoristasDelDia: readonly string[];
   /** Planillera de la jornada (jornada.planillero_id). */
   planilleroId: string | null;
   /**
@@ -121,6 +124,8 @@ export interface SalidaJornada {
   motoristas: FilaMotorista[];
   beneficiarios: LineaBeneficiario[];
   resumenFinal: ResumenFinal;
+  /** Comisión que no le tocó a nadie (sin motoristas en el día o sin saber quién atendió): impide cerrar. */
+  comisionSinRepartir: string;
   hashCalculo: string;
 }
 
@@ -142,6 +147,7 @@ class Acumulador {
 export function liquidarJornada(e: EntradaJornada): SalidaJornada {
   const p = e.snapshot.parametros;
   const tramos = e.snapshot.tramos_planillera;
+  const enBolsa = p['motorista.reparto'] === 'partes_iguales';
 
   const porMoto = e.motos.map((m) =>
     liquidarMoto({
@@ -150,6 +156,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
       galones: m.galones,
       otrosPlaya: m.otrosPlaya,
       almuerzo: m.almuerzo,
+      comisionEnBolsa: enBolsa,
       params: {
         pctEmpresa: e.snapshot.porcentaje_empresa_por_moto[m.motoId] ?? p['empresa.porcentaje'],
         pctMotorista: p['motorista.porcentaje'],
@@ -229,11 +236,26 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
   const comisiones = new Acumulador();
   const mantenimientos = new Acumulador();
   const netos = new Acumulador();
-  for (const parte of porMoto.flatMap((m) => m.porMotorista)) {
-    comisiones.sumar(parte.motoristaId, new Decimal(parte.motorista));
+  const partes = enBolsa
+    ? repartirBolsa({
+        comision,
+        mantenimiento: fondo,
+        motoristas: [...new Set(e.motoristasDelDia)],
+      })
+    : porMoto.flatMap((m) =>
+        m.porMotorista.map((x) => ({
+          motoristaId: x.motoristaId,
+          comision: x.motorista,
+          mantenimiento: x.mantenimiento,
+          neto: x.motoristaNeto,
+        })),
+      );
+  for (const parte of partes) {
+    comisiones.sumar(parte.motoristaId, new Decimal(parte.comision));
     mantenimientos.sumar(parte.motoristaId, new Decimal(parte.mantenimiento));
-    netos.sumar(parte.motoristaId, new Decimal(parte.motoristaNeto));
+    netos.sumar(parte.motoristaId, new Decimal(parte.neto));
   }
+  const sinRepartir = comision.minus(sumar(comisiones.entradas().map(([, v]) => v)));
   const ahorros = new Acumulador();
   e.ahorros.forEach((a, i) => {
     const valor = aMonto(a.valor, `ahorros[${i}].valor`);
@@ -374,6 +396,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     motoristas,
     beneficiarios,
     resumenFinal,
+    comisionSinRepartir: aTexto(sinRepartir),
     hashCalculo: huella({
       fecha: e.snapshot.fecha,
       porMoto,

@@ -379,17 +379,30 @@ function Motoristas({ l, alCambiar }: { l: LiquidacionJornada; alCambiar: () => 
   const edita = tienePermiso('M16', 'A') && l.tipo === 'preliminar' && l.vigente;
   return (
     <>
+      {l.bolsa ? (
+        <p className="superficie p-4 text-sm text-slate-600">
+          Bolsa de comisiones del día:{' '}
+          <span className="cifra font-semibold text-slate-900">{monto(l.bolsa.total)}</span>, en
+          partes iguales entre {l.bolsa.motoristas}{' '}
+          {l.bolsa.motoristas === 1 ? 'motorista' : 'motoristas'}.
+        </p>
+      ) : null}
       <TablaPlanilla<LiquidacionMotorista>
         filas={l.motoristas}
         claveFila={(m) => m.motorista.id}
         vacio="Ningún motorista ha trabajado en esta jornada"
         columnas={[
           { clave: 'funcionario', titulo: 'Funcionario', celda: (m) => m.motorista.nombre },
-          {
-            clave: 'motos',
-            titulo: 'Motos',
-            celda: (m) => m.por_moto.map((p) => p.moto.nombre).join(', ') || '—',
-          },
+          ...(l.bolsa
+            ? []
+            : [
+                {
+                  clave: 'motos',
+                  titulo: 'Motos',
+                  celda: (m: LiquidacionMotorista) =>
+                    m.por_moto.map((p) => p.moto.nombre).join(', ') || '—',
+                },
+              ]),
           {
             clave: 'comision',
             titulo: 'Comisión',

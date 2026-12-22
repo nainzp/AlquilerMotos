@@ -149,7 +149,7 @@ Requerimientos: RF-046 a RF-052.
 
 - Base de cálculo negativa: la pérdida la asume el ingreso del dueño (RN-22, CP-05).
 - Precio real de la gasolina mayor que el fijo: la diferencia es negativa y reduce el ingreso de la empresa (RN-12).
-- Varios motoristas en la misma moto en un día: reparto proporcional al valor de venta atendido, residuo al de mayor venta (RN-11, S-04).
+- Los motoristas rotan entre las motos: la comisión del día se junta y se divide en partes iguales entre los de la lista del día; los pesos que sobran van a los primeros (RN-11, S-04).
 - Servicio de 15 minutos con 36 a 44 adicionales (51 a 59 minutos en total): el Sistema sugiere el bloque de 60 (RF-010).
 - Servicio de 120 minutos o más: cada 60 minutos completos son otro bloque, $800.000 (P-I, `tarifa.repite_bloque_60 = true`).
 - Planillera con una hora siguiente incompleta: cuenta completa, sobre los minutos cobrados (P-J).

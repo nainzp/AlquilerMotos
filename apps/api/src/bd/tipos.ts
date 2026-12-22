@@ -351,6 +351,7 @@ export interface JornadaMotorista {
   ahorro_voluntario: Generated<Numeric>;
   dispositivo_id: string | null;
   empleado_id: string;
+  en_turno: Generated<boolean>;
   firmado_en: Timestamp | null;
   firmado_por: string | null;
   hash_firma: string | null;
@@ -596,7 +597,7 @@ export interface Servicio {
   minutos_exceso: Generated<number>;
   minutos_reales: number | null;
   moto_id: string;
-  motorista_id: string;
+  motorista_id: string | null;
   personas: Generated<number>;
   plan_tarifa_id: number;
   salida_en: Timestamp | null;

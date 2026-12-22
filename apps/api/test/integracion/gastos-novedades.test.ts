@@ -324,8 +324,12 @@ describe('novedades (RF-028, RF-029, RN-04)', () => {
       .set(adm.auth);
     expect(todas.body.total).toBeGreaterThan(lista.length);
 
-    // El motorista de la moto 2 ve la novedad de su servicio, no el daño de la moto 1.
+    // El motorista ve la novedad de los servicios que atendió, no el daño de la moto 1.
     const motorista = f.motoristas[2]!;
+    await e.db.query(
+      `UPDATE alquiler.servicio SET motorista_id = $1 WHERE jornada_id = $2 AND moto_id = $3`,
+      [motorista.empleadoId, jornadaId, f.motos[2]!.id],
+    );
     const suyas = await e.http().get('/api/v1/novedades?estado=todas').set(motorista.auth);
     expect(suyas.status).toBe(200);
     const motos = (suyas.body.datos as NovedadRespuesta[]).map((n) => n.moto?.id);

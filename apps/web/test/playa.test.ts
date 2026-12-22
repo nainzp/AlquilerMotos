@@ -22,10 +22,12 @@ import {
   instanteLocal,
   type LineaCobro,
   montoDigitado,
+  motoristaSugerido,
   pasaFiltro,
   planesDeVenta,
   problemaLinea,
   problemasCobro,
+  rotacion,
   saldoRestante,
   servicioDeTarjeta,
   siguienteAviso,
@@ -263,24 +265,84 @@ describe('fechas del negocio', () => {
 });
 
 describe('apertura de M-03 (RF-006)', () => {
-  it('solo las motos incluidas, cada una con motorista, y la planillera', () => {
+  it('solo las motos incluidas, los motoristas del día y la planillera', () => {
     const elegidas = {
-      a: { incluida: true, gasolina: 80, motoristaId: 'e1' },
-      b: { incluida: false, gasolina: 100, motoristaId: '' },
+      a: { incluida: true, gasolina: 80 },
+      b: { incluida: false, gasolina: 100 },
     };
-    expect(cuerpoApertura(elegidas, 'p1')).toEqual({
+    expect(cuerpoApertura(elegidas, ['e1', 'e2'], 'p1')).toEqual({
       cuerpo: {
-        motos: [{ moto_id: 'a', gasolina_inicial_pct: 80, motorista_id: 'e1' }],
+        motos: [{ moto_id: 'a', gasolina_inicial_pct: 80 }],
+        motoristas: ['e1', 'e2'],
         planillero_id: 'p1',
       },
     });
-    expect(cuerpoApertura(elegidas, '')).toEqual({ problema: 'Elija la planillera de la jornada' });
-    expect(cuerpoApertura({ a: { ...elegidas.a, motoristaId: '' } }, 'p1')).toEqual({
-      problema: 'Asigne un motorista a cada moto',
+    expect(cuerpoApertura(elegidas, ['e1'], '')).toEqual({
+      problema: 'Elija la planillera de la jornada',
     });
-    expect(cuerpoApertura({ b: elegidas.b }, 'p1')).toEqual({
+    expect(cuerpoApertura(elegidas, [], 'p1')).toEqual({
+      problema: 'Marque los motoristas que trabajan hoy',
+    });
+    expect(cuerpoApertura({ b: elegidas.b }, ['e1'], 'p1')).toEqual({
       problema: 'Seleccione al menos una moto',
     });
+  });
+});
+
+describe('rotación de los motoristas (RF-017)', () => {
+  const ana = { id: 'a', nombre: 'Ana' };
+  const beto = { id: 'b', nombre: 'Beto' };
+  const caro = { id: 'c', nombre: 'Caro' };
+  const salio = (id: string, motorista: typeof ana, salida: string, llegada: string | null) =>
+    servicio({
+      id,
+      motorista,
+      estado: llegada ? 'finalizado' : 'en_agua',
+      salida_en: `2026-12-09T${salida}:00.000Z`,
+      llegada_en: llegada && `2026-12-09T${llegada}:00.000Z`,
+    });
+
+  it('primero quien no ha salido, luego quien lleva más tiempo libre y al final los que están en el agua', () => {
+    const turnos = rotacion(
+      [ana, beto, caro],
+      [salio('1', ana, '14:00', '14:15'), salio('2', beto, '14:05', null)],
+    );
+    expect(turnos.map((t) => [t.nombre, t.salidas, t.enAgua])).toEqual([
+      ['Caro', 0, false],
+      ['Ana', 1, false],
+      ['Beto', 1, true],
+    ]);
+    const despues = rotacion(
+      [ana, caro],
+      [
+        salio('1', ana, '14:00', '14:15'),
+        salio('3', caro, '14:20', '14:35'),
+        salio('4', ana, '14:16', '14:31'),
+      ],
+    );
+    expect(despues.map((t) => [t.nombre, t.salidas])).toEqual([
+      ['Ana', 2],
+      ['Caro', 1],
+    ]);
+  });
+
+  it('no cuentan los anulados ni los alquileres sin salida o sin motorista', () => {
+    const anulado = { ...salio('1', ana, '14:00', '14:15'), estado: 'anulado' as const };
+    const turnos = rotacion(
+      [ana],
+      [anulado, servicio({ motorista: ana, salida_en: null }), servicio({ motorista: null })],
+    );
+    expect(turnos).toEqual([{ id: 'a', nombre: 'Ana', salidas: 0, enAgua: false }]);
+  });
+
+  it('propone al primero libre, respeta al que ya tiene el alquiler y, si no hay libres, a nadie', () => {
+    const turnos = rotacion([ana, beto], [salio('1', ana, '14:00', null)]);
+    expect(motoristaSugerido(servicio({ motorista: null }), turnos)).toBe('b');
+    expect(motoristaSugerido(servicio({ motorista: ana }), turnos)).toBe('a');
+    expect(motoristaSugerido(servicio({ motorista: caro }), turnos)).toBe('b');
+    const ocupados = rotacion([ana], [salio('1', ana, '14:00', null)]);
+    expect(motoristaSugerido(servicio({ motorista: null }), ocupados)).toBeNull();
+    expect(motoristaSugerido(servicio({ motorista: null }), [])).toBeNull();
   });
 });
 

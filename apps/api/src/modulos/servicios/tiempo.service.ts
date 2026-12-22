@@ -5,6 +5,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { calcularExceso } from '@malibu/dominio';
 import { DESFASE_MAXIMO_MS } from '@malibu/contratos';
 import type {
+  CambioMotoristaServicio,
   CorreccionHoras,
   MarcaLlegada,
   MarcaSalida,
@@ -26,8 +27,10 @@ import {
   centavos,
   ESTADO_INVALIDO,
   exigirMotoDisponible,
+  exigirEnTurno,
   exigirVersion,
-  propiedad,
+  propiedadEnPlaya,
+  quienAtiende,
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
 import { novedadDevolucion } from './servicios.service.js';
@@ -124,7 +127,7 @@ export class TiempoService {
       .forUpdate()
       .executeTakeFirst();
     const f = await this.lectura.fila(id);
-    exigirAlcance(usuario, alcance, propiedad(f));
+    exigirAlcance(usuario, alcance, await propiedadEnPlaya(bd, usuario, f));
     exigirVersion(f, marca.version);
     const s = armarServicio(f);
     if (s.estado !== 'pagado' && s.estado !== 'vendido') {
@@ -148,6 +151,7 @@ export class TiempoService {
       }
     }
     await exigirMotoDisponible(bd, j.id, f.moto_id);
+    const motoristaId = await quienAtiende(bd, usuario, f, marca.motorista_id);
     const { hora, origen } = horaDeMarca(marca.hora_origen, marca.salida_en, Date.now(), reloj);
 
     const hecho = await bd
@@ -156,6 +160,7 @@ export class TiempoService {
         estado: 'en_agua',
         salida_en: hora,
         salida_origen: origen,
+        motorista_id: motoristaId,
         version: eb('version', '+', 1),
         actualizado_por: usuario.id,
       }))
@@ -185,7 +190,7 @@ export class TiempoService {
     const marca = m as Llegada;
     const bd = this.unidad.bd;
     const f = await this.lectura.fila(id);
-    exigirAlcance(usuario, alcance, propiedad(f));
+    exigirAlcance(usuario, alcance, await propiedadEnPlaya(bd, usuario, f));
     exigirVersion(f, marca.version);
     if (f.estado !== 'en_agua' || !f.salida_en)
       throw ESTADO_INVALIDO('El servicio no está en el agua');
@@ -200,6 +205,7 @@ export class TiempoService {
         `El servicio duró ${r.minutosReales} minutos (más de 4 horas): confirme la llegada`,
       );
     }
+    const motoristaId = await quienAtiende(bd, usuario, f);
     const hecho = await bd
       .updateTable('servicio')
       .set((eb) => ({
@@ -209,6 +215,7 @@ export class TiempoService {
         minutos_reales: r.minutosReales,
         minutos_exceso: r.minutosExceso,
         valor_exceso: r.valorExceso,
+        motorista_id: motoristaId,
         version: eb('version', '+', 1),
         actualizado_por: usuario.id,
       }))
@@ -223,6 +230,41 @@ export class TiempoService {
       .where('moto_id', '=', f.moto_id)
       .where('estado', '=', 'en_agua')
       .execute();
+    await this.cambios.registrar(j.id);
+    await this.eventos.servicio(id);
+    await this.eventos.moto(j.id, f.moto_id);
+    return this.lectura.obtener(id);
+  }
+
+  /**
+   * Define o corrige quién atendió un alquiler. Con la bolsa común no cambia el pago de nadie: queda como
+   * constancia de quién respondía por la moto, y el cambio queda en la auditoría.
+   */
+  async cambiarMotorista(
+    usuario: UsuarioSesion,
+    id: string,
+    c: CambioMotoristaServicio,
+  ): Promise<ServicioRespuesta> {
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(id);
+    exigirVersion(f, c.version);
+    if (f.estado === 'anulado' || f.estado === 'liquidado') {
+      throw ESTADO_INVALIDO('No se cambia el motorista de un servicio anulado o liquidado');
+    }
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    if (c.motorista_id) await exigirEnTurno(bd, j.id, c.motorista_id);
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({
+        motorista_id: c.motorista_id,
+        version: eb('version', '+', 1),
+        actualizado_por: usuario.id,
+      }))
+      .where('id', '=', id)
+      .where('version', '=', c.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
     await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
     await this.eventos.moto(j.id, f.moto_id);

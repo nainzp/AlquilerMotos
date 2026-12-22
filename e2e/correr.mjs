@@ -2,7 +2,7 @@
 // (infra/docker-compose.e2e.yml), API en el puerto 3101 y web en el 5174. No usa ni cambia la base
 // de desarrollo. Las claves se generan al azar, no se imprimen y se borran al terminar.
 //
-// Uso: pnpm e2e:local            corre las doce en orden (comparten la jornada de hoy)
+// Uso: pnpm e2e:local            corre todas en orden (comparten la jornada de hoy)
 //      pnpm e2e:local reloj       corre solo las que se nombren
 //      pnpm e2e:local --conservar deja el entorno en marcha hasta pulsar Ctrl+C, para revisar
 //      pnpm carga:local           en lugar de las e2e, corre la carga de k6 (carga/escenarios.js) en Docker
@@ -28,6 +28,7 @@ const PRUEBAS = [
   'bloqueo',
   'accesibilidad',
   'sin-conexion',
+  'rotacion',
   'reloj',
   'sincronizacion-volumen',
   'descuadre',
@@ -248,17 +249,9 @@ async function prepararJornada(c) {
   const jefe = await sesion('jefe.playa');
   const motos = (await pedir(admin, 'GET', '/motos?tamano=50')).datos;
   const empleados = (await pedir(admin, 'GET', '/empleados?tamano=50')).datos;
-  // CELI queda con motorista.uno, que firma su día en flujo-b.
-  motos.sort((a, b) => Number(b.codigo === 'CEL') - Number(a.codigo === 'CEL'));
-  const motoristas = empleados
-    .filter((e) => e.cargo === 'motorista')
-    .sort((a, b) => b.nombre_completo.localeCompare(a.nombre_completo));
   await pedir(jefe, 'POST', '/jornadas', {
-    motos: motos.map((m, i) => ({
-      moto_id: m.id,
-      gasolina_inicial_pct: 100,
-      motorista_id: motoristas[i % motoristas.length].id,
-    })),
+    motos: motos.map((m) => ({ moto_id: m.id, gasolina_inicial_pct: 100 })),
+    motoristas: empleados.filter((e) => e.cargo === 'motorista').map((e) => e.id),
     planillero_id: empleados.find((e) => e.cargo === 'planillero').id,
   });
   const celi = motos.find((m) => m.codigo === 'CEL');

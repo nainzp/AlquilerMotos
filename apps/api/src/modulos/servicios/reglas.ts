@@ -1,7 +1,8 @@
 // Reglas comunes de las escrituras sobre un servicio: alcance «(p)», versión optimista (RNF-06) y
 // moto disponible en la jornada.
 import type { PropiedadRegistro } from '../../comun/alcance.js';
-import { ErrorNegocio } from '../../comun/errores.js';
+import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
+import type { UsuarioSesion } from '../../comun/sesion.js';
 import type { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import type { FilaServicio } from './lectura.service.js';
 
@@ -11,6 +12,72 @@ export function propiedad(f: FilaServicio): PropiedadRegistro {
     empleadoIds: [f.motorista_id, f.vendedor_id],
     duenoId: f.dueno_id,
   };
+}
+
+/** ¿Está en la lista de motoristas de la jornada (RF-006)? */
+export async function enTurno(
+  bd: UnidadDeTrabajo['bd'],
+  jornadaId: string,
+  empleadoId: string,
+): Promise<boolean> {
+  const f = await bd
+    .selectFrom('jornada_motorista')
+    .select('id')
+    .where('jornada_id', '=', jornadaId)
+    .where('empleado_id', '=', empleadoId)
+    .where('en_turno', '=', true)
+    .executeTakeFirst();
+  return !!f;
+}
+
+export async function exigirEnTurno(
+  bd: UnidadDeTrabajo['bd'],
+  jornadaId: string,
+  empleadoId: string,
+): Promise<void> {
+  if (!(await enTurno(bd, jornadaId, empleadoId))) {
+    throw new ErrorNegocio(
+      422,
+      'MOTORISTA_FUERA_DE_TURNO',
+      'El motorista no está en la lista de hoy: agréguelo antes de asignarle una salida',
+      [{ campo: 'motorista_id', mensaje: 'No está en la lista de hoy' }],
+    );
+  }
+}
+
+/**
+ * Propiedad del servicio para leerlo, marcar sus horas y reportar novedades: mientras nadie lo atiende, es de
+ * cualquier motorista del día (rotan, no tienen moto fija).
+ */
+export async function propiedadEnPlaya(
+  bd: UnidadDeTrabajo['bd'],
+  usuario: UsuarioSesion,
+  f: FilaServicio,
+): Promise<PropiedadRegistro> {
+  const p = propiedad(f);
+  const libre =
+    usuario.rol === 'motorista' &&
+    usuario.empleadoId !== null &&
+    f.motorista_id === null &&
+    (await enTurno(bd, f.jornada_id, usuario.empleadoId));
+  return libre ? { ...p, empleadoIds: [...(p.empleadoIds ?? []), usuario.empleadoId] } : p;
+}
+
+/** Quién queda atendiendo al marcar una hora: el motorista que marca un servicio libre, él mismo. */
+export async function quienAtiende(
+  bd: UnidadDeTrabajo['bd'],
+  usuario: UsuarioSesion,
+  f: FilaServicio,
+  pedido?: string | null,
+): Promise<string | null> {
+  if (usuario.rol === 'motorista') {
+    if (pedido && pedido !== usuario.empleadoId) {
+      throw new ErrorAcceso('FUERA_DE_ALCANCE', 'Un motorista solo marca salidas a su nombre');
+    }
+    return f.motorista_id ?? usuario.empleadoId;
+  }
+  if (pedido) await exigirEnTurno(bd, f.jornada_id, pedido);
+  return pedido === undefined ? f.motorista_id : pedido;
 }
 
 export const VERSION_DESACTUALIZADA = () =>

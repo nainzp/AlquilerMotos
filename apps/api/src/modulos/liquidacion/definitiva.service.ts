@@ -8,7 +8,13 @@ import { type LineaBeneficiario, deltaBeneficiarios } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { iso } from '../../comun/listados.js';
-import { type Calculo, CargadorLiquidacion, ahorroDe } from './cargador.service.js';
+import {
+  type Calculo,
+  CargadorLiquidacion,
+  MENSAJE_SIN_REPARTIR,
+  ahorroDe,
+  sinRepartir,
+} from './cargador.service.js';
 import { monto } from './lineas.js';
 import { resumenFinal } from './liquidacion.service.js';
 
@@ -95,6 +101,9 @@ export class DefinitivaService {
         'AHORRO_SUPERA_NETO',
         'Hay motoristas con un ahorro mayor que su pago neto: corríjalo antes de liquidar',
       );
+    }
+    if (sinRepartir(calculo)) {
+      throw new ErrorNegocio(422, 'COMISION_SIN_REPARTIR', MENSAJE_SIN_REPARTIR(calculo));
     }
     const { salida, datos } = calculo;
 

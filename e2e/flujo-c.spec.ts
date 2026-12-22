@@ -127,7 +127,7 @@ test.describe('flujo C: corrección tras el cierre', () => {
     );
     expect(v1).toMatchObject({ version: 1, vigente: false });
 
-    // La firma del motorista de esa moto quedó sin efecto (su comisión cambió).
+    // La firma del motorista quedó sin efecto (cambió su parte de la bolsa).
     expect(await firmaDelMotorista()).toBe('pendiente');
   });
 });

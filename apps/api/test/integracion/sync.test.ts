@@ -12,6 +12,7 @@ import {
 } from '@malibu/contratos';
 import {
   cargarSemillas,
+  conSesion,
   crearUsuario,
   type Entorno,
   fechaLocal,
@@ -504,7 +505,7 @@ describe('dispositivos y cierre (RF-063, RF-042)', () => {
   });
 
   it('el ahorro del motorista también se anota sin conexión', async () => {
-    // El ahorro no puede superar el pago neto del día: primero se liquida un servicio de su moto.
+    // El ahorro no puede superar su parte de la bolsa del día: primero hay que tener un servicio.
     const jefe = await celular(f.jefe);
     const v = venta(jefe, 4);
     const servicio = await enviar(
@@ -522,7 +523,7 @@ describe('dispositivos y cierre (RF-063, RF-042)', () => {
       op(
         c,
         'motorista.ahorro',
-        { jornada_id: jornadaId, valor: '10000' },
+        { jornada_id: jornadaId, valor: '5000' },
         { entidad_id: m.empleadoId },
       ),
     );
@@ -532,7 +533,30 @@ describe('dispositivos y cierre (RF-063, RF-042)', () => {
         WHERE jornada_id = $1 AND empleado_id = $2`,
       [jornadaId, m.empleadoId],
     );
-    expect(Number(rows[0]!.valor)).toBe(10_000);
+    expect(Number(rows[0]!.valor)).toBe(5_000);
+  });
+
+  it('la salida sin señal lleva el motorista elegido; fuera de la lista queda en conflicto', async () => {
+    const c = await celular(f.planillero);
+    const jefe = await celular(f.jefe);
+    const v = venta(jefe, 4);
+    await enviar(jefe, v, cobro(jefe, v.id));
+    const fuera = await conSesion(e, 'motorista');
+    const mala = salida(c, v.id, 2);
+    mala.carga = { version: 2, motorista_id: fuera.empleadoId };
+    const [no] = await enviar(c, mala);
+    expect(no!.resultado, JSON.stringify(no)).not.toBe('aplicada');
+    expect(no!.codigo).toBe('MOTORISTA_FUERA_DE_TURNO');
+    const buena = salida(c, v.id, 2);
+    buena.carga = { version: 2, motorista_id: f.motoristas[3]!.empleadoId };
+    const [si] = await enviar(c, buena);
+    expect(si, JSON.stringify(si)).toMatchObject({ resultado: 'aplicada' });
+    const { rows } = await e.db.query<{ motorista_id: string }>(
+      `SELECT motorista_id FROM alquiler.servicio WHERE id = $1`,
+      [v.id],
+    );
+    expect(rows[0]!.motorista_id).toBe(f.motoristas[3]!.empleadoId);
+    await enviar(c, llegada(c, v.id, 3));
   });
 
   it('la fecha de las pruebas es la de la jornada de hoy', async () => {

@@ -99,6 +99,10 @@ export const LiquidacionMotorista = z.object({
 });
 export type LiquidacionMotorista = z.infer<typeof LiquidacionMotorista>;
 
+/** RN-11: comisiones del día y entre cuántos se dividen; `null` si la jornada paga por servicio. */
+export const BolsaComisiones = z.object({ total: Monto, motoristas: z.number().int() });
+export type BolsaComisiones = z.infer<typeof BolsaComisiones>;
+
 export const OrigenPrecioReal = z.enum(['real', 'sugerido', 'precio_fijo']);
 export type OrigenPrecioReal = z.infer<typeof OrigenPrecioReal>;
 
@@ -192,6 +196,7 @@ export const LiquidacionJornada = z.object({
   hash_calculo: z.string(),
   por_moto: z.array(LiquidacionMoto),
   motoristas: z.array(LiquidacionMotorista),
+  bolsa: BolsaComisiones.nullable().default(null),
   fondos: FondosLiquidacion.nullable(),
   beneficiarios: z.array(LineaBeneficiario),
   resumen_final: ResumenFinalLiquidacion.nullable(),
@@ -225,6 +230,12 @@ export const MiDiaMotorista = z.object({
   empleado_id: Uuid,
   servicios: z.array(ServicioMiDia),
   por_moto: z.array(ParteMotoristaMoto),
+  /** Los tres con valor por defecto: faltan en las copias guardadas en el celular antes del 22-dic-2026. */
+  bolsa: BolsaComisiones.nullable().default(null),
+  /** Está en la lista de motoristas del día. */
+  en_turno: z.boolean().default(true),
+  /** Con la bolsa común se firma cuando empieza el cierre: antes, cada venta cambia la parte de todos. */
+  firmable: z.boolean().default(true),
   comision: Monto,
   mantenimiento: Monto,
   neto: Monto,

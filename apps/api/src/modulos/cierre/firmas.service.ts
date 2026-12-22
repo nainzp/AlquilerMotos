@@ -211,6 +211,28 @@ export class FirmasCierre {
       datos: { jornada_id: jornadaId },
       jornada_id: jornadaId,
     });
+    // La parte de cada motorista ya está en firme: se les pide la firma (RF-065).
+    const motoristas = await this.unidad.bd
+      .selectFrom('jornada_motorista as jm')
+      .innerJoin('empleado as e', 'e.id', 'jm.empleado_id')
+      .innerJoin('usuario as u', 'u.id', 'e.usuario_id')
+      .select('u.id')
+      .where('jm.jornada_id', '=', jornadaId)
+      .where('jm.en_turno', '=', true)
+      .where('jm.hash_firma', 'is', null)
+      .where('u.activo', '=', true)
+      .execute();
+    for (const u of motoristas) {
+      await this.notificaciones.crear({
+        usuario_id: u.id,
+        tipo: 'firma_motorista',
+        titulo: 'Firme su día',
+        cuerpo: 'La jornada está en cierre: revise su pago en «Mi día» y firme.',
+        enlace: '/playa/mi-dia',
+        datos: { jornada_id: jornadaId },
+        jornada_id: jornadaId,
+      });
+    }
     return r;
   }
 

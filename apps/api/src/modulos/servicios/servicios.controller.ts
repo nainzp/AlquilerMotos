@@ -17,6 +17,7 @@ import type { Response } from 'express';
 import {
   AmpliacionServicio,
   AnulacionServicio,
+  CambioMotoristaServicio,
   ConsultaServicios,
   CorreccionHoras,
   ListadoServicios,
@@ -45,7 +46,7 @@ import { origen } from '../auth/auth.controller.js';
 import { type ColumnaExcel, exportarListado } from '../reportes/exportar-listado.js';
 import { AnulacionService } from './anulacion.service.js';
 import { armarServicio, exigirRango, ServiciosLectura } from './lectura.service.js';
-import { propiedad } from './reglas.js';
+import { propiedadEnPlaya } from './reglas.js';
 import { ServiciosService } from './servicios.service.js';
 import { TiempoService } from './tiempo.service.js';
 
@@ -66,7 +67,7 @@ const COLUMNAS: ColumnaExcel<ServicioRespuesta>[] = [
   { titulo: 'Moto', valor: (s) => s.moto.nombre, ancho: 18 },
   { titulo: 'Plan', valor: (s) => s.plan.nombre, ancho: 14 },
   { titulo: 'Min. contratados', valor: (s) => s.minutos_contratados, tipo: 'numero' },
-  { titulo: 'Motorista', valor: (s) => s.motorista.nombre, ancho: 24 },
+  { titulo: 'Motorista', valor: (s) => s.motorista?.nombre, ancho: 24 },
   { titulo: 'Vendedor', valor: (s) => s.vendedor?.nombre, ancho: 24 },
   { titulo: 'Salida', valor: (s) => s.salida_en, tipo: 'instante', ancho: 20 },
   { titulo: 'Llegada', valor: (s) => s.llegada_en, tipo: 'instante', ancho: 20 },
@@ -138,7 +139,7 @@ export class ServiciosController {
   @Respuesta(ServicioDetalle)
   async obtener(@Param('id', new ValidacionZod(Uuid)) id: string, @Req() req: PeticionConSesion) {
     const f = await this.lectura.fila(id);
-    exigirAlcance(yo(req), req.alcance, propiedad(f));
+    exigirAlcance(yo(req), req.alcance, await propiedadEnPlaya(this.unidad.bd, yo(req), f));
     return this.lectura.detalle(f);
   }
 
@@ -199,6 +200,18 @@ export class ServiciosController {
     @Req() req: PeticionConSesion,
   ) {
     return this.tiempo.corregir(yo(req), id, c);
+  }
+
+  /** Definir o corregir quién atendió el alquiler: JP y ADM, como la corrección de horas. */
+  @Patch(':id/motorista')
+  @Permiso('M09', 'A')
+  @Respuesta(ServicioRespuesta)
+  cambiarMotorista(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(CambioMotoristaServicio)) c: CambioMotoristaServicio,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.tiempo.cambiarMotorista(yo(req), id, c);
   }
 
   /** ADM, o quien vende con la autorización de un administrador (RF-014). */

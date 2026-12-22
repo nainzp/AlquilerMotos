@@ -125,8 +125,8 @@ export default function Novedad() {
             <span>
               <span className="block font-medium text-slate-900">{servicio.moto.nombre}</span>
               <span className="text-slate-500">
-                {servicio.plan.nombre} · {formatearHora(servicio.creado_en)} ·{' '}
-                {servicio.motorista.nombre}
+                {servicio.plan.nombre} · {formatearHora(servicio.creado_en)}
+                {servicio.motorista ? ` · ${servicio.motorista.nombre}` : ''}
               </span>
             </span>
             <Boton variante="secundario" onClick={() => cambiar({ servicioId: null })}>

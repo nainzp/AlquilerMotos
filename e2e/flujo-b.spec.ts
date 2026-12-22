@@ -50,7 +50,13 @@ test.describe('flujo B: cierre del día', () => {
       'La jornada debe estar lista para el cierre',
     ).toEqual([]);
 
-    // El motorista firma su día con el PIN (flujo-c verifica que la corrección deje la firma sin efecto).
+    // La secretaria inicia el cierre en O-10.
+    const sec = await oficina(browser, 'SEC', '/admin/cierre');
+    await sec.getByRole('button', { name: 'Iniciar cierre' }).click();
+    await expect(sec.getByRole('main').getByText('En cierre', { exact: true })).toBeVisible();
+
+    // Con el cierre iniciado, el motorista firma su parte de la bolsa con el PIN (flujo-c verifica que la
+    // corrección deje la firma sin efecto).
     const mot = await apiComo('MOT');
     await json(
       await mot.put('/api/v1/auth/pin', {
@@ -64,11 +70,6 @@ test.describe('flujo B: cierre del día', () => {
         data: { pin: '583920', hash: miDia.motorista.huella },
       }),
     );
-
-    // La secretaria inicia el cierre en O-10.
-    const sec = await oficina(browser, 'SEC', '/admin/cierre');
-    await sec.getByRole('button', { name: 'Iniciar cierre' }).click();
-    await expect(sec.getByRole('main').getByText('En cierre', { exact: true })).toBeVisible();
 
     // El jefe de playa revisa y firma desde su dispositivo.
     await firmarEtapa(jefe, 'JP', id, 'revision_jefe');

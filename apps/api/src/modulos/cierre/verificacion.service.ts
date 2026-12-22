@@ -18,7 +18,12 @@ import type { UsuarioSesion } from '../../comun/sesion.js';
 import { arqueoCompleto, hayDescuadre, leerCaja, serviciosConSaldo } from '../caja/lectura-caja.js';
 import { toleranciaDe } from '../caja/caja.service.js';
 import { type JornadaVigente, jornadaPorId } from '../jornadas/jornada-actual.js';
-import { type Calculo, CargadorLiquidacion } from '../liquidacion/cargador.service.js';
+import {
+  type Calculo,
+  CargadorLiquidacion,
+  MENSAJE_SIN_REPARTIR,
+  sinRepartir,
+} from '../liquidacion/cargador.service.js';
 import { resumenFinal } from '../liquidacion/liquidacion.service.js';
 
 export type Etapa = 'revision_jefe' | 'conciliacion' | 'aprobacion';
@@ -292,6 +297,17 @@ export class VerificacionService {
         `Ahorro mayor que el pago neto: ${nombres.join(', ')}`,
         nombres,
         '/admin/liquidaciones',
+      );
+    }
+
+    if (calculo && sinRepartir(calculo)) {
+      punto(
+        bloqueantes,
+        'COMISION_SIN_REPARTIR',
+        MENSAJE_SIN_REPARTIR(calculo),
+        [],
+        '/admin/liquidaciones',
+        1,
       );
     }
 

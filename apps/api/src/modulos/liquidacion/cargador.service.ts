@@ -33,7 +33,7 @@ export interface MotoLiquidada {
 export interface ServicioLeido {
   id: string;
   motoId: string;
-  motoristaId: string;
+  motoristaId: string | null;
   vendedorId: string | null;
   minutos: number;
   valorTotal: string;
@@ -60,9 +60,9 @@ export interface DatosJornada {
   /** Nombre de cada empleado que aparece en la jornada. */
   empleados: Map<string, string>;
   servicios: ServicioLeido[];
-  /** Motoristas asignados a alguna moto en la apertura o después. */
-  asignados: Set<string>;
-  /** Filas de `jornada_motorista`: ahorro registrado y firma. */
+  /** La comisión se junta y se divide en partes iguales (RN-11); si no, se paga por servicio. */
+  enBolsa: boolean;
+  /** Motoristas del día (`jornada_motorista` en turno): ahorro registrado y firma. */
   motoristas: Map<string, MotoristaRegistrado>;
   precio: { fijo: string; real: string; origen: OrigenPrecioReal };
   tanqueosPendientes: number;
@@ -123,11 +123,7 @@ export class CargadorLiquidacion {
         .where('estado', '<>', 'anulado')
         .orderBy('creado_en')
         .execute(),
-      bd
-        .selectFrom('jornada_moto')
-        .select(['moto_id', 'motorista_id'])
-        .where('jornada_id', '=', jornadaId)
-        .execute(),
+      bd.selectFrom('jornada_moto').select('moto_id').where('jornada_id', '=', jornadaId).execute(),
       bd
         .selectFrom('tanqueo')
         .select([
@@ -159,9 +155,14 @@ export class CargadorLiquidacion {
         .orderBy('creado_en')
         .execute(),
       bd
-        .selectFrom('jornada_motorista')
-        .select(['empleado_id', 'ahorro_voluntario', 'firmado_en', 'hash_firma'])
-        .where('jornada_id', '=', jornadaId)
+        .selectFrom('jornada_motorista as jm')
+        .innerJoin('empleado as e', 'e.id', 'jm.empleado_id')
+        .select(['jm.empleado_id', 'jm.ahorro_voluntario', 'jm.firmado_en', 'jm.hash_firma'])
+        .where('jm.jornada_id', '=', jornadaId)
+        .where('jm.en_turno', '=', true)
+        // El orden decide a quién van los pesos que sobran al dividir la bolsa: siempre el mismo.
+        .orderBy('e.nombre_completo')
+        .orderBy('e.id')
         .execute(),
     ]);
 
@@ -185,7 +186,6 @@ export class CargadorLiquidacion {
     const idsEmpleados = new Set<string>(
       [
         ...servicios.flatMap((s) => [s.motorista_id, s.vendedor_id]),
-        ...asignadas.map((a) => a.motorista_id),
         ...motoristas.map((m) => m.empleado_id),
         j.planillero_id,
       ].filter((id): id is string => !!id),
@@ -243,6 +243,7 @@ export class CargadorLiquidacion {
         recaudoEnCaja: d.recaudo_en_caja,
         pctEmpresa: texto(d.pct_empresa),
       })),
+      motoristasDelDia: motoristas.map((m) => m.empleado_id),
       precioRealGalon: precio.real,
       planilleroId: j.planillero_id,
       ahorros: [...registrados]
@@ -280,7 +281,7 @@ export class CargadorLiquidacion {
         estado: s.estado,
         salidaEn: s.salida_en,
       })),
-      asignados: new Set(asignadas.map((a) => a.motorista_id).filter((id): id is string => !!id)),
+      enBolsa: parametros.parametros['motorista.reparto'] === 'partes_iguales',
       motoristas: registrados,
       precio,
       tanqueosPendientes: tanqueos.reduce((t, x) => t + Number(x.pendientes), 0),
@@ -318,6 +319,22 @@ export class CargadorLiquidacion {
   async liquidar(jornadaId: string): Promise<Calculo> {
     return this.calcular(await this.cargar(jornadaId));
   }
+}
+
+/** Hay comisión que no le tocó a nadie: sin motoristas en la lista o sin saber quién atendió. */
+export function sinRepartir(c: Calculo): boolean {
+  return !new Decimal(c.salida.comisionSinRepartir).isZero();
+}
+
+export const MENSAJE_SIN_REPARTIR = (c: Calculo) =>
+  c.datos.enBolsa
+    ? 'No hay motoristas en la lista del día: agréguelos para repartir la comisión'
+    : 'Hay alquileres sin motorista: defina quién los atendió para pagar la comisión';
+
+/** Con la bolsa común, la parte de cada uno queda en firme cuando empieza el cierre (RF-065). */
+export function firmable(datos: DatosJornada): boolean {
+  const { estado } = datos.jornada;
+  return estado !== 'cerrada' && !(datos.enBolsa && estado === 'abierta');
 }
 
 /** Pago neto del motorista en la jornada sin descontar el ahorro ($0 si no manejó). */

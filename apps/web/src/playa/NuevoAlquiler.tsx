@@ -208,11 +208,6 @@ export default function NuevoAlquiler() {
             ))}
           </div>
         )}
-        {moto ? (
-          <p className="mt-2 text-xs text-slate-500">
-            Motorista: {moto.motorista?.nombre ?? 'sin asignar'}
-          </p>
-        ) : null}
       </section>
 
       <section>

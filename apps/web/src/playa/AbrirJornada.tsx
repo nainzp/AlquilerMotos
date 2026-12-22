@@ -1,6 +1,6 @@
 // T098 · M-03 Abrir jornada (RF-006): asistente de 3 pasos con barra de progreso. 1) motos que operan
-// hoy (interruptores); 2) gasolina inicial con deslizador 0–100 %; 3) motorista por moto y planillera,
-// con el resumen. Si la jornada anterior sigue abierta, solo el administrador fuerza con motivo.
+// hoy (interruptores); 2) gasolina inicial con deslizador 0–100 %; 3) motoristas que trabajan hoy (rotan, no
+// tienen moto fija) y planillera, con el resumen. Si la jornada anterior sigue abierta, solo el administrador fuerza con motivo.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -20,29 +20,30 @@ import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
 import { useToast } from '../comun/componentes/Toast.js';
 import { useYo } from '../comun/sesion/ContextoSesion.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+import { CasillaMotorista } from './componentes/MotoristasDelDia.js';
 
 export interface MotoElegida {
   incluida: boolean;
   gasolina: number;
-  motoristaId: string;
 }
 
 /** Cuerpo de POST /jornadas, o el primer problema que impide enviarlo. */
 export function cuerpoApertura(
   elegidas: Record<string, MotoElegida>,
+  motoristas: readonly string[],
   planilleroId: string,
 ): { cuerpo: JornadaApertura } | { problema: string } {
   const motos = Object.entries(elegidas).filter(([, m]) => m.incluida);
   if (motos.length === 0) return { problema: 'Seleccione al menos una moto' };
-  if (motos.some(([, m]) => !m.motoristaId)) return { problema: 'Asigne un motorista a cada moto' };
+  if (motoristas.length === 0) return { problema: 'Marque los motoristas que trabajan hoy' };
   if (!planilleroId) return { problema: 'Elija la planillera de la jornada' };
   return {
     cuerpo: {
       motos: motos.map(([id, m]) => ({
         moto_id: id,
         gasolina_inicial_pct: Math.min(100, Math.max(0, Math.round(m.gasolina))),
-        motorista_id: m.motoristaId,
       })),
+      motoristas: [...motoristas],
       planillero_id: planilleroId,
     },
   };
@@ -63,6 +64,7 @@ export default function AbrirJornada() {
   const consultas = useQueryClient();
   const [paso, setPaso] = useState(0);
   const [elegidas, setElegidas] = useState<Record<string, MotoElegida>>({});
+  const [deHoy, setDeHoy] = useState<string[]>([]);
   const [planillero, setPlanillero] = useState('');
   const [forzar, setForzar] = useState(false);
 
@@ -83,10 +85,7 @@ export default function AbrirJornada() {
     if (!motos.data) return;
     setElegidas((previas) =>
       Object.fromEntries(
-        motos.data.datos.map((m) => [
-          m.id,
-          previas[m.id] ?? { incluida: true, gasolina: 100, motoristaId: '' },
-        ]),
+        motos.data.datos.map((m) => [m.id, previas[m.id] ?? { incluida: true, gasolina: 100 }]),
       ),
     );
   }, [motos.data]);
@@ -95,7 +94,10 @@ export default function AbrirJornada() {
     if (unica?.length === 1 && !planillero) setPlanillero(unica[0]!.id);
   }, [planilleros.data, planillero]);
 
-  const armado = useMemo(() => cuerpoApertura(elegidas, planillero), [elegidas, planillero]);
+  const armado = useMemo(
+    () => cuerpoApertura(elegidas, deHoy, planillero),
+    [elegidas, deHoy, planillero],
+  );
   const abrir = useMutation({
     mutationFn: (motivo: string | null) =>
       api.post(
@@ -206,23 +208,21 @@ export default function AbrirJornada() {
         </section>
       ) : (
         <section className="space-y-3">
-          {incluidas.map((m) => (
-            <label key={m.id} className="block text-sm">
-              <span className="font-medium">{m.nombre}</span>
-              <select
-                className="mt-1 block min-h-tactil w-full rounded-lg border-campo"
-                value={elegidas[m.id]!.motoristaId}
-                onChange={(e) => cambiar(m.id, { motoristaId: e.target.value })}
-              >
-                <option value="">Elija el motorista</option>
-                {motoristas.data?.datos.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.nombre_completo}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
+          <fieldset className="space-y-2">
+            <legend className="text-sm text-slate-600">
+              ¿Qué motoristas trabajan hoy? La comisión del día se reparte por igual entre ellos.
+            </legend>
+            {motoristas.data?.datos.map((e) => (
+              <CasillaMotorista
+                key={e.id}
+                nombre={e.nombre_completo}
+                marcado={deHoy.includes(e.id)}
+                alCambiar={(si) =>
+                  setDeHoy((x) => (si ? [...x, e.id] : x.filter((id) => id !== e.id)))
+                }
+              />
+            ))}
+          </fieldset>
           <label className="block text-sm">
             <span className="font-medium">Planillera</span>
             <select
@@ -244,12 +244,13 @@ export default function AbrirJornada() {
               {incluidas.map((m) => (
                 <li key={m.id} className="flex justify-between gap-2">
                   <span>{m.nombre}</span>
-                  <span className="truncate">
-                    <span className="cifra">{elegidas[m.id]!.gasolina} %</span> ·{' '}
-                    {nombreDe(elegidas[m.id]!.motoristaId, motoristas.data?.datos)}
-                  </span>
+                  <span className="cifra">{elegidas[m.id]!.gasolina} %</span>
                 </li>
               ))}
+              <li>
+                Motoristas:{' '}
+                {deHoy.map((id) => nombreDe(id, motoristas.data?.datos)).join(', ') || '—'}
+              </li>
               <li>Planillera: {nombreDe(planillero, planilleros.data?.datos)}</li>
             </ul>
           </div>

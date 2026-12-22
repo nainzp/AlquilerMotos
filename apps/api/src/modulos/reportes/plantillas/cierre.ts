@@ -236,7 +236,11 @@ export function plantillaCierre(d: DatosCierrePdf): string {
 <th class="n">Minutos</th><th class="n">Valor</th><th>Estado</th></tr></thead><tbody>${filasServicio}</tbody></table>
 <table><thead><tr><th>Funcionario</th><th class="n">Comisión</th><th class="n">Mant. ${esc(pctMant)} %</th>
 <th class="n">Pago neto</th><th class="n">Ahorro</th><th class="n">Transferencia</th><th>Firma</th></tr></thead>
-<tbody>${filasMotorista}</tbody></table></section>
+<tbody>${filasMotorista}</tbody></table>${
+    l.bolsa
+      ? `<p class="sub">Bolsa de comisiones del día: ${cop(l.bolsa.total)}, en partes iguales entre ${l.bolsa.motoristas} motorista(s).</p>`
+      : ''
+  }</section>
 <section><h2>3 · Resumen y caja</h2><div class="rejilla"><div>
 <table><thead><tr><th>Medio</th><th class="n">Ingresos</th><th class="n">Egresos</th><th class="n">Esperado</th>
 <th class="n">Contado</th><th class="n">Diferencia</th><th></th></tr></thead><tbody>${filasCaja}</tbody>

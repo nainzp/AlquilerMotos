@@ -30,6 +30,7 @@ const base = {
       servicio_actual_id: null,
     },
   ],
+  motoristas: [{ id: 'e1', nombre: 'Motorista' }],
   servicios: [],
   snapshot: {
     planes: [
@@ -115,6 +116,24 @@ describe('operaciones sin señal sobre la última copia', () => {
     });
     expect(fin.motos[0]).toMatchObject({ estado: 'disponible', servicio_actual_id: null });
     expect(base.servicios).toHaveLength(0);
+  });
+
+  it('la venta no lleva motorista: lo pone la salida, y puede quedar por definir', () => {
+    expect(aplicarOperaciones(base, [venta]).servicios[0]!.motorista).toBeNull();
+    const con = { ...salida, carga: { version: 2, motorista_id: 'e1' } };
+    const fuera = aplicarOperaciones(base, [venta, cobro, con]);
+    expect(fuera.servicios[0]!.motorista).toEqual({ id: 'e1', nombre: 'Motorista' });
+    expect(fuera.motos[0]!.motorista).toEqual({ id: 'e1', nombre: 'Motorista' });
+    const sin = { ...salida, carga: { version: 2, motorista_id: null } };
+    expect(aplicarOperaciones(base, [venta, cobro, sin]).servicios[0]!.motorista).toBeNull();
+    // Una copia guardada antes de la rotación no trae la lista del día.
+    const vieja = { ...base, motoristas: undefined } as unknown as EstadoJornadaActual;
+    expect(aplicarOperaciones(vieja, [venta, cobro, con]).servicios[0]).toMatchObject({
+      estado: 'en_agua',
+      motorista: null,
+    });
+    // Al volver, la moto queda sin motorista.
+    expect(aplicarOperaciones(base, [venta, cobro, con, llegada]).motos[0]!.motorista).toBeNull();
   });
 
   it('no repite lo que el servidor ya tiene', () => {

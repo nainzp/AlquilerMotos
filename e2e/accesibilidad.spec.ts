@@ -148,6 +148,7 @@ test.describe('accesibilidad', () => {
       ['M-09', '/playa/registrar/novedad'],
       ['M-10', '/playa/sincronizacion'],
       ['M-12', '/playa/mas'],
+      ['Abrir jornada', '/playa/abrir'],
     ];
     const axe: string[] = [];
     const vistas = new Set<string>();
@@ -177,6 +178,23 @@ test.describe('accesibilidad', () => {
     } else {
       axe.push('Contrato: no se pudo abrir');
     }
+
+    // Motoristas de hoy: la rotación y la lista que se edita.
+    await abrir(page, '/playa');
+    await page.getByRole('button', { name: /^Motoristas \(/ }).click();
+    axe.push(...(await violaciones(page, 'Motoristas de hoy', vistas)));
+    await page.getByRole('button', { name: 'Agregar o quitar' }).click();
+    await expect(page.getByRole('dialog').getByRole('switch').first()).toBeVisible();
+    axe.push(...(await violaciones(page, 'Editar motoristas', vistas)));
+
+    // Abrir jornada, paso 3: motoristas del día y planillera (sin enviar).
+    await abrir(page, '/playa/abrir');
+    await page.getByRole('button', { name: 'Siguiente' }).click();
+    await page.getByRole('button', { name: 'Siguiente' }).click();
+    await page.getByRole('switch').first().click();
+    axe.push(...(await violaciones(page, 'Abrir jornada 3', vistas)));
+    toque.push(...((await page.evaluate(MEDIR_TOQUE)) as string[]).map((f) => `Abrir 3: ${f}`));
+    await page.screenshot({ path: '.tmp/abrir-jornada-3.png', fullPage: true });
 
     // Alto contraste (M-12), recordado en el dispositivo.
     await page.evaluate(`localStorage.setItem('malibu.alto_contraste', '1')`);

@@ -32,8 +32,10 @@ import { type FilaServicio, ServiciosLectura, restar } from '../servicios/lectur
 import {
   centavos,
   dispositivoRegistrado,
+  enTurno,
   ESTADO_INVALIDO,
   propiedad,
+  propiedadEnPlaya,
 } from '../servicios/reglas.js';
 import { novedadDevolucion } from '../servicios/servicios.service.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
@@ -220,8 +222,8 @@ export class NovedadesService {
     let servicio: FilaServicio | null = null;
     if (e.servicio_id) {
       servicio = await this.lectura.fila(e.servicio_id);
-      // MOT y VEN reportan sobre sus propios servicios (C propio).
-      exigirAlcance(usuario, alcance, propiedad(servicio));
+      // MOT y VEN reportan sobre sus propios servicios (C propio); el motorista, también si nadie lo atiende.
+      exigirAlcance(usuario, alcance, await propiedadEnPlaya(bd, usuario, servicio));
     }
     const j = servicio
       ? await jornadaPorId(bd, servicio.jornada_id)
@@ -233,25 +235,24 @@ export class NovedadesService {
     }
     const motoId = e.moto_id ?? servicio?.moto_id ?? null;
     if (alcance === 'propio' && !servicio) {
-      // Sin servicio vinculado, un motorista solo puede reportar sobre su moto asignada hoy.
+      // Los motoristas rotan: el que trabaja hoy reporta sobre cualquier moto de la jornada.
       if (usuario.rol === 'motorista' && motoId && usuario.empleadoId) {
-        const asignada = await bd
+        const deHoy = await bd
           .selectFrom('jornada_moto')
           .select('id')
           .where('jornada_id', '=', j.id)
           .where('moto_id', '=', motoId)
-          .where('motorista_id', '=', usuario.empleadoId)
           .executeTakeFirst();
-        if (!asignada) {
+        if (!deHoy || !(await enTurno(bd, j.id, usuario.empleadoId))) {
           throw new ErrorAcceso(
             'FUERA_DE_ALCANCE',
-            'Solo puede reportar novedades de su moto o sus propios servicios',
+            'Solo puede reportar novedades de las motos de una jornada en la que trabaja',
           );
         }
       } else {
         throw new ErrorAcceso(
           'FUERA_DE_ALCANCE',
-          'Debe indicar un servicio propio o una moto asignada a usted',
+          'Debe indicar un servicio propio o una moto de la jornada',
         );
       }
     }

@@ -7,11 +7,12 @@ import { Boton } from '../../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../../comun/componentes/EstadoVacio.js';
 import { Icono } from '../../comun/componentes/Icono.js';
-import { ModalConfirmacion } from '../../comun/componentes/ModalConfirmacion.js';
 import { formatearFecha } from '../../comun/formato.js';
 import { fijarSilencio, sonidoSilenciado } from '../../comun/preferencias.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
 import { FiltroDeMotos } from '../../playa/componentes/FiltroDeMotos.js';
+import { ModalMarca } from '../../playa/componentes/ModalMarca.js';
+import { MotoristasDelDia } from '../../playa/componentes/MotoristasDelDia.js';
 import { TarjetaMoto } from '../../playa/componentes/TarjetaMoto.js';
 import { useAlertas } from '../../playa/hooks/useAlertas.js';
 import { useAhora } from '../../playa/hooks/useCronometro.js';
@@ -68,17 +69,20 @@ export default function OperacionVivo() {
         titulo="Operación en vivo"
         descripcion={`Jornada del ${formatearFecha(estado.jornada.fecha)}`}
         acciones={
-          <Boton
-            variante="secundario"
-            icono={silencio ? 'volume_off' : 'volume_up'}
-            aria-pressed={silencio}
-            onClick={() => {
-              fijarSilencio(!silencio);
-              setSilencio(!silencio);
-            }}
-          >
-            {silencio ? 'Sonido apagado' : 'Sonido encendido'}
-          </Boton>
+          <>
+            <MotoristasDelDia estado={estado} />
+            <Boton
+              variante="secundario"
+              icono={silencio ? 'volume_off' : 'volume_up'}
+              aria-pressed={silencio}
+              onClick={() => {
+                fijarSilencio(!silencio);
+                setSilencio(!silencio);
+              }}
+            >
+              {silencio ? 'Sonido apagado' : 'Sonido encendido'}
+            </Boton>
+          </>
         }
       />
       {rezagados ? (
@@ -117,15 +121,7 @@ export default function OperacionVivo() {
         </div>
       )}
       {abierto ? <PanelServicio id={abierto} alCerrar={() => setAbierto(null)} /> : null}
-      <ModalConfirmacion
-        abierto={marcas.pendiente !== null}
-        titulo={marcas.titulo}
-        resumen={marcas.resumen}
-        textoConfirmar={marcas.titulo}
-        cargando={marcas.cargando}
-        alConfirmar={marcas.confirmar}
-        alCancelar={marcas.cancelar}
-      />
+      <ModalMarca marcas={marcas} />
     </div>
   );
 }

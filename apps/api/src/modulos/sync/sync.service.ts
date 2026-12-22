@@ -574,7 +574,7 @@ export class SyncService {
       (cambios.moto_id ?? s.moto.id) === s.moto.id &&
       (cambios.plan_tarifa_id ?? s.plan.id) === s.plan.id &&
       (cambios.minutos_adicionales ?? s.minutos_adicionales) === s.minutos_adicionales &&
-      (cambios.motorista_id ?? s.motorista.id) === s.motorista.id;
+      (cambios.motorista_id ?? s.motorista?.id) === s.motorista?.id;
     if (s.version > cambios.version && igual && (await this.hizoElCambio(op.entidad_id, ctx))) {
       return { entidad: s, duplicada: true };
     }

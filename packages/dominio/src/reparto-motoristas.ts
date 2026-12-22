@@ -1,4 +1,5 @@
-// T038 · Reparto del motorista de una moto entre varios motoristas (RN-11).
+// T038 · Reparto de la comisión de los motoristas (RN-11): en partes iguales entre los del día o, con la regla
+// por servicio, según las ventas que atendió cada uno en la moto.
 import { Decimal as DecimalBase } from 'decimal.js';
 import {
   type EntradaDecimal,
@@ -62,4 +63,39 @@ export function repartirMotoristas(e: {
       motoristaNeto: aTexto(parte.minus(mantenimiento)),
     };
   });
+}
+
+export interface ParteBolsa {
+  motoristaId: string;
+  comision: string;
+  mantenimiento: string;
+  neto: string;
+}
+
+/** Divide pesos enteros entre `n`; los que sobran de la división van de a uno a los primeros. */
+function enPartes(total: DecimalBase, n: number): DecimalBase[] {
+  const parte = total.dividedToIntegerBy(n);
+  const sobran = total.minus(parte.times(n));
+  return Array.from({ length: n }, (_, i) => (sobran.gt(i) ? parte.plus(1) : parte));
+}
+
+/**
+ * RN-11: bolsa de comisiones del día en partes iguales. El mantenimiento que se divide es el que ya se calculó
+ * en cada moto, así que lo que se descuenta a los motoristas suma lo mismo que recibe el fondo.
+ */
+export function repartirBolsa(e: {
+  comision: EntradaDecimal;
+  mantenimiento: EntradaDecimal;
+  motoristas: readonly string[];
+}): ParteBolsa[] {
+  const n = e.motoristas.length;
+  if (n === 0) return [];
+  const comisiones = enPartes(aMonto(e.comision, 'comision'), n);
+  const mantenimientos = enPartes(aMonto(e.mantenimiento, 'mantenimiento'), n);
+  return e.motoristas.map((motoristaId, i) => ({
+    motoristaId,
+    comision: aTexto(comisiones[i]!),
+    mantenimiento: aTexto(mantenimientos[i]!),
+    neto: aTexto(comisiones[i]!.minus(mantenimientos[i]!)),
+  }));
 }

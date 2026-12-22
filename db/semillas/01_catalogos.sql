@@ -54,6 +54,7 @@ FROM (VALUES
   ('empresa.porcentaje', '20', DATE '2026-12-07'),
   ('motorista.porcentaje', '20', DATE '2026-12-07'),
   ('motorista.retiene_ahorro', 'true', DATE '2026-12-07'),
+  ('motorista.reparto', '"partes_iguales"', DATE '2026-12-07'),
   ('mantenimiento.porcentaje', '10', DATE '2026-12-07'),
   ('tarifa.valor_minuto', '8000', DATE '2026-12-07'),
   ('tarifa.repite_bloque_60', 'true', DATE '2026-12-07'),

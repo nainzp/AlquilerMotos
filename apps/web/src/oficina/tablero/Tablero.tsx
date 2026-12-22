@@ -283,7 +283,7 @@ function EnAgua({ t }: { t: DatosTablero }) {
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-slate-900">{s.moto.nombre}</p>
               <p className="truncate text-xs text-slate-500">
-                {s.motorista ?? 'Sin motorista'} · {s.minutos_contratados} min
+                {s.motorista ?? 'Motorista por definir'} · {s.minutos_contratados} min
               </p>
             </div>
             <Insignia

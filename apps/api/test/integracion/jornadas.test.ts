@@ -1,7 +1,11 @@
 // T084 · Apertura de la jornada y reasignaciones (RF-006, RF-007, RF-003).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { randomUUID } from 'node:crypto';
-import { EstadoJornadaActual, JornadaRespuesta, MotoJornada } from '@malibu/contratos';
+import {
+  EstadoJornadaActual,
+  JornadaRespuesta,
+  MotoJornada,
+  MotoristasJornada,
+} from '@malibu/contratos';
 import {
   cargarSemillas,
   conSesion,
@@ -13,7 +17,6 @@ import {
   apertura,
   type Flota,
   jornadaDirecta,
-  planes,
   prepararFlota,
   type Sesion,
 } from '../apoyo/operacion.js';
@@ -53,7 +56,6 @@ describe('apertura (RF-006)', () => {
         {
           moto_id: f.motos[0]!.id,
           gasolina_inicial_pct: 101,
-          motorista_id: f.motoristas[0]!.empleadoId,
         },
       ],
     });
@@ -62,17 +64,16 @@ describe('apertura (RF-006)', () => {
     const cargos = await abrir(f.jefe, apertura(f, { planillero_id: f.motoristas[0]!.empleadoId }));
     expect(cargos.status).toBe(422);
     expect(cargos.body.codigo).toBe('PLANILLERO_INVALIDO');
-    const motorista = await abrir(f.jefe, {
-      ...apertura(f),
-      motos: [
-        {
-          moto_id: f.motos[0]!.id,
-          gasolina_inicial_pct: 50,
-          motorista_id: f.planillero.empleadoId,
-        },
-      ],
-    });
+    const motorista = await abrir(
+      f.jefe,
+      apertura(f, { motoristas: [f.motoristas[0]!.empleadoId, f.planillero.empleadoId] }),
+    );
     expect(motorista.body.codigo).toBe('MOTORISTA_INVALIDO');
+    expect((await abrir(f.jefe, apertura(f, { motoristas: [] }))).status).toBe(400);
+    const repetido = f.motoristas[0]!.empleadoId;
+    expect((await abrir(f.jefe, apertura(f, { motoristas: [repetido, repetido] }))).status).toBe(
+      400,
+    );
   });
 
   it('con la jornada anterior sin cerrar, el jefe de playa no abre y el administrador fuerza con motivo', async () => {
@@ -164,25 +165,54 @@ describe('reasignaciones (RF-007, RF-003)', () => {
     });
   });
 
-  it('el motorista reasignado toma los servicios siguientes; los anteriores conservan el suyo', async () => {
-    const { de60 } = await planes(e);
-    const moto = f.motos[0]!;
-    const vender = () =>
+  it('la lista de motoristas del día se cambia con la versión vigente, no la cambia la planillera', async () => {
+    const estado = async () =>
+      EstadoJornadaActual.parse(
+        (await e.http().get('/api/v1/jornadas/actual/estado').set(f.jefe.auth)).body,
+      );
+    const cambiar = (s: Sesion, version: number, motoristas: (string | null)[]) =>
       e
         .http()
-        .post('/api/v1/servicios')
-        .set(f.jefe.auth)
-        .send({ id: randomUUID(), moto_id: moto.id, plan_tarifa_id: de60 });
-    const antes = await vender();
-    expect(antes.status).toBe(201);
-    expect(antes.body.motorista.id).toBe(f.motoristas[0]!.empleadoId);
+        .put(`/api/v1/jornadas/${jornadaId}/motoristas`)
+        .set(s.auth)
+        .send({ version, motoristas });
+    const [m0, m1] = f.motoristas.map((m) => m.empleadoId);
+    const nuevo = await conSesion(e, 'motorista');
+    const antes = await estado();
+    expect(antes.motoristas.map((m) => m.id).sort()).toEqual(
+      f.motoristas.map((m) => m.empleadoId).sort(),
+    );
+    expect((await cambiar(f.planillero, antes.version, [m0!])).status).toBe(403);
+    expect((await cambiar(f.jefe, antes.version, [])).status).toBe(400);
+    const cargo = await cambiar(f.jefe, antes.version, [m0!, f.planillero.empleadoId]);
+    expect(cargo.body.codigo).toBe('MOTORISTA_INVALIDO');
 
-    const r = await cambiarMoto(f.jefe, moto.id, { motorista_id: f.motoristas[1]!.empleadoId });
-    expect(r.status).toBe(200);
-    const despues = await vender();
-    expect(despues.body.motorista.id).toBe(f.motoristas[1]!.empleadoId);
-    const primero = await e.http().get(`/api/v1/servicios/${antes.body.id}`).set(f.jefe.auth);
-    expect(primero.body.motorista.id).toBe(f.motoristas[0]!.empleadoId);
+    const r = await cambiar(f.jefe, antes.version, [m0!, nuevo.empleadoId]);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(
+      MotoristasJornada.parse(r.body)
+        .motoristas.map((m) => m.id)
+        .sort(),
+    ).toEqual([m0, nuevo.empleadoId].sort());
+    const vieja = await cambiar(f.jefe, antes.version, [m0!, m1!]);
+    expect(vieja.status).toBe(409);
+    expect(vieja.body.codigo).toBe('VERSION_DESACTUALIZADA');
+    // Queda la lista completa para las demás pruebas, y el rastro de ambos cambios.
+    const otra = await cambiar(
+      f.jefe,
+      (await estado()).version,
+      f.motoristas.map((m) => m.empleadoId),
+    );
+    expect(otra.status).toBe(200);
+    const { rows } = await e.db.query(
+      `SELECT en_turno FROM alquiler.jornada_motorista WHERE jornada_id = $1 AND empleado_id = $2`,
+      [jornadaId, nuevo.empleadoId],
+    );
+    expect(rows).toEqual([{ en_turno: false }]);
+    const { rows: rastro } = await e.db.query<{ n: string }>(
+      `SELECT count(*) AS n FROM auditoria.registro WHERE tabla LIKE '%jornada_motorista'`,
+    );
+    expect(Number(rastro[0]!.n)).toBeGreaterThan(0);
   });
 
   it('cambia la planillera de la jornada; el vendedor no puede', async () => {

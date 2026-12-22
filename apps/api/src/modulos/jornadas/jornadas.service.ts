@@ -4,11 +4,13 @@ import { sql } from 'kysely';
 import type {
   JornadaHistorial,
   CambioMotoJornada,
+  CambioMotoristas,
   ConsultaJornadas,
   EstadoJornadaActual,
   JornadaApertura,
   JornadaRespuesta,
   MotoJornada,
+  MotoristasJornada,
   Paginado,
   SnapshotEstadoJornada,
   SnapshotJornada,
@@ -25,7 +27,11 @@ import { SnapshotService } from '../configuracion/snapshot.service.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { plantillaVigente } from '../contrato/plantilla.js';
-import { ServiciosLectura, motosDeJornada } from '../servicios/lectura.service.js';
+import {
+  ServiciosLectura,
+  motoristasDeJornada,
+  motosDeJornada,
+} from '../servicios/lectura.service.js';
 import { alertaDe } from '../../planificador/alertas.js';
 import { exigirAbierta, jornadaActual, jornadaPorId } from './jornada-actual.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
@@ -65,6 +71,18 @@ export async function exigirEmpleado(
           'PLANILLERO_INVALIDO',
           'La planillera no existe, no está activa o no tiene ese cargo',
         );
+  }
+}
+
+async function exigirMotoristas(bd: UnidadDeTrabajo['bd'], ids: string[]): Promise<void> {
+  const malos = await invalidos(bd, ids, 'motorista');
+  if (malos.length > 0) {
+    throw new ErrorNegocio(
+      422,
+      'MOTORISTA_INVALIDO',
+      'Hay motoristas que no existen, no están activos o no tienen ese cargo',
+      malos.map((id) => ({ campo: 'motoristas', mensaje: id })),
+    );
   }
 }
 
@@ -181,19 +199,7 @@ export class JornadasService {
         inactivas.map((id) => ({ campo: 'motos', mensaje: id })),
       );
     }
-    const malos = await invalidos(
-      bd,
-      [...new Set(a.motos.map((m) => m.motorista_id))],
-      'motorista',
-    );
-    if (malos.length > 0) {
-      throw new ErrorNegocio(
-        422,
-        'MOTORISTA_INVALIDO',
-        'Cada moto necesita un motorista activo',
-        malos.map((id) => ({ campo: 'motos', mensaje: id })),
-      );
-    }
+    await exigirMotoristas(bd, a.motoristas);
     await exigirEmpleado(bd, a.planillero_id, 'planillero');
 
     const snapshot = await this.snapshots.vigente(hoy);
@@ -216,9 +222,12 @@ export class JornadasService {
           jornada_id: jornada.id,
           moto_id: m.moto_id,
           gasolina_inicial_pct: m.gasolina_inicial_pct,
-          motorista_id: m.motorista_id,
         })),
       )
+      .execute();
+    await bd
+      .insertInto('jornada_motorista')
+      .values(a.motoristas.map((id) => ({ jornada_id: jornada.id, empleado_id: id })))
       .execute();
     if (forzada) {
       await this.notificaciones.crear({
@@ -282,10 +291,11 @@ export class JornadasService {
     const bd = this.unidad.bd;
     const vigente = await jornadaActual(bd, this.hoy());
     const alcanceServicios = alcanceDe(usuario.rol, 'M07', 'L') ?? 'propio';
-    const [jornada, motos, servicios, medios, tiposGasto, tiposNovedad, plantilla] =
+    const [jornada, motos, motoristas, servicios, medios, tiposGasto, tiposNovedad, plantilla] =
       await Promise.all([
         this.obtener(vigente.id),
         motosDeJornada(bd, vigente.id),
+        motoristasDeJornada(bd, vigente.id),
         this.lectura.deJornada(vigente.id, usuario, alcanceServicios),
         bd
           .selectFrom('medio_pago')
@@ -328,6 +338,7 @@ export class JornadasService {
     return {
       jornada,
       motos,
+      motoristas,
       servicios,
       snapshot: JornadasService.proyectarSnapshot(usuario, vigente.snapshot),
       alertas,
@@ -406,7 +417,6 @@ export class JornadasService {
         'La moto está en el agua: registre primero la llegada',
       );
     }
-    if (c.motorista_id) await exigirEmpleado(bd, c.motorista_id, 'motorista');
     const estado = c.estado ?? jm.estado;
     const observacion =
       c.observacion !== undefined
@@ -423,16 +433,107 @@ export class JornadasService {
     }
     await bd
       .updateTable('jornada_moto')
-      .set({
-        estado,
-        observacion,
-        ...(c.motorista_id ? { motorista_id: c.motorista_id } : {}),
-      })
+      .set({ estado, observacion })
       .where('id', '=', jm.id)
       .execute();
     await this.eventos.moto(jornadaId, motoId);
     const [moto] = await motosDeJornada(bd, jornadaId, motoId);
     return moto!;
+  }
+
+  /**
+   * RF-007: reemplaza la lista de motoristas del día. Se puede hasta aprobar el cierre, porque decide entre
+   * cuántos se divide la bolsa (RN-11); si ya había firmas, quedan sin efecto. Quien atendió algún alquiler no
+   * se quita: perdería su parte.
+   */
+  async cambiarMotoristas(jornadaId: string, c: CambioMotoristas): Promise<MotoristasJornada> {
+    const bd = this.unidad.bd;
+    // Dos cambios a la vez se ordenan aquí: el segundo ve la versión nueva.
+    await bd.selectFrom('jornada').select('id').where('id', '=', jornadaId).forUpdate().execute();
+    const j = await this.obtener(jornadaId);
+    if (j.estado === 'cerrada') {
+      throw new ErrorNegocio(
+        409,
+        'JORNADA_CERRADA',
+        'La jornada está cerrada: use la reapertura auditada',
+      );
+    }
+    if (j.version !== c.version) {
+      throw new ErrorNegocio(
+        409,
+        'VERSION_DESACTUALIZADA',
+        'La jornada cambió desde que la consultó: actualice y vuelva a intentar',
+      );
+    }
+    const antes = new Set((await motoristasDeJornada(bd, jornadaId)).map((m) => m.id));
+    const nuevos = c.motoristas.filter((id) => !antes.has(id));
+    const salen = [...antes].filter((id) => !c.motoristas.includes(id));
+    await exigirMotoristas(bd, nuevos);
+    if (salen.length > 0) {
+      const conServicios = await bd
+        .selectFrom('empleado')
+        .select('nombre_completo')
+        .where('id', 'in', salen)
+        .where((eb) =>
+          eb.exists(
+            eb
+              .selectFrom('servicio as s')
+              .select('s.id')
+              .whereRef('s.motorista_id', '=', 'empleado.id')
+              .where('s.jornada_id', '=', jornadaId)
+              .where('s.estado', '<>', 'anulado'),
+          ),
+        )
+        .orderBy('nombre_completo')
+        .execute();
+      if (conServicios.length > 0) {
+        const nombres = conServicios.map((e) => e.nombre_completo).join(', ');
+        throw new ErrorNegocio(
+          422,
+          'MOTORISTA_CON_SERVICIOS',
+          `No se puede quitar a quien ya atendió alquileres hoy: ${nombres}`,
+          [{ campo: 'motoristas', mensaje: nombres }],
+        );
+      }
+      // Sin parte en la bolsa tampoco hay de dónde retener el ahorro.
+      await bd
+        .updateTable('jornada_motorista')
+        .set({
+          en_turno: false,
+          ahorro_voluntario: '0',
+          firmado_en: null,
+          firmado_por: null,
+          hash_firma: null,
+        })
+        .where('jornada_id', '=', jornadaId)
+        .where('empleado_id', 'in', salen)
+        .execute();
+    }
+    if (nuevos.length > 0) {
+      await bd
+        .insertInto('jornada_motorista')
+        .values(nuevos.map((id) => ({ jornada_id: jornadaId, empleado_id: id })))
+        .onConflict((oc) =>
+          oc.columns(['jornada_id', 'empleado_id']).doUpdateSet({ en_turno: true }),
+        )
+        .execute();
+    }
+    if (nuevos.length > 0 || salen.length > 0) {
+      await bd
+        .updateTable('jornada')
+        .set((eb) => ({ version: eb('version', '+', 1) }))
+        .where('id', '=', jornadaId)
+        .execute();
+      await this.cambios.registrar(jornadaId);
+    }
+    const r = await this.obtener(jornadaId);
+    this.eventos.jornada({
+      id: r.id,
+      estado: r.estado,
+      version: r.version,
+      version_liquidacion: r.version_liquidacion,
+    });
+    return { version: r.version, motoristas: await motoristasDeJornada(bd, jornadaId) };
   }
 
   async cambiarPlanillera(jornadaId: string, planilleroId: string): Promise<JornadaRespuesta> {

@@ -80,7 +80,11 @@ async function servicio(plan: number, exceso = false): Promise<string> {
   const sal = await http()
     .post(`/api/v1/servicios/${v.body.id}/salida`)
     .set(f.jefe.auth)
-    .send(exceso ? { version, salida_en: salidaEn, hora_origen: 'dispositivo' } : { version });
+    .send({
+      version,
+      motorista_id: f.motoristas[0]!.empleadoId,
+      ...(exceso ? { salida_en: salidaEn, hora_origen: 'dispositivo' } : {}),
+    });
   expect(sal.status).toBe(200);
   const lle = await http()
     .post(`/api/v1/servicios/${v.body.id}/llegada`)
@@ -160,6 +164,9 @@ const avisos = async (usuarioId: string) => {
   );
   return Number(rows[0]!.n);
 };
+/** El día se firma con el cierre iniciado; los registros se corrigen con la jornada abierta. */
+const pasarA = (estado: 'abierta' | 'en_cierre') =>
+  e.db.query(`UPDATE alquiler.jornada SET estado = $2 WHERE id = $1`, [jornadaId, estado]);
 const firmar = (s: Sesion, cuerpo: Record<string, unknown>) =>
   http()
     .post(`/api/v1/jornadas/${jornadaId}/motoristas/${s.empleadoId}/firma`)
@@ -217,11 +224,15 @@ describe('liquidación preliminar (RF-032, CP-02)', () => {
     expect(propio.fondos).toBeNull();
     expect(propio.resumen_final).toBeNull();
     expect(propio.motoristas.map((m) => m.motorista.id)).toEqual([m0!.empleadoId]);
+    // La bolsa del día sí la ven todos: explica su parte.
+    expect(propio.bolsa).toEqual({ total: '67520.00', motoristas: 2 });
     expect(propio.beneficiarios.every((b) => b.beneficiario.id === m0!.empleadoId)).toBe(true);
 
     const otro = LiquidacionJornada.parse((await liquidacion(m1!)).body);
     expect(otro.motoristas.some((m) => m.motorista.id === m0!.empleadoId)).toBe(false);
-    expect(otro.beneficiarios).toEqual([]);
+    expect(otro.beneficiarios.map((b) => [b.beneficiario.id, b.valor])).toEqual([
+      [m1!.empleadoId, '30384.00'],
+    ]);
   });
 
   it('el dueño no ve la preliminar si `dueno.ve_preliminar` es falso', async () => {
@@ -232,26 +243,32 @@ describe('liquidación preliminar (RF-032, CP-02)', () => {
 });
 
 describe('Mi día (RF-034, RF-036, M-11)', () => {
-  it('el motorista ve sus servicios, comisión, mantenimiento y pago neto, y nada de otros', async () => {
+  it('la bolsa del día se reparte por igual, también con quien no atendió (RN-11)', async () => {
     const [m0, m1] = f.motoristas;
     const d = await miDia(m0!);
     expect(d).toMatchObject({ tipo: 'preliminar', planillero: null, vendedor: null });
     expect(d.motorista).toMatchObject({
       empleado_id: m0!.empleadoId,
-      comision: '67520.00',
-      mantenimiento: '6752.00',
-      neto: '60768.00',
+      bolsa: { total: '67520.00', motoristas: 2 },
+      comision: '33760.00',
+      mantenimiento: '3376.00',
+      neto: '30384.00',
       ahorro: '0.00',
-      transferencia: '60768.00',
+      transferencia: '30384.00',
       saldo_ahorro: '0.00',
       firma: { estado: 'pendiente', firmado_en: null },
       editable: true,
+      en_turno: true,
+      firmable: false,
+      por_moto: [],
     });
     expect(d.motorista!.servicios).toHaveLength(3);
-    expect(d.motorista!.por_moto.map((x) => x.moto.id)).toEqual([f.motos[0]!.id]);
 
     const otro = await miDia(m1!);
-    expect(otro.motorista).toMatchObject({ comision: '0.00', servicios: [], por_moto: [] });
+    expect(otro.motorista).toMatchObject({ comision: '33760.00', servicios: [], por_moto: [] });
+
+    const fuera = await miDia(await conSesion(e, 'motorista'));
+    expect(fuera.motorista).toMatchObject({ comision: '0.00', en_turno: false });
   });
 
   it('la planillera ve su pago por moto y el total', async () => {
@@ -284,7 +301,7 @@ describe('ahorro y firma del motorista (RF-064, RF-065, CP-25)', () => {
     expect(r.body.codigo).toBe('FUERA_DE_ALCANCE');
   });
 
-  it('con $10.000 de ahorro la transferencia es $50.768 y hay línea ahorro_motorista (CP-25)', async () => {
+  it('con $10.000 de ahorro la transferencia es $20.384 y hay línea ahorro_motorista (CP-25)', async () => {
     const m0 = f.motoristas[0]!;
     const r = await ahorro(m0, m0.empleadoId!, '10000');
     expect(r.status).toBe(200);
@@ -292,10 +309,10 @@ describe('ahorro y firma del motorista (RF-064, RF-065, CP-25)', () => {
 
     const l = LiquidacionJornada.parse((await liquidacion(sec)).body);
     const fila = l.motoristas.find((m) => m.motorista.id === m0.empleadoId)!;
-    expect(fila).toMatchObject({ ahorro: '10000.00', transferencia: '50768.00' });
+    expect(fila).toMatchObject({ ahorro: '10000.00', transferencia: '20384.00' });
     const lineas = l.beneficiarios.filter((b) => b.beneficiario.id === m0.empleadoId);
     expect(lineas.map((b) => [b.tipo, b.valor])).toEqual([
-      ['motorista', '50768.00'],
+      ['motorista', '20384.00'],
       ['ahorro_motorista', '10000.00'],
     ]);
     expect(l.resumen_final?.ahorro_empleados).toBe('10000.00');
@@ -308,7 +325,13 @@ describe('ahorro y firma del motorista (RF-064, RF-065, CP-25)', () => {
       .set(m0.auth)
       .send({ contrasena: m0.clave, pin: PIN });
     expect(pin.status).toBe(204);
-    const { huella } = (await miDia(m0)).motorista!;
+    const antes = (await miDia(m0)).motorista!;
+    const temprano = await firmar(m0, { pin: PIN, hash: antes.huella });
+    expect(temprano.status).toBe(409);
+    expect(temprano.body.codigo).toBe('FIRMA_ANTES_DEL_CIERRE');
+    await pasarA('en_cierre');
+    const { huella, firmable } = (await miDia(m0)).motorista!;
+    expect(firmable).toBe(true);
 
     const otraHuella = await firmar(m0, { pin: PIN, hash: '0'.repeat(64) });
     expect(otraHuella.status).toBe(409);
@@ -347,6 +370,7 @@ describe('ahorro y firma del motorista (RF-064, RF-065, CP-25)', () => {
     const m0 = f.motoristas[0]!;
     const { huella } = (await miDia(m0)).motorista!;
     expect((await firmar(m0, { pin: PIN, hash: huella })).status).toBe(200);
+    await pasarA('abierta');
 
     // Un tanqueo por aprobar aún no cambia la comisión: la firma sigue.
     const id = await tanqueo('2');
@@ -355,7 +379,7 @@ describe('ahorro y firma del motorista (RF-064, RF-065, CP-25)', () => {
     expect((await aprobar(id)).status).toBe(200);
     const d = await miDia(m0);
     expect(d.motorista!.firma.estado).toBe('pendiente');
-    expect(d.motorista!.comision).not.toBe('67520.00');
+    expect(d.motorista!.comision).not.toBe('33760.00');
     expect(d.motorista!.huella).not.toBe(huella);
     expect(await avisos(m0.id)).toBe(2);
   });
@@ -451,7 +475,9 @@ describe('transferencias (RF-037)', () => {
     expect(r1.status).toBe(422);
     expect(r1.body.codigo).toBe('LINEA_NO_TRANSFERIBLE');
 
-    const motorista = lineas.find((b) => b.tipo === 'motorista')!;
+    const motorista = lineas.find(
+      (b) => b.tipo === 'motorista' && b.beneficiario.id === f.motoristas[0]!.empleadoId,
+    )!;
     expect((await transferir(sec, motorista.id!, { referencia: '' })).status).toBe(400);
     expect((await transferir(f.jefe, motorista.id!)).status).toBe(403);
     const r2 = await transferir(sec, motorista.id!);

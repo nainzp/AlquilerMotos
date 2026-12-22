@@ -47,11 +47,12 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 
 | Método y ruta | Roles | Notas | Origen |
 |---|---|---|---|
-| `POST /jornadas` | JP, ADM | `{motos: [{moto_id, gasolina_inicial_pct, motorista_id}], planillero_id, forzar_motivo?}`; congela el snapshot; solo en línea | RF-006 |
+| `POST /jornadas` | JP, ADM | `{motos: [{moto_id, gasolina_inicial_pct}], motoristas: [empleado_id], planillero_id, forzar_motivo?}`; congela el snapshot; solo en línea | RF-006 |
 | `GET /jornadas/actual` | Todos menos DUE | Jornada del día o 404 | RF-006 |
 | `GET /jornadas/actual/estado` | Todos menos DUE | Estado completo para reconectar: jornada, motos, servicios, snapshot, alertas abiertas, `version` | 9.3 |
 | `GET /jornadas` | ADM, SEC | Historial (O-19) | RF-038 |
-| `PATCH /jornadas/{id}/motos/{moto_id}` | JP, ADM (SEC estado de catálogo) | `{estado?, motorista_id?, observacion?}`; no con la moto en el agua | RF-003, RF-007 |
+| `PATCH /jornadas/{id}/motos/{moto_id}` | JP, ADM (SEC estado de catálogo) | `{estado?, observacion?}`; no con la moto en el agua | RF-003 |
+| `PUT /jornadas/{id}/motoristas` | JP, ADM | `{version, motoristas: [empleado_id]}`: la lista completa de quienes trabajan hoy. 409 `VERSION_DESACTUALIZADA`; 422 `MOTORISTA_CON_SERVICIOS` al quitar a quien ya atendió, `MOTORISTA_INVALIDO` | RF-007 |
 | `PATCH /jornadas/{id}/planillera` | JP, ADM | `{planillero_id}` | RF-007 |
 | `GET /jornadas/{id}/gasolina` | ADM, SEC, JP | Galones y valor a precio fijo por moto, precio real sugerido (S-11), costo real y diferencia | RF-025 |
 | `PUT /jornadas/{id}/precio-real-galon` | SEC, ADM | `{precio, motivo?}`; motivo obligatorio si difiere del sugerido | RF-025 |
@@ -61,10 +62,11 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 
 | Método y ruta | Roles | Notas | Origen |
 |---|---|---|---|
-| `POST /servicios` | VEN, PLA, JP, SEC, ADM | `{id, moto_id, plan_tarifa_id, minutos_adicionales, motorista_id, vendedor_id?, cliente_nombre?, cliente_telefono?, personas, contrato?}` (`contrato` obligatorio con `contrato.obligatorio`; 422 `CONTRATO_REQUERIDO`) → servicio `vendido` con valores calculados | RF-010, RF-011 |
+| `POST /servicios` | VEN, PLA, JP, SEC, ADM | `{id, moto_id, plan_tarifa_id, minutos_adicionales, vendedor_id?, cliente_nombre?, cliente_telefono?, personas, contrato?}` (`contrato` obligatorio con `contrato.obligatorio`; 422 `CONTRATO_REQUERIDO`) → servicio `vendido` con valores calculados | RF-010, RF-011 |
 | `GET /servicios` | Según matriz; MOT y VEN (p); DUE (p) | Filtros: `jornada_id` o rango (≤ 31 días en pantalla, ≤ 366 al exportar; la exportación exige uno de los dos, 422 `RANGO_REQUERIDO`), moto, estado, motorista, vendedor, medio, `con_novedad`, `con_saldo` | RF-015 |
 | `GET /servicios/{id}` | Idem | Detalle con línea de tiempo, pagos, novedades y auditoría del registro | O-05 |
-| `PATCH /servicios/{id}` | JP, PLA, SEC, ADM; VEN (p) | Solo en `vendido` o `pagado`: `{version, moto_id?, plan_tarifa_id?, minutos_adicionales?, motorista_id?}` | RF-016 |
+| `PATCH /servicios/{id}` | JP, PLA, SEC, ADM; VEN (p) | Solo en `vendido` o `pagado`: `{version, moto_id?, plan_tarifa_id?, minutos_adicionales?}` | RF-016 |
+| `PATCH /servicios/{id}/motorista` | JP, ADM | Después de la salida y con la jornada abierta: `{version, motorista_id}` (`null` = por definir); 422 `MOTORISTA_FUERA_DE_TURNO` | RF-007 |
 | `POST /servicios/{id}/ampliacion` | VEN (p), PLA, JP, SEC, ADM | `{version, minutos_adicionales}` = total de adicionales después de ampliar; antes de la llegada | RF-068 |
 | `GET /servicios/{id}/contrato` y `/contrato.pdf` | VEN (p), PLA, JP, SEC, ADM | Datos personales y firmas; 404 `SIN_CONTRATO` | RF-067 |
 | `GET/PUT /contrato/plantilla` | ADM, SEC, JP / ADM | Texto vigente; `PUT` crea una versión y exige el `id` que se editó (409) | RF-067 |
@@ -92,9 +94,9 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | Método y ruta | Roles | Notas | Origen |
 |---|---|---|---|
 | `GET /jornadas/{id}/liquidacion?version=` | ADM, SEC, JP; MOT, PLA, DUE (p) | Sin `version`: la vigente (preliminar si la jornada no está cerrada). `{tipo: preliminar | definitiva, version, por_moto, motoristas, fondos, beneficiarios, resumen_final}` | RF-032, RF-033, RF-036 |
-| `GET /yo/mi-dia` | MOT, PLA, VEN | Motorista: servicios, comisión por moto, mantenimiento, pago neto, ahorro, firma, transferencia. Planillera: pago por moto. Vendedor: sus ventas | M-11 |
+| `GET /yo/mi-dia` | MOT, PLA, VEN | Motorista: servicios que atendió, bolsa del día y su parte, mantenimiento, pago neto, ahorro, firma, transferencia. Planillera: pago por moto. Vendedor: sus ventas | M-11 |
 | `PUT /jornadas/{id}/motoristas/{empleado_id}/ahorro` | MOT (el propio), JP, SEC, ADM | `{valor}` en pesos enteros; invalida la firma si cambia | RF-064 |
-| `POST /jornadas/{id}/motoristas/{empleado_id}/firma` | MOT (el propio) | `{pin, hash}`; el servidor recalcula la huella y debe coincidir | RF-065 |
+| `POST /jornadas/{id}/motoristas/{empleado_id}/firma` | MOT (el propio) | `{pin, hash}`; el servidor recalcula la huella y debe coincidir. Con la bolsa común, desde que inicia el cierre (409 `FIRMA_ANTES_DEL_CIERRE`) | RF-065 |
 | `POST /beneficiarios/{id}/transferencia` | SEC, ADM | `{referencia, transferido_en, comprobante_id?}`; solo definitivas y valor > 0 | RF-037 |
 | `POST /beneficiarios/{id}/retener` | SEC, ADM | `{motivo}` | RF-037, RN-22 |
 | `GET /fondos-mantenimiento` | ADM, SEC | Saldo por moto y total de la flota | RF-035 |

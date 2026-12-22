@@ -161,6 +161,56 @@ export function tarjetasDe(
   });
 }
 
+// Rotación de los motoristas (RF-017) -------------------------------------------------------------
+
+export interface Turno {
+  id: string;
+  nombre: string;
+  /** Alquileres que ha atendido hoy. */
+  salidas: number;
+  enAgua: boolean;
+}
+
+/**
+ * Orden de la rotación: primero los libres y, entre ellos, quien lleva más tiempo sin atender (quien no ha
+ * salido va antes). Es una propuesta: el equipo decide quién atiende.
+ */
+export function rotacion(
+  motoristas: EstadoJornadaActual['motoristas'],
+  servicios: readonly ServicioRespuesta[],
+): Turno[] {
+  const turnos = motoristas.map((m) => {
+    const suyos = servicios.filter(
+      (s) => s.motorista?.id === m.id && s.salida_en !== null && s.estado !== 'anulado',
+    );
+    return {
+      id: m.id,
+      nombre: m.nombre,
+      salidas: suyos.length,
+      enAgua: suyos.some((s) => s.estado === 'en_agua'),
+      ultima: Math.max(0, ...suyos.map((s) => Date.parse(s.llegada_en ?? s.salida_en!))),
+    };
+  });
+  return turnos
+    .sort(
+      (a, b) =>
+        Number(a.enAgua) - Number(b.enAgua) ||
+        a.ultima - b.ultima ||
+        a.nombre.localeCompare(b.nombre, 'es'),
+    )
+    .map(({ ultima: _, ...t }) => t);
+}
+
+/** A quién se propone para la salida: el que ya tenga el alquiler o el primero libre. */
+export function motoristaSugerido(
+  servicio: ServicioRespuesta,
+  turnos: readonly Turno[],
+): string | null {
+  if (servicio.motorista && turnos.some((t) => t.id === servicio.motorista!.id))
+    return servicio.motorista.id;
+  return turnos.find((t) => !t.enAgua)?.id ?? null;
+}
+
 // Venta de M-04 ------------------------------------------------------------------------------
 
 /** Planes del snapshot en orden de minutos, con su texto «15 min · $120.000» (sin cifras fijas). */

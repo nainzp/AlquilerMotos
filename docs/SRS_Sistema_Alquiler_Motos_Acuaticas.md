@@ -12,7 +12,7 @@
 | Cliente | Malibú Sky — alquiler de embarcaciones |
 | Autor | Nain Zuñiga, especialista en Ingeniería de Software |
 | Estándar de referencia | IEEE 830-1998 e ISO/IEC/IEEE 29148:2018 |
-| Versión | 1.5 (borrador para validación) |
+| Versión | 1.6 (borrador para validación) |
 | Fecha | 22 de diciembre de 2026 |
 | Estado | En revisión. Los puntos P-A a P-L están resueltos (sección 2.8). Quedan dos detalles abiertos que no bloquean la construcción (2.8.2). |
 
@@ -26,6 +26,7 @@
 | 1.3 | 2026-12-07 | Nain Zuñiga | Decisiones de diseño confirmadas al planear la implementación (`specs/001-gestion-alquiler-motos/research.md`, D-2 y D-10). D-2: en la reapertura los servicios «liquidado» vuelven a «finalizado» (RN-16, RF-038 y orden de la reapertura en 6.4, que ahora cambia el estado de la jornada antes de tocar firmas, liquidaciones y servicios). D-10: la secretaria ya no anula cobros por sí sola; necesita la autorización de un administrador (matriz 3.3, M08). |
 | 1.4 | 2026-12-07 | Nain Zuñiga | Incorpora las respuestas del cliente a P-I a P-L (F-7). P-I: cada 60 minutos completos contratados se cobran como otro bloque de $400.000 (`tarifa.repite_bloque_60 = true`). P-J: se confirman la hora incompleta como completa y los minutos cobrados. P-K: el fondo de mantenimiento es una bolsa común de la flota (S-07, RF-035, vistas); si no alcanza para una reparación, la diferencia la asume el ingreso del dueño. P-L: la empresa retiene el ahorro voluntario de la transferencia del motorista y lo entrega a solicitud, con un día de anticipación (parámetro `motorista.retiene_ahorro`, tipo de beneficiario `ahorro_motorista`, RF-064, RF-066 nuevo, RN-15, RN-23, RN-24). Decisión del 7-dic-2026: el registro de solicitudes y entregas del ahorro (RF-066) queda fuera del alcance y se cotiza aparte (1.2). |
 | 1.5 | 2026-12-22 | Nain Zuñiga | Incorpora el pedido del cliente del 22-dic-2026 (F-8): contrato firmado al registrar el alquiler, con PDF en curso y cerrado (RF-067), ampliación del tiempo en el mismo contrato (RF-068) y recargo del 8 % en el datáfono, fuera del reparto (RF-069, RN-25). Cambia el ejemplo 3 de caja y agrega CP-26 a CP-28. |
+| 1.6 | 2026-12-22 | Nain Zuñiga | Las motos no se asignan a un motorista: rotan según quién esté libre, y la comisión del día se junta y se reparte en partes iguales entre los motoristas de la lista del día (F-9). Cambian S-04, RF-006, RF-007, RF-010, RF-017, RF-036, RF-064, RF-065, RN-11 y RN-24, el DDL (`jornada_motorista.en_turno`, `servicio.motorista_id` opcional), M-03 y M-11; nuevo parámetro `motorista.reparto`; se agregan CP-29 y CP-30. |
 
 ### 0.2 Fuentes
 
@@ -39,6 +40,7 @@
 | F-6 | Respuestas del cliente a las dudas de interpretación A–H (P-A a P-H), con su corrección de B, 7-dic-2026 | Comunicadas al autor; transcritas en el Anexo B y en `CLAUDE.md` |
 | F-7 | Respuestas del cliente a las preguntas pendientes P-I a P-L, 7-dic-2026 | `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf` |
 | F-8 | Pedido del cliente del 22-dic-2026 (contrato, ampliación y recargo) y foto del contrato de papel | Comunicado al autor; la foto tiene datos de un cliente real y no se guarda en el repositorio |
+| F-9 | Observación de la operación en playa y respuestas sobre la rotación y el reparto de la comisión, 22-dic-2026 | Comunicadas al autor; transcritas en `CLAUDE.md` |
 
 **Prelación.** Cuando dos fuentes difieran, rige en este orden: F-8, F-7, F-6 y F-4 (reglas de cálculo del cliente; F-7 y F-6 precisan a F-4), este SRS, F-2 (alcance comercial), F-1, F-3. El ejemplo de liquidación de F-2 y F-3 (motorista de $160.000 sobre una venta de $1.000.000) **queda sustituido** por las fórmulas de F-4 (sección 5).
 
@@ -308,7 +310,7 @@ Las rutas se separan por prefijo (`/playa/*`, `/admin/*`, `/dueno/*`). El usuari
 | S-01 | Hay una sola jornada por fecha calendario; la operación no cruza la medianoche. |
 | S-02 | Cada moto tiene un único dueño vigente. |
 | S-03 | Un servicio usa una sola moto, un solo bloque de tarifa y, opcionalmente, minutos adicionales contratados. Si el cliente quiere más tiempo después de salir, el exceso se cobra por minuto adicional o se registra un servicio nuevo. |
-| S-04 | Si en una jornada varios motoristas manejan la misma moto, el monto del motorista se reparte entre ellos en proporción al valor de venta de los servicios que cada uno atendió. |
+| S-04 | Las motos no tienen motorista fijo: los motoristas rotan. La comisión de todas las motos del día se junta y se divide en partes iguales entre los motoristas de la lista del día, sin importar cuántos alquileres atendió cada uno ni si solo entregó la moto (F-9). Las jornadas abiertas antes de la v1.6 conservan el reparto en proporción a la venta que atendió cada uno. |
 | S-05 | Una fracción de minuto de exceso cuenta como minuto completo (redondeo hacia arriba). Tolerancia por defecto: 0 minutos (parámetro). |
 | S-06 | Los costos de gasolina, otros gastos de playa, planillera y almuerzo se cargan a cada moto y se liquidan por moto y por jornada, igual que en la planilla. Confirmado por el cliente (F-6, P-F). |
 | S-07 | El fondo de mantenimiento es una bolsa común de la flota (F-7, P-K): su saldo es uno solo. El Sistema conserva lo que aporta cada moto como detalle informativo. |
@@ -492,7 +494,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Descripción:** Crear la jornada del día (fecha local) con un asistente de tres pasos:
   1. Confirmar las motos disponibles.
   2. Registrar el nivel inicial de gasolina de cada moto (0–100 %).
-  3. Asignar el motorista por moto y la planillera de la jornada.
+  3. Marcar los motoristas que trabajan hoy y elegir la planillera de la jornada.
 
   Al abrir, el Sistema congela una copia de los parámetros vigentes (`parametros_snapshot`) que usará la liquidación de esa jornada.
 - **Validaciones:**
@@ -500,34 +502,35 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   - No se puede abrir una jornada si la anterior no está cerrada; el administrador puede forzarlo con motivo, y queda una alerta en el tablero.
   - Al menos una moto disponible.
   - Gasolina inicial entera entre 0 y 100.
-  - Cada moto disponible tiene motorista asignado.
-  - Un motorista puede asignarse a más de una moto.
+  - Al menos un motorista en la lista del día. Las motos no se asignan a ninguno.
 - **Criterios de aceptación:**
   - *Dado* que no existe jornada para hoy, *cuando* el jefe de playa completa el asistente, *entonces* la jornada queda «abierta», las motos quedan «disponible» y todos los dispositivos conectados ven el cambio en menos de 2 segundos.
   - *Dado* que ya existe la jornada de hoy, *cuando* otro usuario intenta abrirla, *entonces* el Sistema lo lleva a la jornada existente.
   - *Dado* un cambio de porcentaje de empresa con vigencia desde mañana, *cuando* se abre la jornada de hoy, *entonces* el snapshot conserva el porcentaje anterior.
 
 #### RF-007 · Reasignar personal durante la jornada
-- **Prioridad:** Media · **Roles:** JP, ADM · **Tablas:** `jornada_moto` · **Pantalla:** M-02
-- **Descripción:** Cambiar el motorista asignado a una moto o la planillera de la jornada. Los servicios ya creados conservan el motorista con el que se vendieron.
+- **Prioridad:** Media · **Roles:** JP, ADM · **Tablas:** `jornada_motorista`, `jornada`, `servicio` · **Pantallas:** M-02, M-06, O-03, O-05
+- **Descripción:** Agregar o quitar motoristas de la lista del día, cambiar la planillera de la jornada, y definir o corregir quién atendió un alquiler después de la salida.
 - **Validaciones:**
-  - No aplica a una moto que está en el agua.
-  - Jornada en estado «abierta».
+  - La lista se cambia hasta que la jornada se cierra, con señal y con la versión vigente de la jornada. Queda en la auditoría.
+  - No se quita a un motorista que ya atendió un alquiler de la jornada. Al quitarlo, su ahorro del día queda en $0 y su firma, sin efecto.
+  - Cambiar la lista cambia la parte de todos: deja sin efecto las firmas dadas.
+  - Quién atendió un alquiler se corrige con la jornada «abierta» y solo entre los motoristas de la lista.
 - **Criterios de aceptación:**
-  - *Dado* MELISSA I con el motorista Juan, *cuando* el jefe de playa la reasigna a Pedro, *entonces* los servicios siguientes se crean con Pedro y la liquidación reparte el monto del motorista entre ambos según S-04.
+  - *Dado* una jornada con tres motoristas y una bolsa de $300.000, *cuando* el jefe de playa agrega un cuarto, *entonces* la parte de cada uno pasa de $100.000 a $75.000.
 
 ### 4.3 Alquileres y cobros
 
 #### RF-010 · Crear servicio de alquiler
 - **Prioridad:** Alta · **Roles:** VEN, PLA, JP, SEC, ADM · **Tablas:** `servicio` · **Pantallas:** M-04, O-04
-- **Descripción:** Registrar un servicio eligiendo la moto (solo disponibles), el bloque de tarifa (15 o 60 minutos), los minutos adicionales contratados (opcional, por defecto 0), el motorista (por defecto, el asignado a la moto) y, opcionalmente, el vendedor, el nombre y teléfono del cliente y el número de personas (1 a 3). El Sistema calcula el valor contratado según RN-01 y crea el servicio en estado «vendido». El identificador lo genera el dispositivo (UUID) para permitir la operación sin conexión.
+- **Descripción:** Registrar un servicio eligiendo la moto (solo disponibles), el bloque de tarifa (15 o 60 minutos), los minutos adicionales contratados (opcional, por defecto 0) y, opcionalmente, el vendedor, el nombre y teléfono del cliente y el número de personas (1 a 3). El Sistema calcula el valor contratado según RN-01 y crea el servicio en estado «vendido». El identificador lo genera el dispositivo (UUID) para permitir la operación sin conexión.
 - **Validaciones:**
   - Jornada abierta.
   - Moto en estado «disponible» en la jornada.
   - Plan activo y vigente en la fecha de la jornada.
   - Minutos adicionales enteros entre 0 y 480.
   - Si se elige el bloque de 15 minutos y el tiempo total contratado queda entre 51 y 59 minutos, el Sistema sugiere el bloque de 60, que cuesta menos ($400.000); quien vende decide.
-  - Motorista activo.
+  - No se pide motorista: se define al marcar la salida (RF-017).
   - El vendedor es el usuario que registra si su rol es VEN; los demás roles pueden elegirlo.
   - Teléfono del cliente con 10 dígitos (opcional).
   - Número de personas entre 1 y 3.
@@ -630,9 +633,11 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-017 · Marcar salida
 - **Prioridad:** Alta · **Roles:** PLA, JP, MOT (p) · **Tablas:** `servicio`, `jornada_moto` · **Pantallas:** M-02, M-06
-- **Descripción:** Marcar la salida de un servicio pagado. El Sistema registra la hora de salida (hora del servidor; si no hay conexión, la del dispositivo corregida según RNF-23), cambia el servicio a «en el agua» y la moto a «en el agua», e inicia el cronómetro en todos los dispositivos.
+- **Descripción:** Marcar la salida de un servicio pagado. El Sistema registra la hora de salida (hora del servidor; si no hay conexión, la del dispositivo corregida según RNF-23), cambia el servicio a «en el agua» y la moto a «en el agua», e inicia el cronómetro en todos los dispositivos. Al confirmar, propone el motorista que sigue en la rotación: primero los que están libres y, entre ellos, quien lleva más tiempo sin atender. Se puede elegir otro o dejarlo «por definir».
 - **Validaciones:**
   - El servicio está en estado «pagado» (saldo $0).
+  - El motorista elegido está en la lista del día. Puede tener más de una moto en el agua.
+  - Un motorista de la lista puede marcar la salida de un alquiler sin motorista, que queda a su nombre; no marca los de otro.
   - El parámetro `salida.permite_sin_pago` (por defecto `false`) permite salir con saldo solo a JP y ADM, con motivo.
   - Una moto no puede tener dos servicios en el agua al mismo tiempo; la base de datos lo garantiza con un índice único parcial.
 - **Criterios de aceptación:**
@@ -813,7 +818,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Prioridad:** Alta · **Roles:** ADM, SEC; cada beneficiario en su alcance (p) · **Pantallas:** O-11, M-11, D-02
 - **Descripción:** Mostrar por jornada el total a pagar a cada beneficiario con el detalle por moto y por servicio, y los datos bancarios para la transferencia.
 - **Criterios de aceptación:**
-  - *Dado* un motorista que trabajó en dos motos, *cuando* consulta «Mi día», *entonces* ve el total y el detalle por moto, y no ve la información de otros motoristas.
+  - *Dado* un motorista de la lista del día, *cuando* consulta «Mi día», *entonces* ve la bolsa de comisiones, entre cuántos se reparte, su parte y los alquileres que atendió, y no ve el ahorro ni la transferencia de otros motoristas.
 
 #### RF-037 · Registrar transferencias diarias
 - **Prioridad:** Media · **Roles:** SEC, ADM · **Tablas:** `liquidacion_beneficiario`, `archivo` · **Pantalla:** O-11
@@ -830,7 +835,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Descripción:** Registrar el valor que cada motorista aporta voluntariamente como ahorro en la jornada (columna «Ahorro» de la planilla, F-6, P-E). La empresa lo retiene (F-7, P-L): se descuenta de su transferencia del día y se acumula a su nombre hasta que lo solicite (RF-066). Aparece en la tabla de motoristas, en el PDF del cierre y en el resumen final («Ahorro empleados») (RN-24). Con `motorista.retiene_ahorro = false` solo se anotaría.
 - **Validaciones:**
   - Valor ≥ 0, en pesos enteros.
-  - Solo para motoristas asignados a alguna moto o con servicios en la jornada.
+  - Solo para motoristas de la lista del día.
   - Jornada no cerrada.
   - Con retención, no mayor que el pago neto del motorista en la jornada (P-N). Si una corrección posterior baja el neto por debajo del ahorro, el cierre lo señala como bloqueante (RF-042) hasta corregir el ahorro.
 - **Criterios de aceptación:**
@@ -842,10 +847,11 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Descripción:** Cada motorista confirma en «Mi día», con su PIN, su comisión y su ahorro de la jornada. El Sistema guarda la fecha y hora, el dispositivo y la huella SHA-256 de lo firmado. Reemplaza la columna «Firma» de la tabla de motoristas de la planilla (RN-24).
 - **Validaciones:**
   - Solo firma el propio motorista, con su PIN.
+  - Con la bolsa común, la firma se habilita al iniciar el cierre: antes, cada alquiler cambia la parte de todos. Al iniciarlo, los motoristas de la lista reciben el aviso «Firme su día».
   - Si después cambia su comisión o su ahorro, la firma se invalida y el motorista recibe una notificación para firmar de nuevo.
   - La falta de firma no bloquea el cierre: RF-042 la muestra como advertencia y el PDF del cierre la marca «Pendiente».
 - **Criterios de aceptación:**
-  - *Dado* un motorista que firmó con comisión de $46.000, *cuando* se corrige un tanqueo de su moto, *entonces* su firma queda invalidada y M-11 le pide firmar de nuevo.
+  - *Dado* un motorista que firmó con comisión de $46.000, *cuando* se corrige un tanqueo de cualquier moto y cambia su parte, *entonces* su firma queda invalidada y M-11 le pide firmar de nuevo.
   - *Dado* un motorista sin firma, *cuando* la secretaria inicia el cierre, *entonces* la lista de verificación muestra «1 motorista sin firmar» como advertencia y el botón sigue habilitado.
 
 #### RF-066 · Saldo y entrega del ahorro retenido
@@ -1032,6 +1038,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   | `empresa.porcentaje` | 20 | F-4, R1 |
   | `motorista.porcentaje` | 20 | F-4, R1 |
   | `motorista.retiene_ahorro` | true | F-7, P-L |
+  | `motorista.reparto` | `partes_iguales` | F-9 (RN-11) |
   | `mantenimiento.porcentaje` | 10 | F-4, R4; F-6, P-B |
   | `tarifa.valor_minuto` | 8000 | F-4, R2; F-6, P-A |
   | `tarifa.repite_bloque_60` | true | F-7, P-I |
@@ -1287,9 +1294,25 @@ OPERADOR_DRON = D − EMPRESA_DRON
 
 Si `dron.recaudo_en_caja = true`, los cobros del dron suman al esperado de caja y el operador es un beneficiario que se transfiere. Si es `false`, solo se registra el valor que el operador debe entregar a la empresa (`EMPRESA_DRON`), como un pago de concepto «dron».
 
-**RN-11 · Reparto entre motoristas.**
+**RN-11 · Reparto entre motoristas (F-9).** Con `motorista.reparto = 'partes_iguales'`:
 
-- Si en una jornada la moto tuvo más de un motorista (S-04), a cada motorista *k* le corresponde:
+- La bolsa de comisiones del día es la suma de MOTORISTA de todas las motos, y se divide entre los *n* motoristas de la lista del día:
+
+  ```
+  BOLSA         = Σ MOTORISTA(m)
+  MOTORISTA_k   = BOLSA / n
+  MANTENIM._k   = (Σ MANTENIM.(m)) / n
+  MOTOR_NETO_k  = MOTORISTA_k − MANTENIM._k
+  ```
+
+  Las divisiones se hacen en pesos enteros; los pesos que sobran se dan de a uno a los primeros de la lista, en orden de nombre, para que la suma sea exacta. El cálculo de cada moto (empresa, dueño, fondo) no cambia.
+- Cuentan todos los de la lista, aunque lleguen tarde, se vayan antes o no atiendan ningún alquiler.
+- Si hay comisión y la lista está vacía, el cierre se bloquea hasta completarla.
+- Ejemplo: bolsa de $300.000 entre 4 = $75.000; mantenimiento $7.500; pago neto $67.500.
+
+Con `motorista.reparto = 'por_servicio'`, y en las jornadas abiertas antes de la v1.6:
+
+- A cada motorista *k* que atendió la moto le corresponde:
 
   ```
   MOTORISTA_k   = R(MOTORISTA × V_k / V)
@@ -1319,8 +1342,8 @@ DIF_GASOLINA    = Σ G(m) − COSTO_REAL_GAS              (≈ GAL × (PF − PR
 | Columna de F-1 | En el Sistema |
 |---|---|
 | Funcionario | El motorista |
-| Comisión | Σ MOTORISTA_k (RN-11): su 20 % sobre la base de cada moto que manejó |
-| (Mantenimiento 10 % y pago neto) | Σ MANTENIM._k descontado de la comisión y Σ MOTOR_NETO_k a transferir (F-6, P-B). Columnas que el Sistema agrega a la tabla de F-1 |
+| Comisión | Su parte de la bolsa de comisiones del día (RN-11) |
+| (Mantenimiento 10 % y pago neto) | MANTENIM._k descontado de la comisión y MOTOR_NETO_k a transferir (F-6, P-B). Columnas que el Sistema agrega a la tabla de F-1 |
 | Ahorro | Aporte voluntario del día (RF-064). La empresa lo retiene: se descuenta de la transferencia (pago neto − ahorro) y se acumula a nombre del motorista (F-7, P-L; RF-066). No reduce la comisión ni el fondo |
 | Firma | Confirmación del motorista con su PIN, con huella de lo firmado (RF-065). Se invalida si cambian la comisión o el ahorro |
 
@@ -1819,7 +1842,7 @@ CREATE TABLE jornada_moto (
   moto_id              UUID NOT NULL REFERENCES moto(id),
   estado               estado_moto_jornada NOT NULL DEFAULT 'disponible',
   gasolina_inicial_pct SMALLINT NOT NULL CHECK (gasolina_inicial_pct BETWEEN 0 AND 100),
-  motorista_id         UUID REFERENCES empleado(id),
+  motorista_id         UUID REFERENCES empleado(id),          -- solo jornadas anteriores a la v1.6
   observacion          VARCHAR(300),
   actualizado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT uq_jornada_moto UNIQUE (jornada_id, moto_id),
@@ -1839,7 +1862,7 @@ CREATE TABLE servicio (
   valor_plan          monto    NOT NULL CHECK (valor_plan > 0),
   valor_minuto        monto    NOT NULL,                       -- tarifa.valor_minuto: adicionales y exceso
   valor_adicional     monto    NOT NULL DEFAULT 0,             -- RN-01
-  motorista_id        UUID     NOT NULL REFERENCES empleado(id),
+  motorista_id        UUID     REFERENCES empleado(id),        -- quien atiende; se define en la salida (RF-017)
   vendedor_id         UUID     REFERENCES empleado(id),
   cliente_nombre      VARCHAR(120),
   cliente_telefono    telefono,
@@ -2107,10 +2130,11 @@ CREATE TABLE liquidacion_beneficiario (
   CONSTRAINT ck_benef_retenido  CHECK (estado_transferencia <> 'retenido' OR motivo_retencion IS NOT NULL)
 );
 
-CREATE TABLE jornada_motorista (                               -- RN-24: ahorro y firma por motorista
+CREATE TABLE jornada_motorista (                               -- lista del día (RN-11), ahorro y firma (RN-24)
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   jornada_id         UUID NOT NULL REFERENCES jornada(id),
   empleado_id        UUID NOT NULL REFERENCES empleado(id),
+  en_turno           BOOLEAN NOT NULL DEFAULT true,            -- entra en el reparto de la bolsa
   ahorro_voluntario  monto NOT NULL DEFAULT 0 CHECK (ahorro_voluntario = round(ahorro_voluntario, 0)),
   firmado_en         TIMESTAMPTZ,
   firmado_por        UUID REFERENCES usuario(id),
@@ -2495,6 +2519,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
   ('empresa.porcentaje', '20', DATE '2026-12-07'),
   ('motorista.porcentaje', '20', DATE '2026-12-07'),
   ('motorista.retiene_ahorro', 'true', DATE '2026-12-07'),
+  ('motorista.reparto', '"partes_iguales"', DATE '2026-12-07'),
   ('mantenimiento.porcentaje', '10', DATE '2026-12-07'),
   ('tarifa.valor_minuto', '8000', DATE '2026-12-07'),
   ('tarifa.repite_bloque_60', 'true', DATE '2026-12-07'),
@@ -2647,7 +2672,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 |---|---|---|
 | M-01 | Ingreso / desbloqueo | Ingreso con usuario y contraseña; después, desbloqueo con PIN de 6 dígitos (teclado numérico grande) y «Cambiar de usuario». |
 | M-02 | Playa hoy | Encabezado («Playa · Hoy», «2 en el agua · 1 disponible»), filtros rápidos por estado (*chips*), tarjetas por moto (7.3), botón flotante «+ Nuevo alquiler». Si no hay jornada abierta, estado vacío con «Abrir jornada» (JP). Alertas: tarjeta ámbar «Faltan 3′», tarjeta carmesí «Vencido +2:15», vibración y sonido. |
-| M-03 | Abrir jornada | Asistente de 3 pasos con barra de progreso: (1) motos disponibles con interruptores; (2) gasolina inicial con deslizador de 0–100 % por moto; (3) motorista por moto y planillera del día. Resumen y «Abrir jornada». |
+| M-03 | Abrir jornada | Asistente de 3 pasos con barra de progreso: (1) motos disponibles con interruptores; (2) gasolina inicial con deslizador de 0–100 % por moto; (3) motoristas que trabajan hoy y planillera del día. Resumen y «Abrir jornada». |
 | M-04 | Nuevo alquiler | Hoja inferior: selector de moto (solo disponibles, con su gasolina), bloques como botones grandes («15 min · $120.000», «60 min · $400.000»), minutos adicionales con botones «+5» y «+15» y campo numérico, tiempo total y valor calculados en vivo (por ejemplo «90 min · $640.000»), sugerencia del bloque de 60 cuando aplica (RN-01), motorista (precargado), cliente y teléfono opcionales, personas. Botón «Continuar al cobro». |
 | M-05 | Cobro | Total y saldo en grande; botones por medio de pago; para efectivo, «Recibido» y «Cambio» calculados; para otros medios, referencia obligatoria y foto del comprobante; «Agregar otro medio» para pago mixto; botón «Confirmar cobro». |
 | M-06 | Moto en el agua / detalle de servicio | Cronómetro grande (transcurrido / contratado / restante), barra de progreso, datos del servicio, botón «Marcar llegada». Al llegar: resumen de minutos, exceso y valor a cobrar, con acceso a M-05 y a «Reportar novedad». |
@@ -2655,7 +2680,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | M-08 | Gasto | Tipo (botones), moto (si aplica), valor, descripción, medio de pago si sale de la caja, foto del soporte. |
 | M-09 | Novedad | Tipo, moto o servicio, descripción, ajuste propuesto (si aplica), cámara para hasta 5 fotos con vista previa y eliminación, enviar. |
 | M-10 | Sincronización | Estado de conexión, lista de operaciones pendientes (tipo, hora, tamaño de fotos), operaciones en conflicto con acción para resolver, botón «Reintentar ahora». |
-| M-11 | Mi día | Motorista: servicios atendidos, minutos, comisión (20 %) preliminar o definitiva por moto y total, mantenimiento descontado (10 %) y pago neto, campo «Ahorro voluntario de hoy» (RF-064), botón «Firmar mi día» con PIN y estado de la firma (RF-065), estado de la transferencia. Planillera: pago por moto y total. Vendedor: sus ventas del día. |
+| M-11 | Mi día | Motorista: bolsa de comisiones del día, entre cuántos se reparte y su parte (preliminar o definitiva), alquileres que atendió, mantenimiento descontado (10 %) y pago neto, campo «Ahorro voluntario de hoy» (RF-064), botón «Firmar mi día» con PIN desde que inicia el cierre y estado de la firma (RF-065), estado de la transferencia. Planillera: pago por moto y total. Vendedor: sus ventas del día. |
 | M-12 | Más | Alto contraste, silenciar sonido en este dispositivo, cambiar PIN, versión, cerrar sesión. |
 
 ### 7.6 Pantallas del dueño
@@ -2866,6 +2891,8 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | CP-26 | Contrato firmado | Vender con contrato, un acompañante menor y dron de $150.000; intentar vender sin firma | Contrato numerado y «en curso»; valor de la moto sin cambio; sin firma no hay venta |
 | CP-27 | Ampliación y contrato cerrado | 15 minutos pagados, en el agua; ampliar 15; cobrar y registrar la llegada | 30 minutos, $240.000; contrato «cerrado» con tiempo total de 30 minutos |
 | CP-28 | Recargo del datáfono | Pago mixto: $70.000 en efectivo y $50.000 con datáfono | Recargo de $4.000 solo en el datáfono; saldo $0; liquidación igual que sin recargo |
+| CP-29 | Bolsa de comisiones | Ejemplo 2 con dos motoristas en la lista; uno atendió los tres servicios y el otro ninguno | Bolsa $67.520; cada uno: comisión $33.760, mantenimiento $3.376 y pago neto $30.384; dueño y empresa sin cambio |
+| CP-30 | Salida por rotación | Marcar una salida sin motorista; corregirlo después; un motorista toma otro alquiler libre | La primera sale «por definir» y queda con el elegido, auditado; la segunda queda a nombre de quien la marcó; no se admite a nadie fuera de la lista |
 
 ### 10.3 Criterios de salida a producción
 
@@ -2888,13 +2915,13 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Módulo | Requerimientos | Reglas | Tablas principales | Pantallas | Pruebas |
 |---|---|---|---|---|---|
 | Flota y dueños | RF-001 a RF-005 | — | `dueno`, `moto`, `empleado` | O-12 a O-14, D-01 | CP-16 |
-| Apertura de jornada | RF-006, RF-007 | RN-17, RN-21 | `jornada`, `jornada_moto`, `parametro` | M-03, M-02 | CP-19 |
+| Apertura de jornada | RF-006, RF-007 | RN-11, RN-17, RN-21 | `jornada`, `jornada_moto`, `jornada_motorista`, `parametro` | M-03, M-02 | CP-19, CP-30 |
 | Alquileres y cobros | RF-010 a RF-016, RF-067 a RF-069 | RN-01, RN-03, RN-04, RN-16, RN-18, RN-25 | `servicio`, `pago`, `plan_tarifa`, `contrato`, `contrato_persona`, `contrato_plantilla` | M-04, M-05, M-06, O-04, O-05, O-21 | CP-08, CP-10, CP-23, CP-26 a CP-28 |
 | Cronómetro | RF-017 a RF-022 | RN-02 | `servicio`, `jornada_moto` | M-02, M-06, O-03 | CP-04, CP-09, CP-13 |
 | Gasolina | RF-023 a RF-025 | RN-08, RN-12 | `tanqueo`, `compra_gasolina`, `jornada` (precio real) | M-07, O-06 | CP-02, CP-24 |
 | Gastos y novedades | RF-026, RF-028, RF-029 | RN-04, RN-08 | `gasto`, `novedad`, `archivo` | M-08, M-09, O-07 | CP-12, CP-15 |
 | Dron | RF-030 | RN-10 | `registro_dron`, `pago` | O-08 | CP-20 |
-| Liquidación | RF-032 a RF-038, RF-064 a RF-066 | RN-05 a RN-11, RN-19 a RN-24 | `liquidacion_moto`, `liquidacion_beneficiario`, `jornada_motorista`, `jornada_reapertura`; vistas `v_fondo_mantenimiento`, `v_fondo_mantenimiento_aportes`, `v_ahorro_motorista`, `v_diferencia_gasolina` | O-11, O-19, M-11, D-02 | CP-01 a CP-05, CP-18, CP-25 |
+| Liquidación | RF-032 a RF-038, RF-064 a RF-066 | RN-05 a RN-11, RN-19 a RN-24 | `liquidacion_moto`, `liquidacion_beneficiario`, `jornada_motorista`, `jornada_reapertura`; vistas `v_fondo_mantenimiento`, `v_fondo_mantenimiento_aportes`, `v_ahorro_motorista`, `v_diferencia_gasolina` | O-11, O-19, M-11, D-02 | CP-01 a CP-05, CP-18, CP-25, CP-29 |
 | Cierre de caja | RF-039 a RF-045 | RN-13 a RN-15, RN-17, RN-19 | `cierre_caja`, `cierre_caja_medio`, `firma_jornada` | O-09, O-10 | CP-06, CP-07, CP-11, CP-17 |
 | Tablero y reportes | RF-046 a RF-052 | RN-15 | vistas `v_ventas_moto_jornada`, `v_esperado_caja`; `notificacion` | O-02, O-03, O-15, D-01, D-02 | CP-14 |
 | Configuración | RF-053 a RF-056 | RN-21 | `plan_tarifa`, `parametro`, `tramo_pago_planillera`, catálogos | O-16 | CP-19 |

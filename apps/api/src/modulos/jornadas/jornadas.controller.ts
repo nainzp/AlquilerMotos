@@ -1,7 +1,19 @@
 // T090 · Endpoints de la jornada (contracts/api-rest.md §4): M06 de la matriz 3.3.
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   CambioMotoJornada,
+  CambioMotoristas,
   CambioPlanillera,
   EstadoCierreRespuesta,
   ConsultaJornadas,
@@ -10,6 +22,7 @@ import {
   JornadaHistorial,
   JornadaRespuesta,
   MotoJornada,
+  MotoristasJornada,
   Paginado,
   ReaperturaEntrada,
   Uuid,
@@ -87,6 +100,16 @@ export class JornadasController {
     @Body(new ValidacionZod(CambioMotoJornada)) c: CambioMotoJornada,
   ) {
     return this.jornadas.cambiarMoto(id, motoId, c);
+  }
+
+  @Put(':id/motoristas')
+  @Permiso('M06', 'A')
+  @Respuesta(MotoristasJornada)
+  cambiarMotoristas(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(CambioMotoristas)) c: CambioMotoristas,
+  ) {
+    return this.jornadas.cambiarMotoristas(id, c);
   }
 
   @Patch(':id/planillera')

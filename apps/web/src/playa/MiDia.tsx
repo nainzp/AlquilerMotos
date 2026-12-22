@@ -193,11 +193,32 @@ function DiaMotorista({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string }
   const [firmar, setFirmar] = useState(false);
   const enLinea = useEnLinea();
   const ahorroPendiente = useCola().operaciones.some((o) => o.tipo === 'motorista.ahorro');
+  // Las copias guardadas en el celular antes de la bolsa común no traen estos campos: solo cuenta el `false`.
+  const fueraDeTurno = m.en_turno === false;
+  const porFirmar =
+    m.editable && m.firmable !== false && !fueraDeTurno && m.firma.estado !== 'firmada';
   return (
     <>
+      {fueraDeTurno ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          No está en la lista de motoristas de hoy: si está trabajando, pida al jefe de playa que lo
+          agregue.
+        </p>
+      ) : m.bolsa ? (
+        <p className="superficie p-3 text-sm text-slate-600">
+          Entre todos llevan{' '}
+          <span className="cifra font-semibold">{formatearMonto(m.bolsa.total)}</span> en
+          comisiones. Se reparten en partes iguales entre {m.bolsa.motoristas}{' '}
+          {m.bolsa.motoristas === 1 ? 'motorista' : 'motoristas'}.
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-2">
-        <Cifra rotulo="Comisión (20 %)" valor={m.comision} />
-        <Cifra rotulo="Mantenimiento (10 %)" valor={m.mantenimiento} detalle="Va al fondo común" />
+        <Cifra rotulo={m.bolsa ? 'Su parte' : 'Comisión (20 %)'} valor={m.comision} />
+        <Cifra
+          rotulo="Mantenimiento (10 %)"
+          valor={m.mantenimiento}
+          detalle="Va al fondo de mantenimiento"
+        />
         <Cifra rotulo="Pago neto" valor={m.neto} />
         <Cifra rotulo="Ahorro de hoy" valor={m.ahorro} />
         <Cifra
@@ -227,11 +248,13 @@ function DiaMotorista({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string }
         </Seccion>
       ) : null}
 
-      <Seccion titulo={`Servicios (${m.servicios.length})`}>
+      <Seccion
+        titulo={`${m.bolsa ? 'Alquileres que atendió' : 'Servicios'} (${m.servicios.length})`}
+      >
         <ListaServicios servicios={m.servicios} vacio="Aún no tiene servicios hoy." />
       </Seccion>
 
-      {m.editable ? <AhorroDeHoy m={m} jornadaId={jornadaId} /> : null}
+      {m.editable && !fueraDeTurno ? <AhorroDeHoy m={m} jornadaId={jornadaId} /> : null}
 
       <Seccion titulo="Firma">
         <div className="superficie flex items-center justify-between gap-2 p-3">
@@ -240,7 +263,7 @@ function DiaMotorista({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string }
           ) : (
             <Insignia estado="pendiente" texto="Sin firmar" />
           )}
-          {m.editable && m.firma.estado !== 'firmada' ? (
+          {porFirmar ? (
             <Boton
               icono="draw"
               tactil
@@ -252,8 +275,12 @@ function DiaMotorista({ m, jornadaId }: { m: MiDiaMotorista; jornadaId: string }
             </Boton>
           ) : null}
         </div>
-        {m.editable && m.firma.estado !== 'firmada' ? (
-          <SoloConSenal accion="Firmar el día" />
+        {porFirmar ? <SoloConSenal accion="Firmar el día" /> : null}
+        {m.editable && !fueraDeTurno && m.firmable === false ? (
+          <p className="text-xs text-slate-500">
+            Podrá firmar cuando la oficina inicie el cierre: hasta entonces, cada alquiler cambia su
+            parte.
+          </p>
         ) : null}
       </Seccion>
 

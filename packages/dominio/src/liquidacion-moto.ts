@@ -27,7 +27,8 @@ export interface ServicioLiquidacion {
   /** Incluye los minutos adicionales contratados. */
   minutosContratados: number;
   minutosExceso: number;
-  motoristaId: string;
+  /** Quien lo atendió; `null` mientras no se sepa. */
+  motoristaId: string | null;
   /** Ajuste aprobado por novedades, ya incluido en `valorTotal` (solo para el resumen final). */
   valorAjuste?: EntradaDecimal;
 }
@@ -53,6 +54,8 @@ export interface EntradaMotoLiquidacion {
   otrosPlaya: EntradaDecimal;
   /** Σ gastos no anulados de la moto de tipo «almuerzo». */
   almuerzo: EntradaDecimal;
+  /** La comisión va a la bolsa del día: la moto no la reparte entre quienes la atendieron. */
+  comisionEnBolsa?: boolean;
   params: ParametrosMoto;
 }
 
@@ -150,10 +153,12 @@ export function liquidarMoto(e: EntradaMotoLiquidacion): SalidaMoto {
     const exceso = entero(s.minutosExceso, `servicios[${i}].minutosExceso`);
     const valor = aMonto(s.valorTotal, `servicios[${i}].valorTotal`);
     minutosFacturados += contratados + exceso;
-    ventasPorMotorista.set(
-      s.motoristaId,
-      (ventasPorMotorista.get(s.motoristaId) ?? new Decimal(0)).plus(valor),
-    );
+    if (s.motoristaId !== null && !e.comisionEnBolsa) {
+      ventasPorMotorista.set(
+        s.motoristaId,
+        (ventasPorMotorista.get(s.motoristaId) ?? new Decimal(0)).plus(valor),
+      );
+    }
     return valor;
   });
 

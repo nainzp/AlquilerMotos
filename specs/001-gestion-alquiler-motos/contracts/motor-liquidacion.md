@@ -41,7 +41,7 @@ pagoPlanillera(e: { minutosFacturados: number; tramos: Tramo[];
 // RN-05, RN-06, RN-08, RN-09, RN-11, RN-22: una moto en la jornada
 liquidarMoto(e: {
   servicios: { valorTotal: Monto; minutosContratados: number; minutosExceso: number;
-               motoristaId: string }[];             // solo no anulados
+               motoristaId: string | null }[];      // solo no anulados
   galones: Decimal;                                  // tanqueos aprobados y no anulados
   otrosPlaya: Monto; almuerzo: Monto;
   params: { pctEmpresa: Pct; pctMotorista: Pct; pctMantenimiento: Pct;
@@ -65,7 +65,9 @@ diferenciaGasolina(e: { sumaGasolinaMotos: Monto; galonesTotales: Decimal;
 
 // RN-15, RN-23, RN-24: la jornada completa
 liquidarJornada(e: { motos: EntradaMoto[]; drones: EntradaDron[]; precioRealGalon: Monto;
+  motoristasDelDia: string[];                            // entre quiénes se divide la bolsa (RN-11)
   ahorros: { motoristaId: string; valor: Monto }[]; snapshot: Snapshot }): {
+  comisionSinRepartir: Monto;                            // > 0 si hay comisión y nadie a quien pagarla
   porMoto: SalidaMoto[]; motoristas: FilaMotorista[];   // tabla de F-1: comisión, mantenimiento, neto, ahorro, transferencia
   beneficiarios: LineaBeneficiario[];                    // suma = Σ V + Σ D
   resumenFinal: ResumenFinal; hashCalculo: string;
@@ -82,7 +84,7 @@ verificarIdentidad(m: SalidaMoto): boolean;   // V = EMPRESA + G + O + PL + A + 
 
 1. Por moto: `V = EMPRESA + G + O + PL + A + MOTORISTA + DUENO` (RN-09) y `MOTORISTA = MOTOR_NETO + MANTENIM.`.
 2. Si `BASE < 0`: `MOTORISTA = 0`, `MANTENIM. = 0`, `DUENO = BASE` y la línea del dueño queda retenida (RN-22).
-3. Varios motoristas en una moto: `MOTORISTA_k = R(MOTORISTA × V_k / V)` y el residuo de redondeo va al de mayor `V_k` (RN-11); `Σ MOTORISTA_k = MOTORISTA`.
+3. Con `motorista.reparto = 'partes_iguales'`: la comisión y el mantenimiento de todas las motos se dividen en pesos enteros entre `motoristasDelDia`; los pesos que sobran van a los primeros; `Σ MOTORISTA_k = Σ MOTORISTA(m)` y `Σ MANTENIM._k = Σ MANTENIM.(m)`; `porMotorista` de cada moto va vacío. Sin el parámetro o con `por_servicio`, varios motoristas en una moto: `MOTORISTA_k = R(MOTORISTA × V_k / V)` y el residuo de redondeo va al de mayor `V_k` (RN-11); `Σ MOTORISTA_k = MOTORISTA`.
 4. Beneficiarios: `Σ líneas = Σ V + Σ D` (RN-23); `diferencia_gasolina + costos_operacion = Σ (G + O + A)`; `motorista + ahorro_motorista + fondo_mantenimiento = Σ MOTORISTA`. Con `motorista.retiene_ahorro` (P-L), el ahorro sale de la línea del motorista y va a una línea `ahorro_motorista` que no se transfiere; sin retención, no genera línea (RN-24).
 5. Reliquidación: `Σ deltas = Σ V(N+1) + Σ D(N+1) − (Σ V(N) + Σ D(N))`; con las mismas ventas, `Σ deltas = 0`.
 
@@ -109,5 +111,6 @@ Valores tomados del SRS (sección 5.8 y casos CP). Todos con los parámetros ini
 | CP-20 | `liquidarDron` con $300.000 al 20 % | Empresa $60.000; operador $240.000 |
 | CP-25 | Ejemplo 3 con ahorro voluntario de $10.000 del motorista (retención, P-L) | Línea del motorista $50.768; línea `ahorro_motorista` $10.000; «Ahorro empleados» $10.000; transferencia en la tabla $50.768; suma de líneas $972.000. Sin retención: línea del motorista $60.768 y sin línea de ahorro |
 | P-N | Ahorro de $60.769 con neto de $60.768, o ahorro de quien no manejó en el día | `EntradaInvalida` |
-| RN-11 | Una moto con dos motoristas cuyas ventas producen un residuo de $1 al repartir | La suma de las partes es igual al motorista de la moto; el residuo va al de mayor venta |
+| CP-29 | Ejemplo 2 con dos motoristas en la lista | Cada uno: comisión $33.760, mantenimiento $3.376, neto $30.384 |
+| RN-11 (`por_servicio`) | Una moto con dos motoristas cuyas ventas producen un residuo de $1 al repartir | La suma de las partes es igual al motorista de la moto; el residuo va al de mayor venta |
 | RF-002 | Moto con porcentaje propio del 25 % | Empresa al 25 % para esa moto y al global para las demás |

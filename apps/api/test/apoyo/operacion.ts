@@ -44,14 +44,11 @@ export async function prepararFlota(e: Entorno, n = 2): Promise<Flota> {
   };
 }
 
-/** Cuerpo de apertura: cada moto con 80 % de gasolina y su motorista. */
+/** Cuerpo de apertura: cada moto con 80 % de gasolina y todos los motoristas en la lista del día. */
 export function apertura(f: Flota, extra: Record<string, unknown> = {}) {
   return {
-    motos: f.motos.map((m, i) => ({
-      moto_id: m.id,
-      gasolina_inicial_pct: 80,
-      motorista_id: f.motoristas[i % f.motoristas.length]!.empleadoId,
-    })),
+    motos: f.motos.map((m) => ({ moto_id: m.id, gasolina_inicial_pct: 80 })),
+    motoristas: f.motoristas.map((m) => m.empleadoId),
     planillero_id: f.planillero.empleadoId,
     ...extra,
   };

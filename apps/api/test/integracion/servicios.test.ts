@@ -100,7 +100,8 @@ describe('venta (RF-010, RF-011)', () => {
       version: 1,
     });
     expect(s.vendedor?.id).toBe(ven.empleadoId);
-    expect(s.motorista.id).toBe(f.motoristas[0]!.empleadoId);
+    // La venta no asigna motorista: se define en la salida.
+    expect(s.motorista).toBeNull();
   });
 
   it('90 minutos = bloque de 60 + 30 × $8.000 = $640.000', async () => {
@@ -263,20 +264,89 @@ describe('salida y llegada (RF-017, RF-020, RF-021)', () => {
     });
   });
 
-  it('el motorista solo marca la salida de sus propios servicios', async () => {
+  it('el motorista toma un alquiler libre y queda a su nombre; no marca los de otro', async () => {
     const s = await pagado(0, p.de15);
-    const ajeno = await api(f.motoristas[1]!).salida(s.id, { version: s.version });
+    // Fuera de la lista del día no toma nada.
+    const fuera = await conSesion(e, 'motorista');
+    expect((await api(fuera).salida(s.id, { version: s.version })).status).toBe(403);
+    // Lo ve antes de salir, y no puede ponerlo a nombre de otro.
+    expect((await api(f.motoristas[0]!).ver(s.id)).status).toBe(200);
+    const propio = await api(f.motoristas[0]!).salida(s.id, { version: s.version });
+    expect(propio.status, JSON.stringify(propio.body)).toBe(200);
+    expect(propio.body).toMatchObject({
+      estado: 'en_agua',
+      salida_origen: 'servidor',
+      motorista: { id: f.motoristas[0]!.empleadoId },
+    });
+    const ajeno = await api(f.motoristas[1]!).llegada(s.id, { version: propio.body.version });
     expect(ajeno.status).toBe(403);
     expect(ajeno.body.codigo).toBe('FUERA_DE_ALCANCE');
-    const propio = await api(f.motoristas[0]!).salida(s.id, { version: s.version });
-    expect(propio.status).toBe(200);
-    expect(propio.body).toMatchObject({ estado: 'en_agua', salida_origen: 'servidor' });
     const estado = await e.http().get('/api/v1/jornadas/actual/estado').set(f.jefe.auth);
     const moto = estado.body.motos.find((m: { moto_id: string }) => m.moto_id === f.motos[0]!.id);
     expect(moto).toMatchObject({ estado: 'en_agua', servicio_actual_id: s.id });
     // Llegada con hora del servidor: la moto vuelve a estar disponible.
     const l = await api(f.motoristas[0]!).llegada(s.id, { version: propio.body.version });
     expect(l.body).toMatchObject({ estado: 'finalizado', minutos_exceso: 0 });
+  });
+
+  it('la planillera elige quién atiende o lo deja por definir; después lo corrige el jefe de playa', async () => {
+    const corregir = (s: Sesion, id: string, cuerpo: Record<string, unknown>) =>
+      e.http().patch(`/api/v1/servicios/${id}/motorista`).set(s.auth).send(cuerpo);
+    const [m0, m1] = f.motoristas.map((m) => m.empleadoId!);
+    const s = await pagado(0, p.de15);
+    const fuera = await conSesion(e, 'motorista');
+    const noEsta = await api(f.planillero).salida(s.id, {
+      version: s.version,
+      motorista_id: fuera.empleadoId,
+    });
+    expect(noEsta.status).toBe(422);
+    expect(noEsta.body.codigo).toBe('MOTORISTA_FUERA_DE_TURNO');
+
+    const sal = await api(f.planillero).salida(s.id, { version: s.version, motorista_id: null });
+    expect(sal.status, JSON.stringify(sal.body)).toBe(200);
+    expect(sal.body.motorista).toBeNull();
+    const v = sal.body.version as number;
+    expect((await corregir(f.planillero, s.id, { version: v, motorista_id: m0 })).status).toBe(403);
+    expect((await corregir(f.motoristas[0]!, s.id, { version: v, motorista_id: m0 })).status).toBe(
+      403,
+    );
+    const def = await corregir(f.jefe, s.id, { version: v, motorista_id: m0 });
+    expect(def.status, JSON.stringify(def.body)).toBe(200);
+    expect(def.body.motorista.id).toBe(m0);
+    expect((await corregir(f.jefe, s.id, { version: v, motorista_id: m1 })).status).toBe(409);
+    const otro = await corregir(f.jefe, s.id, {
+      version: def.body.version,
+      motorista_id: fuera.empleadoId,
+    });
+    expect(otro.body.codigo).toBe('MOTORISTA_FUERA_DE_TURNO');
+
+    // Quien ya atendió no sale de la lista del día.
+    const estado = await e.http().get('/api/v1/jornadas/actual/estado').set(f.jefe.auth);
+    const quitar = await e
+      .http()
+      .put(`/api/v1/jornadas/${jornadaId}/motoristas`)
+      .set(f.jefe.auth)
+      .send({ version: estado.body.version, motoristas: [m1] });
+    expect(quitar.status).toBe(422);
+    expect(quitar.body.codigo).toBe('MOTORISTA_CON_SERVICIOS');
+    const lle = await api(f.planillero).llegada(s.id, { version: def.body.version });
+    expect(lle.body).toMatchObject({ estado: 'finalizado', motorista: { id: m0 } });
+  });
+
+  it('un motorista puede tener dos motos en el agua', async () => {
+    const motorista_id = f.motoristas[1]!.empleadoId;
+    for (const moto of [0, 1]) {
+      const s = await pagado(moto, p.de15);
+      const r = await api(f.planillero).salida(s.id, { version: s.version, motorista_id });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.motorista.id).toBe(motorista_id);
+    }
+    const { rows } = await e.db.query<{ id: string; version: number }>(
+      `SELECT id, version FROM alquiler.servicio WHERE estado = 'en_agua' AND motorista_id = $1`,
+      [motorista_id],
+    );
+    expect(rows).toHaveLength(2);
+    for (const s of rows) await api(f.planillero).llegada(s.id, { version: s.version });
   });
 
   it('llegada a los 58:40 de 60 minutos: 59 minutos reales y sin exceso', async () => {
@@ -534,7 +604,7 @@ describe('consulta (RF-015)', () => {
     expect(r.body.codigo).toBe('RANGO_EXCEDIDO');
   });
 
-  it('el vendedor solo ve lo suyo y el motorista los servicios que le asignaron', async () => {
+  it('el vendedor solo ve lo suyo y el motorista los que atendió y los que esperan motorista', async () => {
     const delVendedor = await e
       .http()
       .get('/api/v1/servicios')
@@ -551,8 +621,16 @@ describe('consulta (RF-015)', () => {
       .query({ jornada_id: jornadaId })
       .set(mot.auth);
     expect(
-      delMotorista.body.datos.every((s: ServicioRespuesta) => s.motorista.id === mot.empleadoId),
+      delMotorista.body.datos.every(
+        (s: ServicioRespuesta) => s.motorista === null || s.motorista.id === mot.empleadoId,
+      ),
     ).toBe(true);
+    const deTodos = await e
+      .http()
+      .get('/api/v1/servicios')
+      .query({ jornada_id: jornadaId })
+      .set(adm.auth);
+    expect(delMotorista.body.total).toBeLessThan(deTodos.body.total);
   });
 
   it('exporta el listado del día a Excel', async () => {

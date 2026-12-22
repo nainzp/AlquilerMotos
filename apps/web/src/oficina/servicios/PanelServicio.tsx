@@ -18,6 +18,7 @@ import { useToast } from '../../comun/componentes/Toast.js';
 import { ContratoServicio } from '../../comun/contrato/ContratoServicio.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
+import { QuienAtiende } from '../../playa/componentes/QuienAtiende.js';
 import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
 import { CorregirHoras } from '../../playa/DetalleServicio.js';
 import { useJornada } from '../../playa/hooks/useJornada.js';
@@ -477,11 +478,17 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                 </div>
               ))}
             </dl>
-            <p className="text-sm text-slate-600">
-              Motorista: {s.motorista.nombre}
-              {s.vendedor ? ` · Vendedor: ${s.vendedor.nombre}` : ''}
-              {s.cliente_nombre ? ` · Cliente: ${s.cliente_nombre}` : ''}
-            </p>
+            <QuienAtiende servicio={s} />
+            {s.vendedor || s.cliente_nombre ? (
+              <p className="text-sm text-slate-600">
+                {[
+                  s.vendedor ? `Vendedor: ${s.vendedor.nombre}` : null,
+                  s.cliente_nombre ? `Cliente: ${s.cliente_nombre}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            ) : null}
             {s.anulado_motivo ? (
               <p className="rounded-lg bg-slate-100 p-2 text-sm">Anulado: {s.anulado_motivo}</p>
             ) : null}

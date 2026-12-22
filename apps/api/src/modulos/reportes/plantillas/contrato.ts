@@ -75,7 +75,7 @@ export function plantillaContrato(d: DatosContratoPdf): string {
   ];
   const servicio: [string, string][] = [
     ['Moto', `${esc(c.moto)}${c.moto_al_firmar ? ` (firmado con ${esc(c.moto_al_firmar)})` : ''}`],
-    ['Motorista', esc(c.motorista)],
+    ['Motorista', esc(c.motorista ?? 'Por definir')],
     ['Planillera', esc(c.planillera ?? '—')],
     ['Tiempo inicial', `${c.minutos_iniciales} min · ${cop(c.valor_inicial)}`],
     ...(ampliacion !== 0

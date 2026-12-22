@@ -36,7 +36,7 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 |---|---|---|---|---|
 | `usuario` | Cuenta de acceso con **un** rol | `usuario` (citext, único), `rol`, `password_hash`, `pin_hash`, `debe_cambiar_clave`, `intentos_fallidos`, `bloqueado_hasta`, `activo` | 0..1 con `dueno` o `empleado`; 1..N `sesion` | Usuario de 3 a 40 caracteres `[A-Za-z0-9._]`; al menos un ADM activo; rol DUE vinculado a un dueño; contraseña ≥ 10 y fuera de las 10.000 más comunes; PIN no trivial (RF-057 a RF-059). |
 | `dueno` | Propietario y beneficiario | `nombre_completo`, `tipo_documento` (CC, CE, NIT, PP), `numero_documento`, `telefono`, `banco`, `tipo_cuenta`, `numero_cuenta` | 1..N `moto` | Documento único por tipo; si hay banco, hay número de cuenta; no se inactiva con motos activas (RF-001). |
-| `empleado` | Jefe de playa, planillero(a), motorista o vendedor | `cargo`, documento, cuenta bancaria, `usuario_id` | Asignado en `jornada_moto`, `jornada`, `servicio` | Documento único; rol del usuario igual al cargo; no se inactiva si está asignado a una jornada abierta (RF-004). |
+| `empleado` | Jefe de playa, planillero(a), motorista o vendedor | `cargo`, documento, cuenta bancaria, `usuario_id` | Asignado en `jornada_motorista`, `jornada`, `servicio` | Documento único; rol del usuario igual al cargo; no se inactiva si está asignado a una jornada abierta (RF-004). |
 | `sesion` | Token de renovación (hash) | `refresh_hash`, `expira_en`, `revocada_en`, `dispositivo_id` | N..1 `usuario` | 12 h playa, 8 h oficina, 30 días dueños; revocación en cascada por reutilización (RF-058, CP-21). |
 | `dispositivo` | PWA instalada | `id` (UUID del dispositivo), `nombre`, `ultimo_latido`, `pendientes`, `pendientes_desde` | 1..N `operacion_sync` | Latido cada 30 s en línea (RF-063). |
 
@@ -57,7 +57,7 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 | Entidad | Representa | Campos clave | Relaciones | Validaciones (origen) |
 |---|---|---|---|---|
 | `jornada` | Día de operación | `fecha` (única), `estado`, `planillero_id`, `parametros_snapshot`, `precio_real_galon`, `precio_real_motivo`, `version_liquidacion`, `version` (D-1), `apertura_forzada_motivo` | 1..N de todo lo transaccional; 1..1 `cierre_caja` | Una por fecha; la anterior debe estar cerrada salvo apertura forzada con motivo; `cerrada_en` si y solo si está cerrada (RF-006). |
-| `jornada_moto` | Moto habilitada en la jornada | `estado`, `gasolina_inicial_pct` (0 a 100), `motorista_id`, `observacion` | Única por jornada y moto | Observación obligatoria en mantenimiento o fuera de servicio; no cambia a esos estados con la moto en el agua (RF-003, RF-007). |
+| `jornada_moto` | Moto habilitada en la jornada | `estado`, `gasolina_inicial_pct` (0 a 100), `observacion`; `motorista_id` solo en jornadas anteriores a la rotación | Única por jornada y moto | Observación obligatoria en mantenimiento o fuera de servicio; no cambia a esos estados con la moto en el agua (RF-003, RF-007). |
 | `servicio` | Alquiler: transacción central | `plan_tarifa_id`, `minutos_adicionales`, `minutos_contratados`, `valor_plan`, `valor_minuto`, `valor_adicional`, `motorista_id`, `vendedor_id`, cliente (opcional), `personas` (1 a 3), `estado`, `salida_en`, `llegada_en`, `salida_origen` y `llegada_origen` (D-9), `minutos_reales`, `minutos_exceso`, `valor_exceso`, `valor_ajuste`, `valor_total` (generado), `version` | N..1 jornada, moto, plan, motorista; 0..1 vendedor; 1..N `pago`, `novedad` | Valores del plan y del minuto copiados al vender; `valor_exceso = minutos_exceso × valor_minuto`; total ≥ 0; llegada posterior a la salida; un solo servicio `en_agua` por moto (índice único parcial); anulación completa con motivo (RF-010 a RF-022). |
 | `pago` | Cobro por medio de pago | `servicio_id` o `registro_dron_id` (exactamente uno), `concepto` (`plan`, `exceso`, `ajuste`, `dron`), `medio_pago_id`, `valor` (> 0), `referencia`, `comprobante_id` | N..1 servicio o registro del dron | Referencia de 4 a 60 caracteres en medios que la exigen, única por medio salvo anulados; la suma no supera el saldo; sin pagos en jornadas cerradas ni servicios anulados (RF-012). Sin pagos negativos (D-4). |
 | `registro_dron` | Producción del dron | `operador_nombre`, `valor_producido`, `pct_empresa`, `valor_empresa` y `valor_operador` (generados), `recaudo_en_caja` | 1..N `pago` | Si el recaudo va a la caja, la suma de pagos iguala lo producido (RF-030, RN-10). |
@@ -75,7 +75,7 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 | `firma_jornada` | Firma de una etapa del cierre | `version_liquidacion`, `etapa` (`revision_jefe`, `conciliacion`, `aprobacion`), `usuario_id`, `hash_resumen`, `vigente`, `invalidada_motivo` | Una firma vigente por jornada, versión y etapa; orden obligatorio; una persona no firma dos etapas salvo la excepción marcada del ADM (RF-043). |
 | `liquidacion_moto` | Liquidación definitiva por moto y versión | Minutos, venta, `pct_empresa`, empresa, neto, galones, gasolina, otros, planillera, almuerzo, base, motorista, mantenimiento, motorista neto, dueño, `parametros`, `hash_calculo` | `CHECK` de neto, base, dueño, motorista neto e **identidad RN-09**; inmutable salvo `vigente` (trigger); una vigente por jornada y moto (RF-033). |
 | `liquidacion_beneficiario` | Línea a pagar por beneficiario y versión | `tipo` (`empresa`, `diferencia_gasolina`, `costos_operacion`, `dueno`, `motorista`, `planillero`, `operador_dron`, `fondo_mantenimiento`, `ahorro_motorista`), referencia al beneficiario según el tipo, `valor`, `delta_version_anterior`, `estado_transferencia`, datos de la transferencia | Coherencia tipo ↔ referencia por `CHECK`; «transferido» exige referencia, fecha y valor > 0; «retenido» exige motivo; solo cambian los datos de transferencia (trigger). La suma de las líneas es el total vendido más lo producido por el dron (RN-23). |
-| `jornada_motorista` | Fila de la tabla de motoristas de la planilla | `ahorro_voluntario` (pesos enteros ≥ 0; con retención, no mayor que el pago neto del día, P-N), `firmado_en`, `firmado_por`, `hash_firma` | Única por jornada y motorista; la firma se invalida (campos en nulo) si cambian la comisión o el ahorro (RF-064, RF-065, RN-24). |
+| `jornada_motorista` | Motorista de la lista del día y su fila en la tabla de la planilla | `en_turno` (entra en el reparto de la bolsa, RN-11), `ahorro_voluntario` (pesos enteros ≥ 0; con retención, no mayor que el pago neto del día, P-N), `firmado_en`, `firmado_por`, `hash_firma` | Única por jornada y motorista; la firma se invalida (campos en nulo) si cambian la comisión o el ahorro (RF-064, RF-065, RN-24). |
 | `jornada_reapertura` | Reapertura auditada | `version_anterior`, `motivo` (≥ 30), `autorizado_por` | Requiere contraseña del ADM; máximo `reapertura.dias_maximos` días (RF-038). |
 
 ### 3.5 Soporte
@@ -96,8 +96,8 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 
 ```
 dueno 1──N moto                       usuario 0..1──1 dueno | empleado
-jornada 1──N jornada_moto N──1 moto ; jornada_moto N──1 empleado (motorista)
-jornada 1──N servicio N──1 moto, plan_tarifa, empleado (motorista), empleado (vendedor, opcional)
+jornada 1──N jornada_moto N──1 moto ; jornada 1──N jornada_motorista N──1 empleado (motorista)
+jornada 1──N servicio N──1 moto, plan_tarifa, empleado (motorista, opcional), empleado (vendedor, opcional)
 servicio 1──N pago N──1 medio_pago ;  registro_dron 1──N pago
 jornada 1──N tanqueo, compra_gasolina, gasto, novedad, registro_dron
 novedad N──M archivo (novedad_archivo)
@@ -171,7 +171,7 @@ Al abrir la jornada se guarda en `jornada.parametros_snapshot` una copia de todo
 {
   "fecha": "2026-12-07",
   "parametros": {
-    "empresa.porcentaje": "20", "motorista.porcentaje": "20", "motorista.retiene_ahorro": true,
+    "empresa.porcentaje": "20", "motorista.porcentaje": "20", "motorista.retiene_ahorro": true, "motorista.reparto": "partes_iguales",
     "mantenimiento.porcentaje": "10",
     "tarifa.valor_minuto": "8000", "tarifa.repite_bloque_60": true,
     "exceso.tolerancia_minutos": 0, "exceso.redondeo": "arriba",

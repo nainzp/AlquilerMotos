@@ -26,7 +26,7 @@ El servidor decide las salas a partir del token; el cliente no puede unirse a un
 | Evento | Carga útil | Emisor | Quién lo usa |
 |---|---|---|---|
 | `jornada.estado` | `{id, estado, version, version_liquidacion}` | Apertura, inicio de cierre, firmas, devolución, aprobación, reapertura | Todas las vistas |
-| `moto.estado` | `{moto_id, estado, gasolina_inicial_pct, ultimo_tanqueo_gal, motorista: {id, nombre}, servicio_actual_id}` | Cambios de `jornada_moto` | M-02, O-03, O-02 |
+| `moto.estado` | `{moto_id, estado, gasolina_inicial_pct, ultimo_tanqueo_gal, motorista: {id, nombre} | null, servicio_actual_id}` (`motorista`: quien atiende el alquiler en curso) | Cambios de `jornada_moto` | M-02, O-03, O-02 |
 | `servicio.creado` / `servicio.actualizado` | `{id, version, moto_id, estado, plan: {minutos, valor}, minutos_contratados, salida_en, llegada_en, minutos_exceso, valor_total, pagado, saldo, con_novedad}` | Venta, pago, salida, llegada, corrección, anulación | M-02, M-06, O-03, O-04 |
 | `cronometro.alerta` | `{servicio_id, moto_id, tipo: "por_vencer" | "vencido", minutos_restantes, minutos_exceso}` | Planificador (cada 15 s; `vencido` como máximo una vez por minuto) | PLA, JP, MOT asignado, ADM |
 | `caja.actualizada` | `{medios: [{medio_pago_id, esperado}], total_esperado}` | Pagos, gastos, compras, dron, arqueo | O-09, O-02 |
