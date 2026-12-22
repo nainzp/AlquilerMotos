@@ -127,6 +127,7 @@ export interface CierreCaja {
   total_dron: Generated<Numeric>;
   total_egresos: Generated<Numeric>;
   total_esperado: Generated<Numeric>;
+  total_recargos: Generated<Numeric>;
   total_vendido: Generated<Numeric>;
 }
 
@@ -139,6 +140,51 @@ export interface CierreCajaMedio {
   soporte_id: string | null;
   valor_contado: Numeric | null;
   valor_esperado: Numeric;
+}
+
+export interface Contrato {
+  creado_en: Generated<Timestamp>;
+  creado_por: string;
+  dispositivo_id: string | null;
+  firmado_en: Timestamp;
+  hash_contenido: string;
+  id: Generated<string>;
+  instrucciones_recibidas: boolean;
+  jornada_id: string;
+  minutos_iniciales: number;
+  moto_id: string;
+  numero: Generated<Int8>;
+  plantilla_id: number;
+  servicio_id: string;
+  usa_dron: boolean;
+  valor_dron: Generated<Numeric>;
+  valor_inicial: Numeric;
+}
+
+export interface ContratoPersona {
+  anonimizado_en: Timestamp | null;
+  celular: string | null;
+  ciudad: string | null;
+  contrato_id: string;
+  direccion: string | null;
+  edad: number | null;
+  expedido_en: string | null;
+  firma: Json | null;
+  hospedaje: string | null;
+  nombre: string | null;
+  numero_documento: string | null;
+  orden: number;
+  tipo_documento: string | null;
+}
+
+export interface ContratoPlantilla {
+  clausulas: string;
+  creado_en: Generated<Timestamp>;
+  creado_por: string | null;
+  declaracion: string;
+  id: Generated<number>;
+  instrucciones: string;
+  titulo: string;
 }
 
 export interface CompraGasolina {
@@ -163,6 +209,7 @@ export interface Dispositivo {
   pendientes: Generated<number>;
   pendientes_desde: Timestamp | null;
   registrado_en: Generated<Timestamp>;
+  secreto_hash: string | null;
   ultimo_latido: Timestamp | null;
   user_agent: string | null;
   usuario_id: string | null;
@@ -213,6 +260,30 @@ export interface Empleado {
   tipo_cuenta: string | null;
   tipo_documento: string;
   usuario_id: string | null;
+}
+
+export interface Empresa {
+  actualizado_en: Generated<Timestamp>;
+  actualizado_por: string | null;
+  contacto_datos: Generated<string>;
+  correo: Generated<string>;
+  direccion: Generated<string>;
+  eslogan: Generated<string>;
+  id: Generated<number>;
+  logo_sha256: string | null;
+  logo_version: Generated<number>;
+  nit: Generated<string>;
+  nombre_comercial: string;
+  razon_social: Generated<string>;
+  telefono: Generated<string>;
+  version: Generated<number>;
+}
+
+export interface EmpresaLogo {
+  creado_en: Generated<Timestamp>;
+  datos: Buffer;
+  id: Generated<number>;
+  mime: string;
 }
 
 export interface FirmaJornada {
@@ -343,6 +414,16 @@ export interface LiquidacionMoto {
   vigente: Generated<boolean>;
 }
 
+export interface LiquidacionVersion {
+  creado_en: Generated<Timestamp>;
+  hash_calculo: string;
+  jornada_id: string;
+  motoristas: Json;
+  por_motorista_moto: Json;
+  resumen_final: Json;
+  version: number;
+}
+
 export interface MedioPago {
   activo: Generated<boolean>;
   codigo: string;
@@ -350,6 +431,7 @@ export interface MedioPago {
   id: Generated<number>;
   nombre: string;
   orden: Generated<number>;
+  recargo_pct: Generated<Numeric>;
   requiere_referencia: Generated<boolean>;
   requiere_soporte_cierre: Generated<boolean>;
 }
@@ -441,6 +523,8 @@ export interface Pago {
   id: string;
   jornada_id: string;
   medio_pago_id: number;
+  recargo: Generated<Numeric>;
+  recargo_pct: Generated<Numeric>;
   referencia: string | null;
   registrado_en: Generated<Timestamp>;
   registrado_por: string | null;
@@ -534,6 +618,7 @@ export interface Sesion {
   familia_id: Generated<string>;
   id: Generated<string>;
   ip: string | null;
+  motivo_revocacion: string | null;
   reemplazada_en: Timestamp | null;
   refresh_hash: string;
   revocada_en: Timestamp | null;
@@ -676,10 +761,15 @@ export interface DB {
   cierre_caja: CierreCaja;
   cierre_caja_medio: CierreCajaMedio;
   compra_gasolina: CompraGasolina;
+  contrato: Contrato;
+  contrato_persona: ContratoPersona;
+  contrato_plantilla: ContratoPlantilla;
   dispositivo: Dispositivo;
   dispositivo_confirmacion: DispositivoConfirmacion;
   dueno: Dueno;
   empleado: Empleado;
+  empresa: Empresa;
+  empresa_logo: EmpresaLogo;
   firma_jornada: FirmaJornada;
   gasto: Gasto;
   jornada: Jornada;
@@ -688,6 +778,7 @@ export interface DB {
   jornada_reapertura: JornadaReapertura;
   liquidacion_beneficiario: LiquidacionBeneficiario;
   liquidacion_moto: LiquidacionMoto;
+  liquidacion_version: LiquidacionVersion;
   medio_pago: MedioPago;
   moto: Moto;
   notificacion: Notificacion;

@@ -2,7 +2,12 @@
 // con las mismas fórmulas del motor (@malibu/dominio) y los parámetros congelados de la jornada. Es pura
 // e idempotente: si el servidor ya tiene la operación (la venta existe o la versión avanzó), no la repite.
 // Lo que quedó en conflicto, rechazado o en espera no se aplica (la vista se revierte sola).
-import type { EstadoJornadaActual, MiDia, ServicioRespuesta } from '@malibu/contratos';
+import type {
+  ContratoEntrada,
+  EstadoJornadaActual,
+  MiDia,
+  ServicioRespuesta,
+} from '@malibu/contratos';
 import { Decimal, aTexto, calcularExceso, valorContratado, valorTotal } from '@malibu/dominio';
 import type { OperacionLocal } from './cola.js';
 
@@ -53,6 +58,7 @@ function servicioNuevo(e: EstadoJornadaActual, op: Operacion): ServicioRespuesta
   const c = op.carga;
   const moto = e.motos.find((m) => m.moto_id === c.moto_id);
   const adicionales = Number(c.minutos_adicionales ?? 0);
+  const contrato = c.contrato as ContratoEntrada | undefined;
   const valor = contratado(e, Number(c.plan_tarifa_id), adicionales);
   if (!moto || !valor) return null;
   return conTotales({
@@ -74,9 +80,9 @@ function servicioNuevo(e: EstadoJornadaActual, op: Operacion): ServicioRespuesta
     saldo: valor.r.valorContratado,
     motorista: moto.motorista ?? { id: op.entidad_id, nombre: 'Sin motorista' },
     vendedor: null,
-    cliente_nombre: texto(c.cliente_nombre),
+    cliente_nombre: contrato?.titular.nombre ?? texto(c.cliente_nombre),
     cliente_telefono: texto(c.cliente_telefono),
-    personas: Number(c.personas ?? 1),
+    personas: contrato ? 1 + (contrato.acompanantes?.length ?? 0) : Number(c.personas ?? 1),
     salida_en: null,
     llegada_en: null,
     salida_origen: null,
@@ -85,6 +91,8 @@ function servicioNuevo(e: EstadoJornadaActual, op: Operacion): ServicioRespuesta
     minutos_exceso: 0,
     con_novedad: false,
     anulado_motivo: null,
+    // El número lo asigna el servidor al sincronizar.
+    contrato_numero: null,
     creado_en: op.creada_en_disp,
   });
 }
@@ -145,6 +153,21 @@ export function aplicarAServicio(
         minutos_reales: r.minutosReales,
         minutos_exceso: r.minutosExceso,
         valor_exceso: r.valorExceso,
+      });
+    }
+    case 'servicio.ampliar': {
+      if (!vigente || s.llegada_en) return s;
+      const adicionales = Number(op.carga.minutos_adicionales);
+      const valor = contratado(e, s.plan.id, adicionales);
+      if (!valor || adicionales <= s.minutos_adicionales) return s;
+      return conTotales({
+        ...s,
+        version,
+        // Pagado y sin salir, vuelve a tener saldo: igual que en el servidor.
+        estado: s.estado === 'pagado' ? 'vendido' : s.estado,
+        minutos_adicionales: adicionales,
+        minutos_contratados: valor.r.minutosContratados,
+        valor_adicional: valor.r.valorAdicional,
       });
     }
     case 'servicio.modificar': {

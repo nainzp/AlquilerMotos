@@ -2,8 +2,8 @@
 // «Recibido» y «Cambio»; en los demás, referencia obligatoria y foto opcional del comprobante;
 // «Agregar otro medio» para pagos mixtos y «Confirmar cobro». Cada línea es un POST /pagos idempotente.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
 import type { MedioPagoBreve } from '@malibu/contratos';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
@@ -14,10 +14,18 @@ import { formatearMonto } from '../comun/formato.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { nuevoId } from '../offline/cola.js';
 import { useOperacion } from '../offline/useOperacion.js';
+import { AvisoRecargo } from './componentes/AvisoRecargo.js';
 import { useSubirFoto } from './componentes/Formularios.js';
 import { useJornada } from './hooks/useJornada.js';
 import { useServicio } from './hooks/useServicio.js';
-import { cambioDe, cuerpoPago, type LineaCobro, problemasCobro, saldoRestante } from './logica.js';
+import {
+  cambioDe,
+  cuerpoPago,
+  type LineaCobro,
+  problemasCobro,
+  recargoDePago,
+  saldoRestante,
+} from './logica.js';
 
 const lineaNueva = (medio: MedioPagoBreve | undefined, valor: string): LineaCobro => ({
   clave: nuevoId(),
@@ -27,6 +35,10 @@ const lineaNueva = (medio: MedioPagoBreve | undefined, valor: string): LineaCobr
   recibido: '',
   comprobanteId: null,
 });
+
+/** Lo que paga el cliente en esa línea, con el recargo del medio si lo tiene. */
+const aCobrar = (l: LineaCobro, medio: MedioPagoBreve | undefined) =>
+  recargoDePago(l.valor, medio)?.total ?? l.valor;
 
 /** Monto decimal de la API → texto para el campo («80000»). */
 const paraCampo = (monto: string) => String(Math.max(0, Math.round(Number(monto))));
@@ -42,11 +54,35 @@ export default function Cobro() {
   const foto = useSubirFoto('comprobante_pago', s?.jornada_id);
   const medios = estado?.medios_pago ?? [];
   const [lineas, setLineas] = useState<LineaCobro[] | null>(null);
+  const claveInicial = useRef<{ servicioId: string; clave: string } | null>(null);
   const [subiendo, setSubiendo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const efectivo = medios.find((m) => m.es_efectivo);
-  const actuales = lineas ?? (s ? [lineaNueva(efectivo, paraCampo(s.saldo))] : []);
+  const servicioId = s?.id;
+  const saldoInicial = s?.saldo;
+  const primerMedioId = efectivo?.id ?? medios[0]?.id ?? null;
+
+  // Estabiliza la primera línea una sola vez por servicio para preservar el UUID de idempotencia
+  // entre re-renders y reintentos (NEG-02).
+  useEffect(() => {
+    if (!servicioId || saldoInicial === undefined || primerMedioId === null) return;
+    if (claveInicial.current?.servicioId !== servicioId) {
+      claveInicial.current = { servicioId, clave: nuevoId() };
+      setLineas([
+        {
+          clave: claveInicial.current.clave,
+          medioId: primerMedioId,
+          valor: paraCampo(saldoInicial),
+          referencia: '',
+          recibido: '',
+          comprobanteId: null,
+        },
+      ]);
+    }
+  }, [servicioId, saldoInicial, primerMedioId]);
+
+  const actuales = lineas ?? [];
 
   const cobrar = useMutation({
     mutationFn: async () => {
@@ -64,7 +100,7 @@ export default function Cobro() {
           versionPrevia: s!.version + i,
         });
         encolado ||= r.encolada;
-        cambio = medio.es_efectivo ? cambioDe(l.valor, l.recibido) : null;
+        cambio = medio.es_efectivo ? cambioDe(aCobrar(l, medio), l.recibido) : null;
       }
       return { encolado, cambio };
     },
@@ -131,7 +167,8 @@ export default function Cobro() {
 
       {actuales.map((l, i) => {
         const medio = medios.find((m) => m.id === l.medioId);
-        const cambio = medio?.es_efectivo ? cambioDe(l.valor, l.recibido) : null;
+        const conRecargo = recargoDePago(l.valor, medio);
+        const cambio = medio?.es_efectivo ? cambioDe(aCobrar(l, medio), l.recibido) : null;
         return (
           <section key={l.clave} className="superficie space-y-3 p-4" aria-label={`Pago ${i + 1}`}>
             <div className="flex items-center justify-between">
@@ -173,6 +210,7 @@ export default function Cobro() {
                 onChange={(e) => cambiar(l.clave, { valor: e.target.value.replace(/[^\d]/g, '') })}
               />
             </label>
+            {conRecargo ? <AvisoRecargo medio={medio!} {...conRecargo} /> : null}
             {medio?.es_efectivo ? (
               <div className="grid grid-cols-2 gap-2">
                 <label className="block text-sm">

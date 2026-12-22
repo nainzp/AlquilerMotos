@@ -109,10 +109,13 @@ export class Sincronizador {
       if (this.d.cola.instantanea().operaciones.length !== this.ultimoReporte && !this.enCurso)
         void this.latir();
     });
-    void this.d.cola.refrescar().then(() => {
-      void this.latir();
-      void this.sincronizar();
-    });
+    void this.d.cola
+      .refrescar()
+      .then(() => {
+        void this.latir();
+        void this.sincronizar();
+      })
+      .catch(() => undefined);
   }
 
   detener(): void {

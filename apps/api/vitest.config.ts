@@ -18,7 +18,7 @@ export default defineConfig({
     name: 'api',
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    passWithNoTests: true,
+    passWithNoTests: false,
     testTimeout: 60_000,
     coverage: {
       provider: 'v8',

@@ -54,12 +54,20 @@ export const options = {
     },
     playa_lecturas: { executor: 'constant-vus', vus: 9, duration: DURACION, exec: 'lecturasPlaya' },
     oficina: { executor: 'constant-vus', vus: 6, duration: DURACION, exec: 'oficina' },
+    reportes: {
+      executor: 'constant-vus',
+      vus: 1,
+      duration: DURACION,
+      exec: 'reportesRango',
+    },
   },
   thresholds: {
     'http_req_duration{tipo:lectura}': ['p(95)<300'],
     'http_req_duration{tipo:escritura}': ['p(95)<500'],
+    'http_req_duration{tipo:reporte}': ['p(95)<30000'],
     'http_req_failed{tipo:lectura}': ['rate<0.01'],
     'http_req_failed{tipo:escritura}': ['rate<0.01'],
+    'http_req_failed{tipo:reporte}': ['rate<0.01'],
     propagacion_ms: ['p(95)<2000'],
     eventos_perdidos: ['count==0'],
     checks: ['rate>0.99'],
@@ -142,7 +150,30 @@ export function setup() {
     fecha: e.jornada.fecha,
     motos,
     planId: plan.id,
+    plantillaId: e.contrato_plantilla ? e.contrato_plantilla.id : null,
     efectivoId: efectivo.id,
+  };
+}
+
+/** Contrato firmado con datos inventados: cada venta lo lleva, como en la operación real. */
+function contratoDe(datos) {
+  if (!datos.plantillaId) return {};
+  const firma = [];
+  for (let i = 0; i < 150; i++) firma.push([20 + i * 3, 100 + Math.round(60 * Math.sin(i / 6))]);
+  return {
+    contrato: {
+      plantilla_id: datos.plantillaId,
+      titular: {
+        nombre: 'Cliente de carga',
+        tipo_documento: 'CC',
+        numero_documento: '10203040',
+        celular: '3001234567',
+        firma: [firma],
+      },
+      usa_dron: false,
+      instrucciones_recibidas: true,
+      firmado_en: new Date().toISOString(),
+    },
   };
 }
 
@@ -152,7 +183,7 @@ function cicloServicio(token, datos, motoId) {
   const venta = escribir(
     token,
     '/servicios',
-    { id, moto_id: motoId, plan_tarifa_id: datos.planId },
+    { id, moto_id: motoId, plan_tarifa_id: datos.planId, ...contratoDe(datos) },
     'vender',
   );
   if (venta.status !== 201 && venta.status !== 200) return;
@@ -221,6 +252,27 @@ export function oficina(datos) {
   pausa(2, 4);
 }
 
+/** RNF-04: reportes por rango de un mes en Excel sobre el historial completo. */
+export function reportesRango(datos) {
+  const token = sesion('ADM');
+  const anioMes = datos.fecha.slice(0, 7);
+  const r = http.post(
+    `${BASE}/reportes/motoristas`,
+    JSON.stringify({
+      desde: `${anioMes}-01`,
+      hasta: datos.fecha,
+      formato: 'xlsx',
+      incluir_preliminar: true,
+    }),
+    {
+      headers: cabeceras(token),
+      tags: { tipo: 'reporte', nombre: 'reporte_motoristas' },
+    },
+  );
+  check(r, { 'reporte rango responde 200 o 202': (x) => x.status === 200 || x.status === 202 });
+  pausa(5, 10);
+}
+
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -281,7 +333,7 @@ export async function tiempoReal(datos) {
     const id = uuid();
     const venta = await pedir(
       '/servicios',
-      { id, moto_id: moto, plan_tarifa_id: datos.planId },
+      { id, moto_id: moto, plan_tarifa_id: datos.planId, ...contratoDe(datos) },
       'vender',
       'vendido',
       id,

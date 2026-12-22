@@ -1,15 +1,17 @@
 // T058 · O-01 / M-01: ingreso con usuario y contraseña, «Mostrar contraseña» y los mensajes genéricos
 // de la API («Usuario o contraseña incorrectos», «Cuenta bloqueada temporalmente»).
 import { type FormEvent, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ErrorApi } from '../api/cliente.js';
 import { Boton } from '../componentes/Boton.js';
+import { LogoEmpresa, nombreEmpresa, useEmpresa } from '../empresa.js';
 import { Icono } from '../componentes/Icono.js';
-import { experienciaDeRol, RUTA_DE } from './experiencias.js';
+import { destinoTrasIngreso } from './experiencias.js';
 import { useSesion } from './ContextoSesion.js';
 
 export function PantallaIngreso() {
   const { sesion, ingresar } = useSesion();
+  const empresa = useEmpresa();
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const [usuario, setUsuario] = useState('');
@@ -17,9 +19,12 @@ export function PantallaIngreso() {
   const [mostrar, setMostrar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const desde = (ubicacion.state as { desde?: string } | null)?.desde;
 
+  // Con React Router 7 la navegación va en una transición: al ingresar, este render con la sesión ya
+  // activa llega antes que `navegar` en `enviar`, así que aquí también se respeta la ruta pedida.
   if (sesion.estado === 'activo')
-    return <Navigate to={RUTA_DE[experienciaDeRol(sesion.yo.rol)]} replace />;
+    return <Navigate to={destinoTrasIngreso(sesion.yo.rol, desde)} replace />;
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
@@ -27,8 +32,7 @@ export function PantallaIngreso() {
     setEnviando(true);
     try {
       const yo = await ingresar(usuario.trim(), contrasena);
-      const desde = (ubicacion.state as { desde?: string } | null)?.desde;
-      navegar(desde ?? RUTA_DE[experienciaDeRol(yo.rol)], { replace: true });
+      navegar(destinoTrasIngreso(yo.rol, desde), { replace: true });
     } catch (err) {
       // Los mensajes de la API y del cliente ya dicen qué pasó (credenciales, bloqueo, sin conexión,
       // servidor caído); un error que no es de la API es un fallo de la propia aplicación.
@@ -47,11 +51,9 @@ export function PantallaIngreso() {
     <main className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-cielo/30 via-fondo to-cian/10 p-4">
       <form onSubmit={enviar} className="superficie w-full max-w-sm p-6 sm:p-8" noValidate>
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-primario to-cian text-white">
-            <Icono nombre="sailing" />
-          </div>
+          <LogoEmpresa empresa={empresa} tamano="lg" />
           <div>
-            <h1 className="text-lg font-semibold">Malibú Sky</h1>
+            <h1 className="text-lg font-semibold">{nombreEmpresa(empresa)}</h1>
             <p className="text-sm text-slate-500">Gestión de alquileres</p>
           </div>
         </div>

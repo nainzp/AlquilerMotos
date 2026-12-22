@@ -5,10 +5,10 @@ import type {
   MedioPagoBreve,
   MotoJornada,
   ServicioRespuesta,
-  SnapshotJornada,
+  SnapshotEstadoJornada,
 } from '@malibu/contratos';
 import { TZDate } from '@date-fns/tz';
-import { Decimal, valorContratado } from '@malibu/dominio';
+import { Decimal, recargoDe, valorContratado } from '@malibu/dominio';
 import { ZONA_NEGOCIO } from '../comun/formato.js';
 
 // Cronómetro (RF-018, RF-019) ----------------------------------------------------------------
@@ -164,13 +164,13 @@ export function tarjetasDe(
 // Venta de M-04 ------------------------------------------------------------------------------
 
 /** Planes del snapshot en orden de minutos, con su texto «15 min · $120.000» (sin cifras fijas). */
-export function planesDeVenta(snapshot: SnapshotJornada) {
+export function planesDeVenta(snapshot: SnapshotEstadoJornada) {
   return [...snapshot.planes].sort((a, b) => a.minutos - b.minutos);
 }
 
 /** Total en vivo de M-04 con el motor de tarifas y los parámetros congelados de la jornada. */
 export function totalVenta(
-  snapshot: SnapshotJornada,
+  snapshot: SnapshotEstadoJornada,
   planId: number | null,
   minutosAdicionales: number,
 ) {
@@ -187,6 +187,33 @@ export function totalVenta(
       repiteBloque60: snapshot.parametros['tarifa.repite_bloque_60'],
     },
   });
+}
+
+/** Tiempo y valor después de sumar minutos a un servicio; `null` si no se puede. */
+export function ampliacionDe(
+  snapshot: SnapshotEstadoJornada,
+  s: Pick<
+    ServicioRespuesta,
+    'plan' | 'minutos_adicionales' | 'valor_plan' | 'valor_adicional' | 'valor_minuto'
+  >,
+  minutos: number,
+) {
+  const adicionales = s.minutos_adicionales + minutos;
+  if (!Number.isInteger(minutos) || minutos < 1 || adicionales > 480) return null;
+  // Con los valores de la venta, igual que el servidor.
+  const r = valorContratado({
+    plan: { minutos: s.plan.minutos, valor: s.valor_plan },
+    minutosAdicionales: adicionales,
+    params: {
+      valorMinuto: s.valor_minuto,
+      repiteBloque60: snapshot.parametros['tarifa.repite_bloque_60'],
+    },
+  });
+  return {
+    adicionales,
+    total: r.minutosContratados,
+    diferencia: new Decimal(r.valorAdicional).minus(s.valor_adicional).toFixed(2),
+  };
 }
 
 // Cobro de M-05 ------------------------------------------------------------------------------
@@ -220,6 +247,16 @@ export function cambioDe(valor: string, recibido: string): string | null {
   return r.minus(v).toFixed(2);
 }
 
+/** Recargo del medio (8 % en el datáfono) y lo que paga el cliente en total por ese pago. */
+export function recargoDePago(
+  valor: string,
+  medio: Pick<MedioPagoBreve, 'recargo_pct'> | undefined,
+): { recargo: string; total: string } | null {
+  const v = numero(valor);
+  if (!v || !medio || !new Decimal(medio.recargo_pct).greaterThan(0)) return null;
+  return recargoDe({ valor: v, pct: medio.recargo_pct });
+}
+
 /** Saldo que queda después de las líneas digitadas (puede ser negativo si se pasa). */
 export function saldoRestante(saldo: string, lineas: readonly LineaCobro[]): Decimal {
   return lineas.reduce((s, l) => s.minus(numero(l.valor) ?? 0), new Decimal(saldo));
@@ -237,7 +274,8 @@ export function problemaLinea(linea: LineaCobro, medio: MedioPagoBreve | undefin
   }
   if (medio.es_efectivo && linea.recibido.trim() !== '') {
     const recibido = numero(linea.recibido);
-    if (!recibido || recibido.lessThan(valor)) return 'El recibido no alcanza para el valor';
+    const aPagar = recargoDePago(linea.valor, medio)?.total ?? valor;
+    if (!recibido || recibido.lessThan(aPagar)) return 'El recibido no alcanza para el valor';
   }
   return null;
 }

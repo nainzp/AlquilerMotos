@@ -3,7 +3,7 @@
 import type { FirmaCierre, LineaBeneficiario, LiquidacionMoto } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
 import { bloqueFirmas, cabecera } from './cierre.js';
-import { cop, documento, esc, fechaHora, hora } from './comun.js';
+import { cop, documento, esc, fechaHora, hora, type MarcaDocumento } from './comun.js';
 
 export interface DatosDuenoPdf {
   fecha: string;
@@ -26,9 +26,12 @@ export interface DatosDuenoPdf {
   firmas: FirmaCierre[];
   hash: string;
   generado_en: Date;
+  pct_motorista?: string;
+  /** Empresa (O-20); sin ella, la marca predeterminada. */
+  marca?: MarcaDocumento;
 }
 
-const FILAS: [keyof LiquidacionMoto, string, boolean][] = [
+const filasDe = (pctMotorista: string): [keyof LiquidacionMoto, string, boolean][] => [
   ['valor_venta', 'Valor de venta', false],
   ['ingreso_empresa', 'Empresa', true],
   ['neto', 'Neto valor de venta', false],
@@ -37,11 +40,13 @@ const FILAS: [keyof LiquidacionMoto, string, boolean][] = [
   ['planillera', 'Planillera', true],
   ['almuerzo', 'Almuerzo', true],
   ['base_calculo', 'Base de cálculo', false],
-  ['motorista', 'Motorista (20 % de la base)', true],
+  ['motorista', `Motorista (${pctMotorista} % de la base)`, true],
   ['ingreso_dueno', 'Ingreso del dueño', false],
 ];
 
 export function plantillaDueno(d: DatosDuenoPdf): string {
+  const pctMotorista = String(d.pct_motorista ?? '20').replace(/\.00$/, '');
+  const FILAS = filasDe(pctMotorista);
   const total = aTexto(d.motos.reduce((t, m) => t.plus(m.ingreso_dueno), new Decimal(0)));
   const tablas = d.motos.length
     ? d.motos
@@ -74,7 +79,7 @@ ${servicios(
         )
         .join('')}</tbody></table>`
     : '<p class="vacio">Sin transferencias.</p>';
-  const cuerpo = `${cabecera(`Liquidación diaria · ${d.dueno.nombre}`, d.fecha, d.version)}
+  const cuerpo = `${cabecera(`Liquidación diaria · ${d.dueno.nombre}`, d.fecha, d.version, '', d.marca)}
 ${tablas}
 <section><h2>Total del día</h2><table class="kv"><tbody><tr><td>Ingreso del dueño</td>
 <td class="n">${cop(total)}</td></tr></tbody></table>${transferencias}</section>

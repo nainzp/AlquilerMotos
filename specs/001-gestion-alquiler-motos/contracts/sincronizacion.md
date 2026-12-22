@@ -8,6 +8,7 @@
 |---|---|---|
 | `servicio.crear` | `POST /servicios` | — |
 | `servicio.modificar` | `PATCH /servicios/{id}` | — |
+| `servicio.ampliar` | `POST /servicios/{id}/ampliacion` | — |
 | `pago.crear` | `POST /pagos` | Comprobante (opcional) |
 | `servicio.salida` | `POST /servicios/{id}/salida` | — |
 | `servicio.llegada` | `POST /servicios/{id}/llegada` | — |

@@ -15,12 +15,15 @@ import { Boton } from '../../comun/componentes/Boton.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { useToast } from '../../comun/componentes/Toast.js';
+import { ContratoServicio } from '../../comun/contrato/ContratoServicio.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
 import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
 import { CorregirHoras } from '../../playa/DetalleServicio.js';
 import { useJornada } from '../../playa/hooks/useJornada.js';
-import { fechaNegocio, montoDigitado } from '../../playa/logica.js';
+import { AmpliarTiempo } from '../../playa/componentes/AmpliarTiempo.js';
+import { AvisoRecargo } from '../../playa/componentes/AvisoRecargo.js';
+import { fechaNegocio, montoDigitado, recargoDePago } from '../../playa/logica.js';
 
 export const TEXTO_ESTADO: Record<ServicioRespuesta['estado'], string> = {
   vendido: 'Vendido',
@@ -183,7 +186,11 @@ function FormularioCobro({
   const [medioId, setMedioId] = useState(medios[0]?.id ?? 0);
   const [valor, setValor] = useState(String(Math.round(Number(servicio.saldo))));
   const [referencia, setReferencia] = useState('');
+  useEffect(() => {
+    if (medioId === 0 && medios[0]) setMedioId(medios[0].id);
+  }, [medioId, medios]);
   const medio = medios.find((m) => m.id === medioId);
+  const conRecargo = recargoDePago(valor, medio);
   const cobrar = useMutation({
     mutationFn: () =>
       api.post(
@@ -230,6 +237,7 @@ function FormularioCobro({
           onChange={(e) => setValor(e.target.value.replace(/[^\d]/g, ''))}
         />
       </div>
+      {conRecargo ? <AvisoRecargo medio={medio!} {...conRecargo} /> : null}
       {medio?.requiere_referencia ? (
         <input
           aria-label="Referencia"
@@ -361,7 +369,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
   const toast = useToast();
   const consultas = useQueryClient();
   const { data: estado } = useJornada();
-  const [accion, setAccion] = useState<'cobrar' | 'plan' | 'horas' | null>(null);
+  const [accion, setAccion] = useState<'cobrar' | 'plan' | 'horas' | 'ampliar' | null>(null);
   const [anulando, setAnulando] = useState<Anulando | null>(null);
   const [errorAnulacion, setErrorAnulacion] = useState<string | null>(null);
   const consulta = useQuery({
@@ -437,7 +445,18 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
             <Icono nombre="close" />
           </button>
         </header>
-        {!s ? (
+        {consulta.isError ? (
+          <div className="space-y-3 p-5 text-sm">
+            <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">
+              {consulta.error instanceof Error
+                ? consulta.error.message
+                : 'No se pudo cargar el detalle del servicio'}
+            </p>
+            <Boton variante="secundario" onClick={() => void consulta.refetch()}>
+              Reintentar
+            </Boton>
+          </div>
+        ) : !s ? (
           <div className="p-5">
             <EsqueletoFilas />
           </div>
@@ -474,6 +493,17 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                     Cobrar
                   </Boton>
                 ) : null}
+                {tienePermiso('M07', 'C') &&
+                estado?.jornada.id === s.jornada_id &&
+                ['vendido', 'pagado', 'en_agua'].includes(s.estado) ? (
+                  <Boton
+                    variante="secundario"
+                    icono="more_time"
+                    onClick={() => setAccion('ampliar')}
+                  >
+                    Ampliar tiempo
+                  </Boton>
+                ) : null}
                 {tienePermiso('M09', 'A') && (s.salida_en || s.llegada_en) ? (
                   <Boton
                     variante="secundario"
@@ -506,6 +536,13 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
             {accion === 'cobrar' ? (
               <FormularioCobro servicio={s} medios={medios} alTerminar={() => setAccion(null)} />
             ) : null}
+            {accion === 'ampliar' && estado ? (
+              <AmpliarTiempo
+                servicio={s}
+                snapshot={estado.snapshot}
+                alCerrar={() => setAccion(null)}
+              />
+            ) : null}
             {accion === 'plan' ? (
               <CambioPlan servicio={s} alTerminar={() => setAccion(null)} />
             ) : null}
@@ -518,6 +555,12 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                   void consultas.invalidateQueries({ queryKey: ['servicios'] });
                 }}
               />
+            ) : null}
+
+            {s.contrato_numero !== null && tienePermiso('M07', 'C') ? (
+              <Seccion titulo="Contrato">
+                <ContratoServicio servicioId={s.id} version={s.version} />
+              </Seccion>
             ) : null}
 
             <Seccion titulo="Línea de tiempo">
@@ -548,7 +591,14 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                         {formatearHora(p.registrado_en)}
                       </span>
                       <span className="flex items-center gap-2">
-                        <span className="cifra font-semibold">{formatearMonto(p.valor)}</span>
+                        <span className="text-right">
+                          <span className="cifra font-semibold">{formatearMonto(p.valor)}</span>
+                          {Number(p.recargo) > 0 ? (
+                            <span className="block text-xs text-slate-500">
+                              + recargo {formatearMonto(p.recargo)}
+                            </span>
+                          ) : null}
+                        </span>
                         {!p.anulado &&
                         abierto &&
                         tienePermiso('M08', 'L') &&

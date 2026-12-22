@@ -169,10 +169,12 @@ function Renglon({ op, todas, estado }: PropsOperacion) {
 }
 
 function ConProblema({ op, todas, estado }: PropsOperacion) {
+  const yo = useYo();
   const consultas = useQueryClient();
   const toast = useToast();
   const [eligiendo, setEligiendo] = useState(false);
   const [descartando, setDescartando] = useState(false);
+  const puedeModificar = op.usuario_id === yo.id || yo.rol === 'jefe_playa';
   const dependientes = conDependientes(todas, op.id).length - 1;
   const libres =
     estado?.motos.filter((m) => m.estado === 'disponible' && m.servicio_actual_id === null) ?? [];
@@ -229,7 +231,7 @@ function ConProblema({ op, todas, estado }: PropsOperacion) {
         </div>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {op.opciones.includes('cambiar_moto') ? (
+        {puedeModificar && op.opciones.includes('cambiar_moto') ? (
           <Boton tactil icono="swap_horiz" onClick={() => setEligiendo(!eligiendo)}>
             Cambiar moto
           </Boton>
@@ -244,16 +246,23 @@ function ConProblema({ op, todas, estado }: PropsOperacion) {
             Reintentar
           </Boton>
         ) : null}
-        <Boton
-          tactil
-          variante="secundario"
-          icono="delete"
-          className="text-rose-700"
-          onClick={() => setDescartando(true)}
-        >
-          Descartar
-        </Boton>
+        {puedeModificar ? (
+          <Boton
+            tactil
+            variante="secundario"
+            icono="delete"
+            className="text-rose-700"
+            onClick={() => setDescartando(true)}
+          >
+            Descartar
+          </Boton>
+        ) : null}
       </div>
+      {!puedeModificar ? (
+        <p className="text-xs text-slate-500">
+          Solo quien registró esta operación o el jefe de playa puede modificarla o descartarla.
+        </p>
+      ) : null}
       <ModalConfirmacion
         abierto={descartando}
         titulo={`Descartar: ${NOMBRE_OPERACION[op.tipo].toLowerCase()}`}

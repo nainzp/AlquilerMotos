@@ -3,7 +3,7 @@
 // acceso al cobro y a «Reportar novedad»; corrección de horas para JP y ADM con motivo.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import { ServicioRespuesta } from '@malibu/contratos';
 import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
@@ -16,6 +16,8 @@ import { useEnLinea } from '../comun/conexion.js';
 import { formatearCronometro, formatearHora, formatearMonto } from '../comun/formato.js';
 import { useSesion } from '../comun/sesion/ContextoSesion.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
+import { ContratoServicio } from '../comun/contrato/ContratoServicio.js';
+import { AmpliarTiempo } from './componentes/AmpliarTiempo.js';
 import { useCronometro } from './hooks/useCronometro.js';
 import { AvisoPendiente, SoloConSenal } from './componentes/SinConexion.js';
 import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
@@ -149,6 +151,7 @@ export default function DetalleServicio() {
   const enLinea = useEnLinea();
   const marcas = useMarcas();
   const [corrigiendo, setCorrigiendo] = useState(false);
+  const [ampliando, setAmpliando] = useState(false);
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const crono = useCronometro(
     s?.estado === 'en_agua' ? s.salida_en : null,
@@ -160,6 +163,9 @@ export default function DetalleServicio() {
   if (!s) return <EstadoVacio icono="search_off" titulo="Servicio no encontrado" />;
   const accion = accionDe(s);
   const fecha = estado?.jornada.id === s.jornada_id ? estado.jornada.fecha : null;
+
+  const ampliable =
+    tienePermiso('M07', 'C') && fecha && ['vendido', 'pagado', 'en_agua'].includes(s.estado);
 
   return (
     <div className="space-y-4 pb-8">
@@ -218,6 +224,18 @@ export default function DetalleServicio() {
         </p>
       ) : null}
 
+      {s.contrato_numero !== null && tienePermiso('M07', 'C') ? (
+        <section className="superficie p-4" aria-label="Contrato">
+          {enLinea ? (
+            <ContratoServicio servicioId={s.id} version={s.version} tactil />
+          ) : (
+            <p className="text-sm text-slate-600">
+              Contrato N.º {s.contrato_numero}. Para verlo se necesita señal.
+            </p>
+          )}
+        </section>
+      ) : null}
+
       <div className="flex flex-col gap-2">
         {accion === 'cobrar' && tienePermiso('M08', 'C') ? (
           <Boton tactil icono="payments" onClick={() => navegar(`/playa/servicios/${s.id}/cobro`)}>
@@ -230,6 +248,22 @@ export default function DetalleServicio() {
             onClick={() => marcas.pedir(accion, s)}
           >
             {TEXTO_ACCION[accion]}
+          </Boton>
+        ) : null}
+        {ampliable ? (
+          <Boton tactil variante="secundario" icono="more_time" onClick={() => setAmpliando(true)}>
+            Ampliar tiempo
+          </Boton>
+        ) : null}
+        {/* En el agua la tarjeta ofrece la llegada; lo ampliado se puede cobrar sin esperar a que vuelva. */}
+        {s.estado === 'en_agua' && Number(s.saldo) > 0 && tienePermiso('M08', 'C') ? (
+          <Boton
+            tactil
+            variante="secundario"
+            icono="payments"
+            onClick={() => navegar(`/playa/servicios/${s.id}/cobro`)}
+          >
+            {TEXTO_ACCION.cobrar}
           </Boton>
         ) : null}
         {tienePermiso('M12', 'C') && s.estado !== 'anulado' ? (
@@ -262,6 +296,13 @@ export default function DetalleServicio() {
         ) : null}
       </div>
 
+      {ampliando && ampliable && estado ? (
+        <AmpliarTiempo
+          servicio={s}
+          snapshot={estado.snapshot}
+          alCerrar={() => setAmpliando(false)}
+        />
+      ) : null}
       {corrigiendo && fecha ? (
         <CorregirHoras servicio={s} fecha={fecha} alCerrar={() => setCorrigiendo(false)} />
       ) : null}

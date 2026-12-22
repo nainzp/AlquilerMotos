@@ -21,6 +21,8 @@ export const IngresoRespuesta = z.object({
   token_acceso: z.string().min(1),
   expira_en: Instante,
   usuario: UsuarioIngreso,
+  /** Secreto del dispositivo emitido una sola vez al registrarlo (SEG-01). */
+  dispositivo_secreto: z.string().min(1).optional(),
 });
 export type IngresoRespuesta = z.infer<typeof IngresoRespuesta>;
 

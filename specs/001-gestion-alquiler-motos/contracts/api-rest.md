@@ -61,10 +61,13 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 
 | Método y ruta | Roles | Notas | Origen |
 |---|---|---|---|
-| `POST /servicios` | VEN, PLA, JP, SEC, ADM | `{id, moto_id, plan_tarifa_id, minutos_adicionales, motorista_id, vendedor_id?, cliente_nombre?, cliente_telefono?, personas}` → servicio `vendido` con valores calculados | RF-010, RF-011 |
+| `POST /servicios` | VEN, PLA, JP, SEC, ADM | `{id, moto_id, plan_tarifa_id, minutos_adicionales, motorista_id, vendedor_id?, cliente_nombre?, cliente_telefono?, personas, contrato?}` (`contrato` obligatorio con `contrato.obligatorio`; 422 `CONTRATO_REQUERIDO`) → servicio `vendido` con valores calculados | RF-010, RF-011 |
 | `GET /servicios` | Según matriz; MOT y VEN (p); DUE (p) | Filtros: `jornada_id` o rango (≤ 31 días en pantalla, ≤ 366 al exportar; la exportación exige uno de los dos, 422 `RANGO_REQUERIDO`), moto, estado, motorista, vendedor, medio, `con_novedad`, `con_saldo` | RF-015 |
 | `GET /servicios/{id}` | Idem | Detalle con línea de tiempo, pagos, novedades y auditoría del registro | O-05 |
 | `PATCH /servicios/{id}` | JP, PLA, SEC, ADM; VEN (p) | Solo en `vendido` o `pagado`: `{version, moto_id?, plan_tarifa_id?, minutos_adicionales?, motorista_id?}` | RF-016 |
+| `POST /servicios/{id}/ampliacion` | VEN (p), PLA, JP, SEC, ADM | `{version, minutos_adicionales}` = total de adicionales después de ampliar; antes de la llegada | RF-068 |
+| `GET /servicios/{id}/contrato` y `/contrato.pdf` | VEN (p), PLA, JP, SEC, ADM | Datos personales y firmas; 404 `SIN_CONTRATO` | RF-067 |
+| `GET/PUT /contrato/plantilla` | ADM, SEC, JP / ADM | Texto vigente; `PUT` crea una versión y exige el `id` que se editó (409) | RF-067 |
 | `POST /servicios/{id}/salida` | PLA, JP; MOT (p) | `{version, salida_en?, hora_origen, motivo?}`; con saldo, solo JP y ADM si `salida.permite_sin_pago` | RF-017 |
 | `POST /servicios/{id}/llegada` | PLA, JP; MOT (p) | `{version, llegada_en?, hora_origen, confirmar_larga?}` → minutos reales, exceso, saldo | RF-020 |
 | `PATCH /servicios/{id}/horas` | JP, ADM | `{version, salida_en?, llegada_en?, motivo (≥ 15)}` | RF-022 |

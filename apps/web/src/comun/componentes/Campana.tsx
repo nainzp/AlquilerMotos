@@ -2,7 +2,7 @@
 // leída; se actualiza con `notificacion.nueva` y muestra como *toast* las novedades a JP y ADM.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import {
   ListadoNotificaciones,
   NotificacionesLeidas,

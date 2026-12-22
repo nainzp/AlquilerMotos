@@ -14,6 +14,7 @@ import {
   ReaperturaEntrada,
   Uuid,
 } from '@malibu/contratos';
+import { LimiteIngreso } from '../../comun/limites.js';
 import { Permiso } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
@@ -33,6 +34,7 @@ export class JornadasController {
   @Post(':id/reabrir')
   @HttpCode(200)
   @Permiso('M19', 'P')
+  @LimiteIngreso()
   @Respuesta(EstadoCierreRespuesta)
   reabrir(
     @Param('id', new ValidacionZod(Uuid)) id: string,
@@ -62,15 +64,18 @@ export class JornadasController {
   @Get('actual/estado')
   @Permiso('M06', 'L')
   @Respuesta(EstadoJornadaActual)
-  estado() {
-    return this.jornadas.estado();
+  estado(@Req() req: PeticionConSesion) {
+    return this.jornadas.estado(req.usuario as UsuarioSesion);
   }
 
   @Get()
   @Permiso('M06', 'L')
   @Respuesta(Paginado(JornadaHistorial))
-  listar(@Query(new ValidacionZod(ConsultaJornadas)) c: ConsultaJornadas) {
-    return this.jornadas.listar(c);
+  listar(
+    @Query(new ValidacionZod(ConsultaJornadas)) c: ConsultaJornadas,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.jornadas.listar(req.usuario as UsuarioSesion, c);
   }
 
   @Patch(':id/motos/:moto_id')

@@ -12,13 +12,15 @@ export interface MedioActivo {
   nombre: string;
   es_efectivo: boolean;
   requiere_referencia: boolean;
+  /** Porcentaje que se cobra de más con este medio (datáfono). */
+  recargo_pct: string;
 }
 
 /** El medio de pago existe y está activo. */
 export async function exigirMedio(bd: Bd, id: number): Promise<MedioActivo> {
   const medio = await bd
     .selectFrom('medio_pago')
-    .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia', 'activo'])
+    .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia', 'recargo_pct', 'activo'])
     .where('id', '=', id)
     .executeTakeFirst();
   if (!medio || !medio.activo) {

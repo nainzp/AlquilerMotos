@@ -8,6 +8,7 @@ const oyentes = new Set<() => void>();
 let alcanzable = true;
 let sonda: ReturnType<typeof setInterval> | null = null;
 let preguntar: (() => void) | null = null;
+let sondeando = false;
 let alRecuperar: (() => void) | null = null;
 
 // Cuando vuelve la red se pregunta de inmediato, sin esperar al siguiente sondeo.
@@ -24,9 +25,18 @@ export function informarAlcance(llego: boolean, sondear?: () => Promise<unknown>
   if (llego) {
     if (sonda) clearInterval(sonda);
     sonda = preguntar = null;
+    sondeando = false;
     alRecuperar?.();
   } else if (sondear && !sonda) {
-    preguntar = () => void sondear().catch(() => undefined);
+    preguntar = () => {
+      if (sondeando) return;
+      sondeando = true;
+      void sondear()
+        .catch(() => undefined)
+        .finally(() => {
+          sondeando = false;
+        });
+    };
     sonda = setInterval(preguntar, SONDEO_MS);
   }
   for (const aviso of oyentes) aviso();

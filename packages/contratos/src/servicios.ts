@@ -11,6 +11,7 @@ import {
   Uuid,
 } from './comunes.js';
 import { Telefono } from './catalogos.js';
+import { ContratoEntrada } from './contrato.js';
 import { SobreEvento } from './eventos.js';
 import { PagoRespuesta } from './pagos.js';
 
@@ -35,6 +36,8 @@ export const ServicioEntrada = z.strictObject({
   cliente_nombre: z.string().trim().min(2).max(120).nullable().optional(),
   cliente_telefono: Telefono.nullable().optional(),
   personas: z.number().int().min(1).max(3).default(1),
+  /** Contrato que firma el cliente al alquilar; lo exige `contrato.obligatorio`. */
+  contrato: ContratoEntrada.optional(),
 });
 export type ServicioEntrada = z.input<typeof ServicioEntrada>;
 export type ServicioEntradaValida = z.output<typeof ServicioEntrada>;
@@ -69,6 +72,8 @@ export const ServicioRespuesta = z.object({
   minutos_exceso: z.number().int(),
   con_novedad: z.boolean(),
   anulado_motivo: z.string().nullable(),
+  /** Número del contrato firmado; `null` si la venta no tiene. */
+  contrato_numero: z.number().int().nullable().default(null),
   creado_en: Instante,
 });
 export type ServicioRespuesta = z.infer<typeof ServicioRespuesta>;
@@ -115,6 +120,17 @@ export const ServicioCambios = z
   })
   .refine((c) => Object.keys(c).length > 1, { message: 'No hay cambios', path: ['version'] });
 export type ServicioCambios = z.infer<typeof ServicioCambios>;
+
+/**
+ * El cliente sigue usando la moto o repite antes de devolverla: se suman minutos contratados. El tiempo total
+ * del contrato queda en firme al registrar la llegada.
+ */
+export const AmpliacionServicio = z.strictObject({
+  version: z.number().int(),
+  /** Total de minutos adicionales al plan después de ampliar (no los que se suman): reintentar no los duplica. */
+  minutos_adicionales: z.number().int().min(1).max(480, 'Máximo 480 minutos adicionales al plan'),
+});
+export type AmpliacionServicio = z.infer<typeof AmpliacionServicio>;
 
 /** Origen que declara el dispositivo; «revision» lo asigna el servidor (D-9). */
 export const OrigenDeclarado = z.enum(['servidor', 'dispositivo']);

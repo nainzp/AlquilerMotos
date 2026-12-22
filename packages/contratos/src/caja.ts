@@ -26,7 +26,10 @@ export const MedioCaja = z.object({
   }),
   /** Tuvo pagos o egresos en la jornada: su contado es obligatorio (RF-040). */
   con_movimiento: z.boolean(),
+  /** Incluye los recargos. */
   ingresos: Monto,
+  /** Parte de los ingresos que es recargo del medio de pago. */
+  recargos: Monto,
   egresos: Monto,
   esperado: Monto,
   /** `null` mientras no se haya guardado el arqueo de ese medio. */
@@ -56,10 +59,12 @@ export const EstadoCaja = z.enum([
 ]);
 export type EstadoCaja = z.infer<typeof EstadoCaja>;
 
-/** Control de RN-15: vendido + dron en caja − egresos + descuadre = recaudado. */
+/** Control de RN-15: vendido + dron en caja + recargos − egresos + descuadre = recaudado. */
 export const ControlCaja = z.object({
   total_vendido: Monto,
   dron_en_caja: Monto,
+  /** Recargo por medio de pago (datáfono), cobrado aparte de la venta. */
+  recargos: Monto,
   egresos: Monto,
   descuadre: Monto,
   total_recaudado: Monto,
@@ -103,6 +108,7 @@ export const ArqueoEntrada = z.strictObject({
       }),
     )
     .min(1, 'Digite al menos un medio')
+    .max(50, 'Demasiados medios de pago')
     .refine(
       (m) => new Set(m.map((x) => x.medio_pago_id)).size === m.length,
       'Un medio aparece dos veces',

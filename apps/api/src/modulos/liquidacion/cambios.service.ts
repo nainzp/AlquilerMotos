@@ -74,9 +74,12 @@ export class CambiosLiquidacion {
    */
   async revisarCierre(jornadaId: string): Promise<void> {
     const bd = this.unidad.bd;
-    const vistas = revisadas.get(bd) ?? new Set<string>();
-    revisadas.set(bd, vistas);
-    if (vistas.has(jornadaId)) return;
+    const enTrx = this.unidad.enTransaccion();
+    const vistas = enTrx ? (revisadas.get(bd) ?? new Set<string>()) : null;
+    if (vistas) {
+      revisadas.set(bd, vistas);
+      if (vistas.has(jornadaId)) return;
+    }
     const firmas = await bd
       .selectFrom('firma_jornada')
       .select(['usuario_id', 'etapa'])
@@ -84,7 +87,7 @@ export class CambiosLiquidacion {
       .where('invalidada_en', '=', sql<Date>`now()`)
       .execute();
     if (firmas.length === 0) return;
-    vistas.add(jornadaId);
+    vistas?.add(jornadaId);
     const j = await bd
       .selectFrom('jornada')
       .select(['id', 'estado', 'version', 'version_liquidacion'])

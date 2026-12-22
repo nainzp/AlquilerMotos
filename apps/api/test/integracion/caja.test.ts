@@ -49,7 +49,7 @@ const caja = async (s: Sesion = sec) => {
 const fila = (c: CajaJornada, id: number) => c.medios.find((x) => x.medio_pago.id === id)!;
 
 describe('esperado por medio de pago (RN-13)', () => {
-  it('el ejemplo 3 da efectivo $677.000, Nequi $150.000 y datáfono $120.000', async () => {
+  it('el ejemplo 3 da efectivo $677.000, Nequi $150.000 y datáfono $129.600 (con el 8 % de recargo)', async () => {
     const c = await caja();
     expect(c.estado).toBe('sin_arqueo');
     expect(fila(c, m.efectivo)).toMatchObject({
@@ -60,11 +60,15 @@ describe('esperado por medio de pago (RN-13)', () => {
       con_movimiento: true,
     });
     expect(fila(c, m.nequi).esperado).toBe('150000.00');
-    expect(fila(c, m.datafono)).toMatchObject({ esperado: '120000.00', falta_soporte: true });
+    expect(fila(c, m.datafono)).toMatchObject({
+      recargos: '9600.00',
+      esperado: '129600.00',
+      falta_soporte: true,
+    });
     expect(c.totales).toMatchObject({
-      ingresos: '972000.00',
+      ingresos: '981600.00',
       egresos: '25000.00',
-      esperado: '947000.00',
+      esperado: '956600.00',
     });
     expect(c.control).toBeNull();
   });
@@ -105,7 +109,7 @@ describe('arqueo (RF-040)', () => {
         medios: [
           { medio_pago_id: m.efectivo, valor_contado: '677000' },
           { medio_pago_id: m.nequi, valor_contado: '150000' },
-          { medio_pago_id: m.datafono, valor_contado: '120000' },
+          { medio_pago_id: m.datafono, valor_contado: '129600' },
         ],
       });
     expect(r.status).toBe(422);
@@ -127,19 +131,19 @@ describe('cuadre exacto (CP-06)', () => {
     const r = await arqueo(e, sec, jornadaId, m, {
       efectivo: '677000',
       nequi: '150000',
-      datafono: '120000',
+      datafono: '129600',
     });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const c = CajaJornada.parse(r.body);
     expect(c.estado).toBe('cuadrada');
-    expect(c.totales).toMatchObject({ contado: '947000.00', diferencia: '0.00' });
+    expect(c.totales).toMatchObject({ contado: '956600.00', diferencia: '0.00' });
     expect(c.medios.every((x) => !x.descuadre)).toBe(true);
     expect(c.control).toMatchObject({
       total_vendido: '672000.00',
       dron_en_caja: '300000.00',
       egresos: '25000.00',
       descuadre: '0.00',
-      total_recaudado: '947000.00',
+      total_recaudado: '956600.00',
       cuadra: true,
     });
     expect(c.preparado_por?.id).toBe(sec.id);
@@ -150,7 +154,7 @@ describe('cuadre exacto (CP-06)', () => {
     expect(r.status).toBe(200);
     expect(r.body.resumen_final).toMatchObject({
       descuadre_caja: '0.00',
-      total_recaudado: '947000.00',
+      total_recaudado: '956600.00',
       control_caja: true,
     });
   });
@@ -163,7 +167,7 @@ describe('descuadre (CP-07, RF-041, RN-14)', () => {
     const r = await arqueo(e, sec, jornadaId, m, {
       efectivo: '672000',
       nequi: '150000',
-      datafono: '120000',
+      datafono: '129600',
     });
     expect(r.status).toBe(200);
     const c = CajaJornada.parse(r.body);
@@ -171,7 +175,7 @@ describe('descuadre (CP-07, RF-041, RN-14)', () => {
     expect(fila(c, m.efectivo)).toMatchObject({ diferencia: '-5000.00', descuadre: true });
     expect(c.control).toMatchObject({
       descuadre: '-5000.00',
-      total_recaudado: '942000.00',
+      total_recaudado: '951600.00',
       cuadra: true,
     });
   });

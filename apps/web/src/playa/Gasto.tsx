@@ -2,7 +2,7 @@
 // descripción, medio de pago si sale de la caja y foto del soporte.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';

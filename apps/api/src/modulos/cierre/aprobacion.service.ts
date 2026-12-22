@@ -62,7 +62,8 @@ export class AprobacionCierre {
           // Los cambios propios de la aprobación no invalidan las firmas (trigger de T131).
           await sql`SELECT set_config('app.aprobando_cierre', 'on', true)`.execute(bd);
           const version = j.versionLiquidacion + 1;
-          const calculo = await this.definitiva.guardar(jornadaId, version);
+          // Reutiliza el cálculo ya validado por `verificacion.situacion` (evita doble liquidación, PERF-07).
+          const calculo = await this.definitiva.guardar(jornadaId, version, s.calculo ?? undefined);
           await bd
             .updateTable('servicio')
             .set((eb) => ({

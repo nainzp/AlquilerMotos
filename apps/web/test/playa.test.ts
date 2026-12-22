@@ -178,8 +178,8 @@ describe('venta de M-04 (RF-010, P-I)', () => {
 });
 
 const medios: MedioPagoBreve[] = [
-  { id: 1, nombre: 'Efectivo', es_efectivo: true, requiere_referencia: false },
-  { id: 2, nombre: 'Nequi', es_efectivo: false, requiere_referencia: true },
+  { id: 1, nombre: 'Efectivo', es_efectivo: true, requiere_referencia: false, recargo_pct: '0.00' },
+  { id: 2, nombre: 'Nequi', es_efectivo: false, requiere_referencia: true, recargo_pct: '0.00' },
 ];
 const linea = (cambios: Partial<LineaCobro>): LineaCobro => ({
   clave: 'p1',

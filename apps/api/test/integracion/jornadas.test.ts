@@ -111,7 +111,7 @@ describe('apertura (RF-006)', () => {
   });
 
   it('deja las motos «disponible» y congela el snapshot vigente hoy', async () => {
-    const r = await e.http().get('/api/v1/jornadas/actual/estado').set(f.planillero.auth);
+    const r = await e.http().get('/api/v1/jornadas/actual/estado').set(f.jefe.auth);
     expect(r.status).toBe(200);
     const estado = EstadoJornadaActual.parse(r.body);
     expect(estado.jornada.id).toBe(jornadaId);
@@ -120,6 +120,12 @@ describe('apertura (RF-006)', () => {
     expect(estado.snapshot.parametros['empresa.porcentaje']).toBe('20');
     expect(estado.snapshot.planes.map((p) => p.minutos)).toEqual([15, 60]);
     expect(estado.medios_pago.map((m) => m.nombre)).toContain('Nequi');
+    // SEG-04: la planillera (M01 L tarifas) no recibe parámetros financieros internos.
+    const rPla = await e.http().get('/api/v1/jornadas/actual/estado').set(f.planillero.auth);
+    expect(rPla.status).toBe(200);
+    const estadoPla = EstadoJornadaActual.parse(rPla.body);
+    expect(estadoPla.snapshot.parametros['empresa.porcentaje']).toBeUndefined();
+    expect(estadoPla.snapshot.tramos_planillera).toEqual([]);
   });
 
   it('un segundo intento lleva a la jornada existente', async () => {

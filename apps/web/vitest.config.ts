@@ -6,6 +6,6 @@ export default defineConfig({
     name: 'web',
     environment: 'node',
     include: ['test/**/*.test.{ts,tsx}'],
-    passWithNoTests: true,
+    passWithNoTests: false,
   },
 });

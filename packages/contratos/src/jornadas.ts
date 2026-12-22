@@ -7,11 +7,13 @@ import {
   EstadoMotoJornada,
   FechaLocal,
   Instante,
+  Pct,
   Uuid,
 } from './comunes.js';
 import { SobreEvento } from './eventos.js';
-import { SnapshotJornada } from './snapshot.js';
+import { SnapshotEstadoJornada } from './snapshot.js';
 import { AlertaCronometro, ServicioRespuesta } from './servicios.js';
+import { PlantillaContrato } from './contrato.js';
 import { TipoGastoBreve } from './gastos.js';
 import { TipoNovedadBreve } from './novedades.js';
 
@@ -34,7 +36,7 @@ export const MotoApertura = z.strictObject({
 /** RF-006: al menos una moto, cada una con motorista; la planillera de la jornada. */
 export const JornadaApertura = z
   .strictObject({
-    motos: z.array(MotoApertura).min(1, 'Seleccione al menos una moto'),
+    motos: z.array(MotoApertura).min(1, 'Seleccione al menos una moto').max(100),
     planillero_id: Uuid,
     /** Solo ADM, si la jornada anterior no está cerrada. */
     forzar_motivo: Motivo.optional(),
@@ -78,6 +80,8 @@ export const MedioPagoBreve = z.object({
   nombre: z.string(),
   es_efectivo: z.boolean(),
   requiere_referencia: z.boolean(),
+  /** Falta en las copias guardadas en el celular antes de que existiera el recargo. */
+  recargo_pct: Pct.default('0'),
 });
 export type MedioPagoBreve = z.infer<typeof MedioPagoBreve>;
 
@@ -86,12 +90,14 @@ export const EstadoJornadaActual = z.object({
   jornada: JornadaRespuesta,
   motos: z.array(MotoJornada),
   servicios: z.array(ServicioRespuesta),
-  snapshot: SnapshotJornada,
+  snapshot: SnapshotEstadoJornada,
   alertas: z.array(AlertaCronometro),
   medios_pago: z.array(MedioPagoBreve),
   /** Catálogos activos para registrar gastos y novedades en playa (M-08, M-09). */
   tipos_gasto: z.array(TipoGastoBreve),
   tipos_novedad: z.array(TipoNovedadBreve),
+  /** Texto vigente del contrato, para mostrarlo y firmarlo también sin señal (solo a quien vende). */
+  contrato_plantilla: PlantillaContrato.nullable().default(null),
   hora_servidor: Instante,
   version: z.number().int(),
 });

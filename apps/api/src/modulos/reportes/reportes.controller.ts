@@ -8,6 +8,7 @@ import {
   EnlaceDueno,
   Uuid,
 } from '@malibu/contratos';
+import { SinUnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { Permiso } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
@@ -69,6 +70,7 @@ export class ReportesController {
   @Post('duenos/:dueno_id/enlace')
   @HttpCode(200)
   @Permiso('M17', 'E')
+  @SinUnidadDeTrabajo()
   @Respuesta(EnlaceDueno)
   enlace(
     @Param('id', new ValidacionZod(Uuid)) id: string,

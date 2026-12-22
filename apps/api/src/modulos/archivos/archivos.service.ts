@@ -4,14 +4,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { fileTypeFromBuffer } from 'file-type';
-import type {
-  ArchivoConfirmado,
-  SolicitudArchivoEntrada,
-  SolicitudArchivoRespuesta,
-  UrlArchivoRespuesta,
+import {
+  TAMANO_MAXIMO_ARCHIVO,
+  type ArchivoConfirmado,
+  type SolicitudArchivoEntrada,
+  type SolicitudArchivoRespuesta,
+  type UrlArchivoRespuesta,
 } from '@malibu/contratos';
 import { BD, type BaseDatos } from '../../bd/conexion.js';
-import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { type ContextoAuditoria, UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import { type Accion, type Modulo, alcanceDe } from '../../comun/permisos.js';
@@ -59,6 +60,11 @@ const EXTENSION: Record<string, string> = {
 export type ResolverAcceso = (usuario: UsuarioSesion, archivoId: string) => Promise<boolean>;
 
 const NO_ENCONTRADO = () => new ErrorNegocio(404, 'NO_ENCONTRADO', 'El archivo no existe');
+const PREFIJO_PENDIENTE = 'pendientes/';
+const ROLES_TRANSFERENCIA: ReadonlySet<UsuarioSesion['rol']> = new Set([
+  'administrador',
+  'secretaria',
+]);
 
 @Injectable()
 export class ArchivosService {
@@ -111,6 +117,9 @@ export class ArchivosService {
     if (!accion) {
       throw new ErrorNegocio(422, 'TIPO_NO_PERMITIDO', 'Este tipo de archivo lo genera el Sistema');
     }
+    if (entrada.tipo === 'soporte_transferencia' && !ROLES_TRANSFERENCIA.has(usuario.rol)) {
+      await this.negar(usuario, { accion: 'solicitud_archivo', tipo: entrada.tipo });
+    }
     if (!alcanceDe(usuario.rol, MODULO_DE_TIPO[entrada.tipo], accion)) {
       await this.negar(usuario, { accion: 'solicitud_archivo', tipo: entrada.tipo });
     }
@@ -125,6 +134,7 @@ export class ArchivosService {
 
     const id = randomUUID();
     const clave = this.claveObjeto(id, entrada.tipo, entrada.mime, entrada.jornada_id);
+    const claveTemporal = `${PREFIJO_PENDIENTE}${clave}`;
     await this.unidad.bd
       .insertInto('archivo')
       .values({
@@ -140,9 +150,10 @@ export class ArchivosService {
       })
       .execute();
     const { url, cabeceras } = await this.almacen.firmarCarga(
-      clave,
+      claveTemporal,
       entrada.mime,
       VIGENCIA_URL_SEGUNDOS,
+      entrada.tamano_bytes,
     );
     return {
       archivo_id: id,
@@ -169,14 +180,33 @@ export class ArchivosService {
       .executeTakeFirst();
   }
 
-  async confirmar(usuario: UsuarioSesion, id: string): Promise<ArchivoConfirmado> {
+  async confirmar(
+    usuario: UsuarioSesion,
+    id: string,
+    auditoria: ContextoAuditoria = { usuarioId: usuario.id },
+  ): Promise<ArchivoConfirmado> {
     const archivo = await this.buscar(id);
     // Solo quien lo solicitó lo confirma; a los demás no se les revela que existe.
     if (!archivo || archivo.subido_por !== usuario.id) throw NO_ENCONTRADO();
 
     let confirmadoEn = archivo.confirmado_en;
     if (!confirmadoEn) {
-      const contenido = await this.almacen.leer(archivo.clave_objeto);
+      const claveTemporal = `${PREFIJO_PENDIENTE}${archivo.clave_objeto}`;
+      // Verificar con HeadObject ANTES de leer en memoria que no exceda el tope de 10 MiB (evita OOM DoS, SEG-06).
+      const meta = await this.almacen.metadatos(claveTemporal);
+      if (!meta) {
+        throw new ErrorNegocio(422, 'ARCHIVO_NO_SUBIDO', 'El archivo todavía no se ha subido');
+      }
+      if (meta.tamanoBytes > TAMANO_MAXIMO_ARCHIVO) {
+        await this.almacen.borrar(claveTemporal);
+        throw new ErrorNegocio(
+          422,
+          'ARCHIVO_INVALIDO',
+          'El archivo supera el tamaño máximo permitido',
+          [{ campo: 'tamano_bytes', mensaje: 'El archivo supera el tamaño máximo permitido' }],
+        );
+      }
+      const contenido = await this.almacen.leer(claveTemporal, TAMANO_MAXIMO_ARCHIVO);
       if (!contenido) {
         throw new ErrorNegocio(422, 'ARCHIVO_NO_SUBIDO', 'El archivo todavía no se ha subido');
       }
@@ -195,7 +225,7 @@ export class ArchivosService {
         problemas.push({ campo: 'mime', mensaje: 'El contenido no corresponde al tipo declarado' });
       }
       if (problemas.length > 0) {
-        await this.almacen.borrar(archivo.clave_objeto);
+        await this.almacen.borrar(claveTemporal);
         throw new ErrorNegocio(
           422,
           'ARCHIVO_INVALIDO',
@@ -203,13 +233,29 @@ export class ArchivosService {
           problemas,
         );
       }
-      const fila = await this.unidad.bd
-        .updateTable('archivo')
-        .set({ confirmado_en: new Date() })
-        .where('id', '=', id)
-        .returning('confirmado_en')
-        .executeTakeFirstOrThrow();
-      confirmadoEn = fila.confirmado_en!;
+      // Copia a la clave definitiva inmutable y elimina la temporal (cierra TOCTOU con url_put),
+      // todo fuera de la transacción de base de datos (PERF-06).
+      await this.almacen.copiar(claveTemporal, archivo.clave_objeto, archivo.mime);
+      await this.almacen.borrar(claveTemporal).catch(() => undefined);
+      const confirmarBd = async () => {
+        const actual = await this.unidad.bd
+          .selectFrom('archivo')
+          .select('confirmado_en')
+          .where('id', '=', id)
+          .forUpdate()
+          .executeTakeFirstOrThrow();
+        if (actual.confirmado_en) return actual.confirmado_en;
+        const fila = await this.unidad.bd
+          .updateTable('archivo')
+          .set({ confirmado_en: new Date() })
+          .where('id', '=', id)
+          .returning('confirmado_en')
+          .executeTakeFirstOrThrow();
+        return fila.confirmado_en!;
+      };
+      confirmadoEn = this.unidad.enTransaccion()
+        ? await confirmarBd()
+        : await this.unidad.ejecutar(auditoria, confirmarBd);
     }
     return {
       id: archivo.id,
@@ -239,8 +285,11 @@ export class ArchivosService {
     if (!(await this.puedeVer(usuario, archivo))) {
       await this.negar(usuario, { accion: 'leer_archivo', archivo_id: id, tipo: archivo.tipo });
     }
+    const disposicion = archivo.mime.startsWith('image/') ? 'inline' : 'attachment';
     return {
-      url_get: await this.almacen.firmarLectura(archivo.clave_objeto, VIGENCIA_URL_SEGUNDOS),
+      url_get: await this.almacen.firmarLectura(archivo.clave_objeto, VIGENCIA_URL_SEGUNDOS, {
+        disposicion,
+      }),
       expira_en: new Date(Date.now() + VIGENCIA_URL_SEGUNDOS * 1000).toISOString(),
     };
   }

@@ -3,7 +3,7 @@
 // queda «tanqueando» (PATCH /tanqueos/motos/{id}); al salir sin guardar vuelve a «disponible».
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router';
 import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
@@ -38,14 +38,17 @@ export default function Tanqueo() {
   const [error, setError] = useState<string | null>(null);
   // Mismo id en cada reintento: la API no duplica el tanqueo (idempotencia).
   const id = useRef(nuevoId());
+  const guardado = useRef(false);
   const operar = useOperacion();
   const foto = useSubirFoto('recibo_tanqueo', estado?.jornada.id);
 
-  // La moto elegida queda «tanqueando» mientras el formulario está abierto.
+  // La moto elegida queda «tanqueando» mientras el formulario está abierto; al guardar la API ya la libera.
   useEffect(() => {
     if (!motoId) return;
     void marcar(motoId, true);
-    return () => void marcar(motoId, false);
+    return () => {
+      if (!guardado.current) void marcar(motoId, false);
+    };
   }, [motoId]);
 
   const guardar = useMutation({
@@ -61,6 +64,7 @@ export default function Tanqueo() {
         },
       }),
     onSuccess: (r) => {
+      guardado.current = true;
       void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
       const moto = estado?.motos.find((m) => m.moto_id === motoId)?.nombre ?? '';
       if (r.encolada) toast('info', `Tanqueo de ${moto} guardado: se envía al volver la señal`);
@@ -73,7 +77,7 @@ export default function Tanqueo() {
   if (isLoading) return <EsqueletoTarjetas cantidad={2} />;
   if (!estado) return <EstadoVacio icono="wb_sunny" titulo="No hay jornada abierta" />;
 
-  const precio = estado.snapshot.parametros['gasolina.precio_fijo_galon'];
+  const precio = estado.snapshot.parametros['gasolina.precio_fijo_galon'] ?? '0';
   const valor = valorTanqueo(galonesDigitados(galones), precio);
   const problema = problemaTanqueo({ motoId, galones, subiendo: foto.subiendo });
 
@@ -119,7 +123,14 @@ export default function Tanqueo() {
           </div>
         </div>
         {recibo ? (
-          <MiniaturaLocal foto={recibo} etiqueta="recibo" alQuitar={() => setRecibo(null)} />
+          <MiniaturaLocal
+            foto={recibo}
+            etiqueta="recibo"
+            alQuitar={() => {
+              foto.liberarVista(recibo.vista);
+              setRecibo(null);
+            }}
+          />
         ) : (
           <BotonFoto
             texto={foto.subiendo ? 'Subiendo…' : 'Foto del recibo (opcional)'}

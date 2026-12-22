@@ -44,11 +44,17 @@ export class TrabajosService implements OnApplicationBootstrap, OnModuleDestroy 
       connectionString: this.config.DATABASE_URL,
       schema: 'pgboss',
       createSchema: false,
+      max: 3,
     });
     boss.on('error', (error) => this.registro.error(error));
     await boss.start();
     for (const [nombre, manejador] of this.manejadores) {
-      await boss.createQueue(nombre);
+      await boss.createQueue(nombre, {
+        retryLimit: 3,
+        retryBackoff: true,
+        expireInSeconds: 600,
+        retentionSeconds: 7 * 86_400,
+      });
       await boss.work<object>(nombre, async (trabajos) => {
         for (const trabajo of trabajos) await manejador(trabajo.data);
       });

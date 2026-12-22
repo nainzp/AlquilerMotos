@@ -1,7 +1,7 @@
 // T161 · Compartir el reporte de un dueño (RF-048, SRS 9.5): enlace firmado de 7 días para copiar o enviar
 // por WhatsApp. El mensaje lo envía la persona desde su WhatsApp; el sistema solo lo prepara.
 import { useMutation } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { EnlaceDueno } from '@malibu/contratos';
 import { api } from '../../comun/api/cliente.js';
 import { Boton } from '../../comun/componentes/Boton.js';
@@ -25,8 +25,13 @@ export function CompartirDueno({
         esquema: EnlaceDueno,
       }),
   });
-  // Cada enlace queda en la bitácora: se pide una sola vez al abrir.
-  useEffect(() => mutate(), [mutate]);
+  // Cada enlace queda en la bitácora: se pide una sola vez al abrir (incluso bajo StrictMode).
+  const solicitado = useRef(false);
+  useEffect(() => {
+    if (solicitado.current) return;
+    solicitado.current = true;
+    mutate();
+  }, [mutate]);
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && alCerrar();
     window.addEventListener('keydown', alTeclear);

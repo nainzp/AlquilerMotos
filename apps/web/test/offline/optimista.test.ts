@@ -141,6 +141,33 @@ describe('operaciones sin señal sobre la última copia', () => {
     expect(e.motos.map((m) => m.servicio_actual_id)).toEqual([null, 's1']);
   });
 
+  it('ampliar en el agua suma tiempo y deja saldo; la llegada mide el exceso sobre el tiempo nuevo', () => {
+    const ampliar = op(
+      'servicio.ampliar',
+      's1',
+      { version: 3, minutos_adicionales: 45 },
+      '2026-12-16T16:00:00.000Z',
+      3,
+    );
+    const e = aplicarOperaciones(base, [venta, cobro, salida, ampliar]);
+    expect(e.servicios[0]).toMatchObject({
+      estado: 'en_agua',
+      minutos_contratados: 105,
+      valor_total: '760000.00',
+      saldo: '120000.00',
+      version: 4,
+    });
+    expect(aplicarOperaciones(e, [ampliar])).toBe(e);
+    const fin = aplicarOperaciones(base, [
+      venta,
+      cobro,
+      salida,
+      ampliar,
+      { ...llegada, version_previa: 4 },
+    ]);
+    expect(fin.servicios[0]).toMatchObject({ estado: 'finalizado', minutos_exceso: 0 });
+  });
+
   it('una novedad marca el servicio; lo que tuvo problema no se muestra', () => {
     const novedad = op('novedad.crear', 'n1', { servicio_id: 's1' }, '2026-12-16T15:01:00.000Z');
     expect(aplicarOperaciones(base, [venta, novedad]).servicios[0]!.con_novedad).toBe(true);

@@ -2,10 +2,12 @@
 // Montos, galones, precios y porcentajes viajan como texto decimal (R-05); horas en ISO 8601 con zona.
 import { z } from 'zod';
 
-/** Monto en texto decimal con hasta dos decimales; puede ser negativo (ajustes, base, diferencias). */
-export const Monto = z.string().regex(/^-?\d+(\.\d{1,2})?$/, 'Monto con hasta dos decimales');
-/** Galones con hasta dos decimales, no negativos. */
-export const Galones = z.string().regex(/^\d+(\.\d{1,2})?$/, 'Galones con hasta dos decimales');
+/** Monto en texto decimal con hasta 12 dígitos enteros y 2 decimales (NUMERIC(14,2)); puede ser negativo. */
+export const Monto = z
+  .string()
+  .regex(/^-?\d{1,12}(\.\d{1,2})?$/, 'Monto con hasta 12 dígitos y dos decimales');
+/** Galones con hasta 5 dígitos enteros y 2 decimales, no negativos. */
+export const Galones = z.string().regex(/^\d{1,5}(\.\d{1,2})?$/, 'Galones con hasta dos decimales');
 /** Porcentaje entre 0 y 100 con hasta dos decimales. */
 export const Pct = z
   .string()
@@ -32,7 +34,7 @@ export type ErrorApi = z.infer<typeof ErrorApi>;
 export const TAMANOS_PAGINA = [10, 25, 50] as const;
 /** Parámetros de paginación de los listados: `?pagina=1&tamano=25`. */
 export const ConsultaPaginada = z.object({
-  pagina: z.coerce.number().int().min(1).default(1),
+  pagina: z.coerce.number().int().min(1).max(10_000).default(1),
   tamano: z.coerce
     .number()
     .int()

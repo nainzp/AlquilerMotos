@@ -164,6 +164,8 @@ export const ResumenFinalLiquidacion = z.object({
   pago_planillera: Monto,
   costos_operacion: Monto,
   novedades_con_ajuste: Monto,
+  /** Recargo por medio de pago (datáfono); falta en las versiones guardadas antes del 22-dic-2026. */
+  recargo_medios: Monto.optional(),
   /** RN-15: con el arqueo completo; nulos mientras no lo haya. */
   descuadre_caja: Monto.nullable(),
   total_recaudado: Monto.nullable(),

@@ -13,6 +13,7 @@ import type {
 import { Decimal, aTexto, huella } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
+import { pesos } from '../../comun/pesos.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { arqueoCompleto, hayDescuadre, leerCaja, serviciosConSaldo } from '../caja/lectura-caja.js';
 import { toleranciaDe } from '../caja/caja.service.js';
@@ -55,6 +56,7 @@ export interface Situacion {
   hash: string;
   bloqueantes: PuntoVerificacion[];
   advertencias: PuntoVerificacion[];
+  dispositivos: VerificacionCierre['dispositivos'];
 }
 
 const RESUMEN_VACIO: ResumenFinalLiquidacion = {
@@ -72,6 +74,7 @@ const RESUMEN_VACIO: ResumenFinalLiquidacion = {
   pago_planillera: '0.00',
   costos_operacion: '0.00',
   novedades_con_ajuste: '0.00',
+  recargo_medios: '0.00',
   descuadre_caja: null,
   total_recaudado: null,
   control_caja: null,
@@ -197,7 +200,8 @@ export class VerificacionService {
     }
     // Dispositivos de la jornada con operaciones sin sincronizar (RF-063). Bloquean hasta que lleguen o el
     // jefe de playa los confirme (RF-042); la confirmación cubre el número de pendientes que aceptó.
-    const conPendientes = (await this.dispositivos(jornadaId)).filter((d) => d.pendientes > 0);
+    const dispositivos = await this.dispositivos(jornadaId);
+    const conPendientes = dispositivos.filter((d) => d.pendientes > 0);
     const sinConfirmar = conPendientes.filter(
       (d) => d.pendientes > (d.confirmacion?.pendientes ?? 0),
     );
@@ -306,6 +310,26 @@ export class VerificacionService {
         );
       }
     }
+    // Dron prometido en los contratos frente a lo registrado: el contrato solo lo anota, no lo cobra.
+    const dron = await bd
+      .selectNoFrom([
+        sql<string>`(SELECT coalesce(sum(c.valor_dron), 0)::text FROM alquiler.contrato c
+                      JOIN alquiler.servicio s ON s.id = c.servicio_id
+                     WHERE c.jornada_id = ${jornadaId} AND s.estado <> 'anulado')`.as('contratado'),
+        sql<string>`(SELECT coalesce(sum(r.valor_producido), 0)::text FROM alquiler.registro_dron r
+                     WHERE r.jornada_id = ${jornadaId} AND NOT r.anulado)`.as('registrado'),
+      ])
+      .executeTakeFirstOrThrow();
+    if (new Decimal(dron.contratado).greaterThan(dron.registrado)) {
+      punto(
+        advertencias,
+        'DRON_SIN_REGISTRAR',
+        `Los contratos suman ${pesos(dron.contratado)} de dron y hay ${pesos(dron.registrado)} registrados`,
+        [],
+        '/admin/dron',
+        1,
+      );
+    }
     const corregidas = await bd
       .selectFrom('servicio as s')
       .innerJoin('moto as m', 'm.id', 's.moto_id')
@@ -340,7 +364,16 @@ export class VerificacionService {
       })),
       resumen_final: resumen,
     });
-    return { jornada, calculo, errorCalculo, resumen, hash, bloqueantes, advertencias };
+    return {
+      jornada,
+      calculo,
+      errorCalculo,
+      resumen,
+      hash,
+      bloqueantes,
+      advertencias,
+      dispositivos,
+    };
   }
 
   /**

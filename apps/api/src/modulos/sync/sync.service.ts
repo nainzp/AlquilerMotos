@@ -7,6 +7,7 @@ import { sql } from 'kysely';
 import type { z } from 'zod';
 import {
   AhorroEntrada,
+  AmpliacionServicio,
   ARCHIVO_PENDIENTE,
   DESFASE_MAXIMO_MS,
   GastoEntrada,
@@ -35,6 +36,7 @@ import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { exigirSesionEnDispositivo, sesionDelUsuario } from '../auth/dispositivos.js';
+import { ROLES_PLAYA } from '../auth/pin.service.js';
 import { GasolinaService } from '../gasolina/gasolina.service.js';
 import { GastosService } from '../gastos/gastos.service.js';
 import { jornadaActual } from '../jornadas/jornada-actual.js';
@@ -50,6 +52,7 @@ import { TiempoService } from '../servicios/tiempo.service.js';
 const PERMISO: Record<TipoOperacion, [Modulo, Accion]> = {
   'servicio.crear': ['M07', 'C'],
   'servicio.modificar': ['M07', 'A'],
+  'servicio.ampliar': ['M07', 'C'],
   'pago.crear': ['M08', 'C'],
   'servicio.salida': ['M09', 'C'],
   'servicio.llegada': ['M09', 'C'],
@@ -70,6 +73,7 @@ const EN_JORNADA_ACTUAL: ReadonlySet<TipoOperacion> = new Set([
 export interface OrigenLote {
   ip: string | null;
   userAgent: string | null;
+  dispositivoSecreto?: string | null;
 }
 
 interface Hecho {
@@ -132,7 +136,12 @@ export class SyncService {
   ): Promise<ResultadoOperacion[]> {
     await exigirSesionEnDispositivo(
       this.base,
-      { sesionId: quienEnvia.sesionId, usuarioId: quienEnvia.id, userAgent: origen.userAgent },
+      {
+        sesionId: quienEnvia.sesionId,
+        usuarioId: quienEnvia.id,
+        userAgent: origen.userAgent,
+        dispositivoSecreto: origen.dispositivoSecreto,
+      },
       lote.dispositivo_id,
     );
     const resultados: ResultadoOperacion[] = [];
@@ -278,19 +287,20 @@ export class SyncService {
       .execute();
   }
 
-  /** Quien hizo la operación: activo y con una sesión en ese dispositivo. */
+  /** Quien hizo la operación: activo, de rol de playa y con sesión válida en ese dispositivo. */
   private async usuarioDe(id: string, dispositivoId: string): Promise<UsuarioSesion> {
     const u = await this.base
       .selectFrom('usuario as u')
       .leftJoin('empleado as e', 'e.usuario_id', 'u.id')
-      .select(['u.id', 'u.rol', 'u.activo', 'e.id as empleado_id'])
+      .select(['u.id', 'u.rol', 'u.activo', 'u.debe_cambiar_clave', 'e.id as empleado_id'])
       .where('u.id', '=', id)
       .executeTakeFirst();
-    const sesionId = u?.activo ? await sesionDelUsuario(this.base, id, dispositivoId) : null;
+    const permitido = !!u && u.activo && !u.debe_cambiar_clave && ROLES_PLAYA.includes(u.rol);
+    const sesionId = permitido ? await sesionDelUsuario(this.base, id, dispositivoId) : null;
     if (!u || !sesionId) {
       throw new ErrorAcceso(
         'SIN_PERMISO',
-        'Quien hizo la operación no tiene una sesión en este dispositivo',
+        'Quien hizo la operación no tiene una sesión válida en este dispositivo',
       );
     }
     return { id: u.id, rol: u.rol, empleadoId: u.empleado_id, duenoId: null, sesionId };
@@ -330,6 +340,8 @@ export class SyncService {
       }
       case 'servicio.modificar':
         return this.modificar(op, ctx, carga.datos);
+      case 'servicio.ampliar':
+        return this.ampliar(op, ctx, carga.datos);
       case 'servicio.salida':
         return this.marcar(op, ctx, 'salida', () =>
           this.tiempo.salida(usuario, alcance, op.entidad_id, carga.datos, reloj),
@@ -395,6 +407,8 @@ export class SyncService {
         return { tipo, datos: mismoId(leer(ServicioEntrada)) } as const;
       case 'servicio.modificar':
         return { tipo, datos: leer(ServicioCambios) } as const;
+      case 'servicio.ampliar':
+        return { tipo, datos: leer(AmpliacionServicio) } as const;
       case 'pago.crear':
         return { tipo, datos: mismoId(leer(PagoEntrada)) } as const;
       case 'servicio.salida':
@@ -534,6 +548,19 @@ export class SyncService {
       .limit(1)
       .executeTakeFirst();
     return !!r;
+  }
+
+  /** Ampliación ya aplicada: la versión avanzó y el servicio tiene esos minutos. */
+  private async ampliar(op: OperacionSync, ctx: Contexto, a: AmpliacionServicio): Promise<Hecho> {
+    const s = await this.lectura.obtener(op.entidad_id);
+    if (
+      s.version > a.version &&
+      s.minutos_adicionales === a.minutos_adicionales &&
+      (await this.hizoElCambio(op.entidad_id, ctx))
+    ) {
+      return { entidad: s, duplicada: true };
+    }
+    return { entidad: await this.servicios.ampliar(ctx.usuario, ctx.alcance, op.entidad_id, a) };
   }
 
   /** Modificación ya aplicada: la versión avanzó y el servicio quedó como pide la operación. */

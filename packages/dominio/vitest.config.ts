@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'dominio',
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    passWithNoTests: true,
+    passWithNoTests: false,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

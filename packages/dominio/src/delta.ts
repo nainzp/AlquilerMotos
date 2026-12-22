@@ -3,7 +3,16 @@ import { Decimal, aTexto } from './decimal.js';
 import type { LineaBeneficiario } from './liquidacion-jornada.js';
 
 function clave(l: LineaBeneficiario): string {
-  return [l.tipo, l.duenoId, l.empleadoId, l.motoId, l.operadorNombre].join('|');
+  const modoDron =
+    l.tipo === 'operador_dron' ? (l.estadoTransferencia === 'no_aplica' ? 'operador' : 'caja') : '';
+  return JSON.stringify([
+    l.tipo,
+    l.duenoId ?? null,
+    l.empleadoId ?? null,
+    l.motoId ?? null,
+    l.operadorNombre ?? null,
+    modoDron,
+  ]);
 }
 
 /**

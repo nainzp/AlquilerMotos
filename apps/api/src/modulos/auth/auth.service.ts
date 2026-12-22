@@ -25,6 +25,7 @@ export interface Origen {
   ip?: string | null;
   userAgent?: string | null;
   dispositivoId?: string | null;
+  dispositivoSecreto?: string | null;
 }
 
 export interface ResultadoIngreso {
@@ -32,6 +33,7 @@ export interface ResultadoIngreso {
   expiraEn: Date;
   renovacion: { token: string; expiraEn: Date };
   usuario: { id: string; nombre: string; rol: Rol; debe_cambiar_clave: boolean };
+  dispositivoSecreto?: string;
 }
 
 @Injectable()
@@ -127,12 +129,13 @@ export class AuthService {
         usuarioId: usuario?.id ?? null,
       });
       if (usuario) {
-        const intentos = usuario.intentos_fallidos + 1;
-        const bloquear = intentos >= MAX_FALLOS;
+        // Conteo basado en la ventana de 15 min: evita falsos bloqueos por intentos antiguos y lost updates.
+        const fallosVentana = await this.fallosRecientes(nombreUsuario);
+        const bloquear = fallosVentana >= MAX_FALLOS;
         await this.bd
           .updateTable('usuario')
           .set({
-            intentos_fallidos: bloquear ? 0 : intentos,
+            intentos_fallidos: bloquear ? 0 : fallosVentana,
             bloqueado_hasta: bloquear ? new Date(Date.now() + BLOQUEO_MS) : usuario.bloqueado_hasta,
           })
           .where('id', '=', usuario.id)
@@ -157,6 +160,7 @@ export class AuthService {
       usuarioId: usuario.id,
       rol: usuario.rol,
       dispositivoId: origen.dispositivoId,
+      dispositivoSecreto: origen.dispositivoSecreto,
       ip: origen.ip,
       userAgent: origen.userAgent,
     });
@@ -177,6 +181,9 @@ export class AuthService {
         rol: usuario.rol,
         debe_cambiar_clave: usuario.debe_cambiar_clave,
       },
+      ...(renovacion.dispositivoSecreto
+        ? { dispositivoSecreto: renovacion.dispositivoSecreto }
+        : {}),
     };
   }
 
@@ -275,16 +282,29 @@ export class AuthService {
         eb.selectFrom('sesion').select('dispositivo_id').where('id', '=', usuario.sesionId),
       )
       .execute();
-    await this.tokens.revocarFamiliaDe(usuario.sesionId);
+    await this.tokens.revocarFamiliaDe(usuario.sesionId, 'salir');
   }
 
-  async cambiarClave(usuario: UsuarioSesion, actual: string, nueva: string): Promise<void> {
+  async cambiarClave(
+    usuario: UsuarioSesion,
+    actual: string,
+    nueva: string,
+    origen: Pick<Origen, 'ip' | 'userAgent'> = {},
+  ): Promise<void> {
     const fila = await this.bd
       .selectFrom('usuario')
-      .select('password_hash')
+      .select(['usuario', 'password_hash'])
       .where('id', '=', usuario.id)
       .executeTakeFirstOrThrow();
     if (!(await this.contrasenas.verificar(fila.password_hash, actual))) {
+      await registrarEventoSeguridad(this.bd, {
+        tipo: 'login_fallido',
+        usuarioId: usuario.id,
+        usuarioIntentado: String(fila.usuario),
+        ip: origen.ip ?? null,
+        userAgent: origen.userAgent ?? null,
+        detalle: { motivo: 'cambiar_clave' },
+      });
       throw new ErrorNegocio(
         422,
         'CONTRASENA_ACTUAL_INCORRECTA',
@@ -309,6 +329,15 @@ export class AuthService {
       })
       .where('id', '=', usuario.id)
       .execute();
+    // OWASP ASVS: revocar las demás sesiones activas al cambiar la contraseña.
+    await this.tokens.revocarOtras(usuario.id, usuario.sesionId, 'seguridad', this.unidad.bd);
+    await registrarEventoSeguridad(this.unidad.bd, {
+      tipo: 'cambio_clave',
+      usuarioId: usuario.id,
+      usuarioIntentado: String(fila.usuario),
+      ip: origen.ip ?? null,
+      userAgent: origen.userAgent ?? null,
+    });
   }
 
   async yo(usuario: UsuarioSesion) {

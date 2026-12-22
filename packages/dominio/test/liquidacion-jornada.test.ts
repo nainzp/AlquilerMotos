@@ -58,6 +58,7 @@ describe('liquidarJornada', () => {
       costosOperacion: '157000.00',
       novedadesConAjuste: '0.00',
       descuadreCaja: '0.00',
+      recargoMedios: '0.00',
       totalRecaudado: '947000.00',
       controlCaja: true,
     });
@@ -221,7 +222,8 @@ describe('liquidarJornada', () => {
     ).toEqual(['moto-esc2', 'moto-mel1']);
   });
 
-  it('un dron que no entra a la caja no genera transferencia al operador (RN-10)', () => {
+  it('un dron que no entra a la caja no genera transferencia al operador pero su parte empresa sí entra a caja (RN-10)', () => {
+    // Vendido $672.000 + parte empresa del dron $75.000 (25 % de $300.000) − egresos $25.000 = $722.000.
     const r = liquidarJornada({
       ...EJEMPLO_2,
       drones: [
@@ -232,7 +234,7 @@ describe('liquidarJornada', () => {
           pctEmpresa: '25',
         },
       ],
-      caja: { esperado: '647000', contado: '647000', egresos: '25000' },
+      caja: { esperado: '722000', contado: '722000', egresos: '25000' },
     });
     const operador = r.beneficiarios.find((l) => l.tipo === 'operador_dron');
     expect(operador).toMatchObject({ valor: '225000.00', estadoTransferencia: 'no_aplica' });
@@ -273,4 +275,16 @@ describe('liquidarJornada', () => {
     expect(liquidarJornada(EJEMPLO_3).hashCalculo).toBe(liquidarJornada(EJEMPLO_3).hashCalculo);
     expect(liquidarJornada(EJEMPLO_3).hashCalculo).not.toBe(liquidarJornada(EJEMPLO_2).hashCalculo);
   });
+});
+
+it('el recargo del datáfono entra al control de caja y no cambia a ningún beneficiario', () => {
+  const caja = { contado: '956600', esperado: '956600', egresos: '25000' };
+  const sin = liquidarJornada(EJEMPLO_3);
+  const con = liquidarJornada({ ...EJEMPLO_3, recargos: '9600', caja });
+  expect(con.resumenFinal).toMatchObject({
+    recargoMedios: '9600.00',
+    totalRecaudado: '956600.00',
+    controlCaja: true,
+  });
+  expect(con.beneficiarios).toEqual(sin.beneficiarios);
 });

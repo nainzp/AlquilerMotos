@@ -9,6 +9,7 @@ import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import { exigirAlcanceDe } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
+import { EmpresaService } from '../empresa/empresa.service.js';
 import { ALMACEN, type AlmacenObjetos } from '../../infra/almacen.js';
 import { clavePdf } from '../cierre/pdf-claves.js';
 import { fechaCorta } from './hojas.js';
@@ -30,6 +31,7 @@ export class EnlaceDuenoService {
     private readonly pdf: PdfCierreService,
     @Inject(ALMACEN) private readonly almacen: AlmacenObjetos,
     @Inject(CONFIG) private readonly config: Configuracion,
+    private readonly empresa: EmpresaService,
   ) {}
 
   async crear(usuario: UsuarioSesion, jornadaId: string, duenoId: string): Promise<EnlaceDueno> {
@@ -59,7 +61,7 @@ export class EnlaceDuenoService {
       }:`,
       url,
       `El enlace funciona hasta el ${fechaCorta(fechaLocal(this.config.TZ_NEGOCIO, vence))}.`,
-      'Malibú Sky',
+      (await this.empresa.marca()).nombre,
     ].join('\n');
     const telefono = celular(dueno.telefono);
     return {

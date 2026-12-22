@@ -102,7 +102,7 @@ export class DuenoService {
         ingreso_dueno: suma(cerrados, 'ingreso_dueno'),
         transferido: suma(transferidos, 'ingreso_dueno'),
         pendiente: suma(
-          cerrados.filter((d) => d.transferencia !== 'transferido'),
+          cerrados.filter((d) => d.transferencia === 'pendiente'),
           'ingreso_dueno',
         ),
       },

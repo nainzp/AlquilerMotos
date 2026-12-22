@@ -8,6 +8,7 @@ import {
   UrlArchivoRespuesta,
   Uuid,
 } from '@malibu/contratos';
+import { SinUnidadDeTrabajo, contextoDePeticion } from '../../bd/unidad-trabajo.js';
 import { SoloSesion } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
@@ -31,12 +32,13 @@ export class ArchivosController {
 
   @Post(':id/confirmar')
   @HttpCode(200)
+  @SinUnidadDeTrabajo()
   @Respuesta(ArchivoConfirmado)
   confirmar(
     @Param('id', new ValidacionZod(Uuid)) id: string,
     @Req() req: PeticionConSesion,
   ): Promise<ArchivoConfirmado> {
-    return this.archivos.confirmar(req.usuario as UsuarioSesion, id);
+    return this.archivos.confirmar(req.usuario as UsuarioSesion, id, contextoDePeticion(req));
   }
 
   @Get(':id/url')

@@ -1,7 +1,7 @@
 // T116 · Miniatura de un archivo privado (foto, recibo o soporte) con visor a pantalla completa. Pide la
 // URL firmada de 10 minutos solo al mostrarse (contracts/api-rest.md §10).
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { UrlArchivoRespuesta } from '@malibu/contratos';
 import { api } from '../api/cliente.js';
 import { Icono } from './Icono.js';
@@ -20,6 +20,12 @@ export function MiniaturaArchivo({ id, etiqueta }: { id: string; etiqueta: strin
   const [abierto, setAbierto] = useState(false);
   const url = useUrlArchivo(id);
   const fuente = url.data?.url_get;
+  useEffect(() => {
+    if (!abierto) return;
+    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && setAbierto(false);
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [abierto]);
   return (
     <>
       <button
@@ -54,7 +60,12 @@ export function MiniaturaArchivo({ id, etiqueta }: { id: string; etiqueta: strin
             <Icono nombre="close" />
           </button>
           {fuente ? (
-            <img src={fuente} alt={etiqueta} className="max-h-full max-w-full rounded-lg" />
+            <img
+              src={fuente}
+              alt={etiqueta}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-full max-w-full rounded-lg"
+            />
           ) : (
             <p className="text-white">Cargando…</p>
           )}

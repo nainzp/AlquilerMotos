@@ -12,8 +12,8 @@
 | Cliente | Malibú Sky — alquiler de embarcaciones |
 | Autor | Nain Zuñiga, especialista en Ingeniería de Software |
 | Estándar de referencia | IEEE 830-1998 e ISO/IEC/IEEE 29148:2018 |
-| Versión | 1.4 (borrador para validación) |
-| Fecha | 7 de diciembre de 2026 |
+| Versión | 1.5 (borrador para validación) |
+| Fecha | 22 de diciembre de 2026 |
 | Estado | En revisión. Los puntos P-A a P-L están resueltos (sección 2.8). Quedan dos detalles abiertos que no bloquean la construcción (2.8.2). |
 
 ### 0.1 Historial de versiones
@@ -25,6 +25,7 @@
 | 1.2 | 2026-12-07 | Nain Zuñiga | Corrección del cliente a P-B: el 10 % de mantenimiento lo asume el motorista y se descuenta de su 20 %; el ingreso del dueño vuelve a ser base − motorista. Respuestas a P-G (el dinero del dron entra a la caja) y P-H (la pérdida la asume el ingreso del dueño). Se recalculan ejemplos y casos de prueba. |
 | 1.3 | 2026-12-07 | Nain Zuñiga | Decisiones de diseño confirmadas al planear la implementación (`specs/001-gestion-alquiler-motos/research.md`, D-2 y D-10). D-2: en la reapertura los servicios «liquidado» vuelven a «finalizado» (RN-16, RF-038 y orden de la reapertura en 6.4, que ahora cambia el estado de la jornada antes de tocar firmas, liquidaciones y servicios). D-10: la secretaria ya no anula cobros por sí sola; necesita la autorización de un administrador (matriz 3.3, M08). |
 | 1.4 | 2026-12-07 | Nain Zuñiga | Incorpora las respuestas del cliente a P-I a P-L (F-7). P-I: cada 60 minutos completos contratados se cobran como otro bloque de $400.000 (`tarifa.repite_bloque_60 = true`). P-J: se confirman la hora incompleta como completa y los minutos cobrados. P-K: el fondo de mantenimiento es una bolsa común de la flota (S-07, RF-035, vistas); si no alcanza para una reparación, la diferencia la asume el ingreso del dueño. P-L: la empresa retiene el ahorro voluntario de la transferencia del motorista y lo entrega a solicitud, con un día de anticipación (parámetro `motorista.retiene_ahorro`, tipo de beneficiario `ahorro_motorista`, RF-064, RF-066 nuevo, RN-15, RN-23, RN-24). Decisión del 7-dic-2026: el registro de solicitudes y entregas del ahorro (RF-066) queda fuera del alcance y se cotiza aparte (1.2). |
+| 1.5 | 2026-12-22 | Nain Zuñiga | Incorpora el pedido del cliente del 22-dic-2026 (F-8): contrato firmado al registrar el alquiler, con PDF en curso y cerrado (RF-067), ampliación del tiempo en el mismo contrato (RF-068) y recargo del 8 % en el datáfono, fuera del reparto (RF-069, RN-25). Cambia el ejemplo 3 de caja y agrega CP-26 a CP-28. |
 
 ### 0.2 Fuentes
 
@@ -37,8 +38,9 @@
 | F-5 | Lineamientos de plataforma y sistema de diseño entregados por el autor | Este documento, sección 7 |
 | F-6 | Respuestas del cliente a las dudas de interpretación A–H (P-A a P-H), con su corrección de B, 7-dic-2026 | Comunicadas al autor; transcritas en el Anexo B y en `CLAUDE.md` |
 | F-7 | Respuestas del cliente a las preguntas pendientes P-I a P-L, 7-dic-2026 | `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf` |
+| F-8 | Pedido del cliente del 22-dic-2026 (contrato, ampliación y recargo) y foto del contrato de papel | Comunicado al autor; la foto tiene datos de un cliente real y no se guarda en el repositorio |
 
-**Prelación.** Cuando dos fuentes difieran, rige en este orden: F-7, F-6 y F-4 (reglas de cálculo del cliente; F-7 y F-6 precisan a F-4), este SRS, F-2 (alcance comercial), F-1, F-3. El ejemplo de liquidación de F-2 y F-3 (motorista de $160.000 sobre una venta de $1.000.000) **queda sustituido** por las fórmulas de F-4 (sección 5).
+**Prelación.** Cuando dos fuentes difieran, rige en este orden: F-8, F-7, F-6 y F-4 (reglas de cálculo del cliente; F-7 y F-6 precisan a F-4), este SRS, F-2 (alcance comercial), F-1, F-3. El ejemplo de liquidación de F-2 y F-3 (motorista de $160.000 sobre una venta de $1.000.000) **queda sustituido** por las fórmulas de F-4 (sección 5).
 
 ### 0.3 Aprobaciones
 
@@ -596,6 +598,33 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   - La nueva moto debe estar disponible.
 - **Criterios de aceptación:**
   - *Dado* un servicio pagado de 15 minutos ($120.000), *cuando* el cliente cambia al plan de 60 minutos, *entonces* el servicio vuelve a «vendido» con saldo de $280.000 hasta cobrar la diferencia.
+
+#### RF-067 · Contrato de alquiler firmado
+- **Prioridad:** Alta · **Roles:** quien registra ventas (M07 C): VEN (p), PLA, JP, SEC, ADM; el texto lo cambia ADM (M01) · **Tablas:** `contrato`, `contrato_persona`, `contrato_plantilla` · **Pantallas:** M-04, M-06, O-05, O-21
+- **Descripción:** Al registrar el alquiler se diligencia el contrato: datos de quien contrata (nombre, documento, celular, dirección, ciudad, hospedaje) y de hasta dos acompañantes (nombre, edad, documento, celular), si se usará el dron (Sí/No) y su valor, el tiempo y el valor contratados. El cliente lee el texto en la pantalla y firma dibujando con el dedo. La venta y el contrato se guardan juntos, con número consecutivo.
+- **Validaciones:**
+  - Con el parámetro `contrato.obligatorio` en verdadero, no se registra la venta sin contrato.
+  - Quien contrata es mayor de edad y firma; el acompañante adulto firma; el menor puede ir sin firma.
+  - Con dron, el valor es mayor que cero. Queda anotado: el cobro se hace con el registro del dron (RF-030), y el cierre advierte si no existe.
+  - Si cambian la moto, el tiempo, el valor o el dron antes de guardar, se firma de nuevo. Lo guardado no se edita ni se borra; queda la huella SHA-256.
+  - El tiempo total (contratado más exceso cobrado) se pone al registrar la llegada: el contrato pasa de «en curso» a «cerrado». Una venta anulada deja el contrato «anulado».
+  - El PDF se genera al pedirlo y no se guarda. Los datos y las firmas se borran con la anonimización de los 24 meses (RNF-17).
+- **Criterios de aceptación:**
+  - *Dado* un alquiler de 15 minutos ampliado a 30, *cuando* se registra la llegada a tiempo, *entonces* el contrato cerrado muestra 15 minutos iniciales y 30 de tiempo total.
+
+#### RF-068 · Ampliar el tiempo contratado
+- **Prioridad:** Alta · **Roles:** quien registra ventas · **Tablas:** `servicio` · **Pantallas:** M-06, O-05
+- **Descripción:** Sumar minutos a un servicio vendido, pagado o en el agua, antes de registrar la llegada. Los minutos se cobran con la tarifa de la venta (RN-01) y quedan como saldo. El cronómetro y las alertas usan el tiempo nuevo. Funciona sin conexión.
+- **Validaciones:**
+  - Solo suma minutos, hasta 480 adicionales. Con la llegada registrada, se hace otro alquiler con su contrato.
+- **Criterios de aceptación:**
+  - *Dado* un servicio de 15 minutos pagado y en el agua, *cuando* se amplía 15 minutos, *entonces* queda en 30 minutos, con valor de $240.000 y saldo de $120.000.
+
+#### RF-069 · Recargo por medio de pago
+- **Prioridad:** Alta · **Roles:** los de RF-012; el porcentaje lo cambia ADM · **Tablas:** `medio_pago`, `pago` · **Pantallas:** M-05, O-05, O-08, O-09, O-16
+- **Descripción:** Cada medio de pago tiene un recargo en porcentaje: 8 % en el datáfono y 0 % en los demás. Al cobrar, el Sistema muestra el recargo y el total que se marca en el datáfono (RN-25).
+- **Criterios de aceptación:**
+  - *Dado* un saldo de $120.000, *cuando* se paga con datáfono, *entonces* se cobran $129.600, el saldo queda en $0 y la venta sigue en $120.000.
 
 ### 4.4 Cronómetro y control en el agua
 
@@ -1302,10 +1331,12 @@ DIF_GASOLINA    = Σ G(m) − COSTO_REAL_GAS              (≈ GAL × (PF − PR
 **RN-13 · Esperado por medio de pago.** Para cada medio *p* en la jornada *j*:
 
 ```
-ESPERADO(p) = Σ pagos no anulados con medio p           (servicios y dron)
+ESPERADO(p) = Σ (pago + recargo) no anulados con medio p (servicios y dron; RN-25)
             − Σ gastos no anulados pagados con medio p
             − Σ compras de gasolina no anuladas pagadas con medio p
 ```
+
+**RN-25 · Recargo por medio de pago (F-8).** `RECARGO = valor pagado con el medio × recargo del medio` (8 % en el datáfono), redondeado al peso. Se cobra encima del valor y entra a la caja de ese medio, pero no abona al saldo, no es venta y no entra en la base de la empresa, del dueño ni del motorista. En un pago mixto se aplica solo a la parte pagada con el medio. El resumen final lo muestra aparte.
 
 **RN-14 · Diferencia y descuadre.**
 
@@ -1459,8 +1490,8 @@ La «novedad» no es un estado: un servicio tiene novedades asociadas y se muest
 |---|---|---|---|---|---|
 | Efectivo | 250.000 + 120.000 + 32.000 + 300.000 = 702.000 | 15.000 + 10.000 = 25.000 | $677.000 | $677.000 | $0 |
 | Nequi | 150.000 | — | $150.000 | $150.000 | $0 |
-| Datáfono | 120.000 | — | $120.000 | $120.000 | $0 |
-| **Total** | **$972.000** | **$25.000** | **$947.000** | **$947.000** | **$0** |
+| Datáfono | 120.000 + 9.600 de recargo = 129.600 | — | $129.600 | $129.600 | $0 |
+| **Total** | **$981.600** | **$25.000** | **$956.600** | **$956.600** | **$0** |
 
 Pagos del ejemplo: el servicio 1 se pagó con $250.000 en efectivo y $150.000 por Nequi; el servicio 2, con datáfono; el servicio 3, en efectivo, plan y exceso.
 
@@ -2172,6 +2203,8 @@ CREATE TABLE auditoria.evento_seguridad (
 );
 ```
 
+> Las tablas `contrato`, `contrato_persona` y `contrato_plantilla` y las columnas `medio_pago.recargo_pct`, `pago.recargo_pct`, `pago.recargo` y `cierre_caja.total_recargos` (v1.5) están definidas en `db/migraciones/20261222000100_contrato_recargo.sql`.
+
 ### 6.4 Triggers de auditoría, bloqueo e integridad
 
 ```sql
@@ -2605,6 +2638,8 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | O-17 | Usuarios | Tabla: Usuario, Nombre, Rol, Vínculo (empleado o dueño), Último acceso, Estado, Acciones (editar, restablecer contraseña, cerrar sesiones, inactivar o desbloquear). |
 | O-18 | Auditoría | **Filtros**: rango, usuario, tabla, acción, identificador. **Columnas**: Fecha y hora, Usuario, Dispositivo, IP, Tabla, Registro, Acción, Motivo, Ver cambios (modal con la diferencia antes y después resaltada). Pestaña de eventos de seguridad. Exportar a Excel. |
 | O-19 | Jornadas | Historial: Fecha, Estado, Servicios, Vendido, Caja, Versión, Cerrada por, Acciones (ver, PDF, reabrir con modal de motivo y contraseña). |
+| O-20 | Empresa y marca | Nombre comercial, datos legales, contacto y logo. Edita ADM; consultan SEC y JP. |
+| O-21 | Contrato | Texto del contrato (título, condiciones, declaración e instrucciones). Edita ADM; cada cambio es una versión nueva y lo firmado conserva la suya. |
 
 ### 7.5 Inventario de pantallas — Móvil (playa)
 
@@ -2828,6 +2863,9 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | CP-23 | Tarifa con minutos adicionales | Vender 15, 30, 60, 90 y 120 minutos; bloque de 15 con 40 adicionales; servicio de 15 min que regresa a los 60 | $120.000; $240.000; $400.000; $640.000; $800.000 (con `tarifa.repite_bloque_60 = false`, $880.000); sugerencia del bloque de 60 al pedir 55 min; $480.000 |
 | CP-24 | Precio fijo y diferencia de gasolina | Tanqueos de 28 galones; compra de 30 galones por $495.000; confirmar el precio sugerido; luego corregirlo a $18.000 con motivo | Gasolina cargada a las motos $490.000; precio sugerido $16.500; diferencia $28.000 en la línea «diferencia_gasolina»; con $18.000, diferencia −$14.000; sin precio real, «Iniciar cierre» deshabilitado |
 | CP-25 | Ahorro y firma del motorista | Motorista con comisión $67.520 (neto $60.768) registra ahorro $10.000 y firma con PIN; después se corrige un gasto de su moto | La línea del motorista baja a $50.768 y hay una línea «ahorro_motorista» de $10.000; «Ahorro empleados» $10.000; la firma se invalida y el cierre muestra la advertencia sin bloquearse |
+| CP-26 | Contrato firmado | Vender con contrato, un acompañante menor y dron de $150.000; intentar vender sin firma | Contrato numerado y «en curso»; valor de la moto sin cambio; sin firma no hay venta |
+| CP-27 | Ampliación y contrato cerrado | 15 minutos pagados, en el agua; ampliar 15; cobrar y registrar la llegada | 30 minutos, $240.000; contrato «cerrado» con tiempo total de 30 minutos |
+| CP-28 | Recargo del datáfono | Pago mixto: $70.000 en efectivo y $50.000 con datáfono | Recargo de $4.000 solo en el datáfono; saldo $0; liquidación igual que sin recargo |
 
 ### 10.3 Criterios de salida a producción
 
@@ -2851,7 +2889,7 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 |---|---|---|---|---|---|
 | Flota y dueños | RF-001 a RF-005 | — | `dueno`, `moto`, `empleado` | O-12 a O-14, D-01 | CP-16 |
 | Apertura de jornada | RF-006, RF-007 | RN-17, RN-21 | `jornada`, `jornada_moto`, `parametro` | M-03, M-02 | CP-19 |
-| Alquileres y cobros | RF-010 a RF-016 | RN-01, RN-03, RN-04, RN-16, RN-18 | `servicio`, `pago`, `plan_tarifa` | M-04, M-05, O-04, O-05 | CP-08, CP-10, CP-23 |
+| Alquileres y cobros | RF-010 a RF-016, RF-067 a RF-069 | RN-01, RN-03, RN-04, RN-16, RN-18, RN-25 | `servicio`, `pago`, `plan_tarifa`, `contrato`, `contrato_persona`, `contrato_plantilla` | M-04, M-05, M-06, O-04, O-05, O-21 | CP-08, CP-10, CP-23, CP-26 a CP-28 |
 | Cronómetro | RF-017 a RF-022 | RN-02 | `servicio`, `jornada_moto` | M-02, M-06, O-03 | CP-04, CP-09, CP-13 |
 | Gasolina | RF-023 a RF-025 | RN-08, RN-12 | `tanqueo`, `compra_gasolina`, `jornada` (precio real) | M-07, O-06 | CP-02, CP-24 |
 | Gastos y novedades | RF-026, RF-028, RF-029 | RN-04, RN-08 | `gasto`, `novedad`, `archivo` | M-08, M-09, O-07 | CP-12, CP-15 |
@@ -2863,7 +2901,7 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Usuarios y auditoría | RF-057 a RF-061 | — | `usuario`, `sesion`, `auditoria.*` | O-01, O-17, O-18, M-01 | CP-15, CP-16, CP-21 |
 | Sincronización | RF-062, RF-063 | — | `dispositivo`, `operacion_sync` | M-10, O-10 | CP-12, CP-13 |
 
-## Anexo B. Resumen de decisiones del cliente incorporadas (F-4, F-6 y F-7)
+## Anexo B. Resumen de decisiones del cliente incorporadas (F-4, F-6, F-7 y F-8)
 
 | Tema | Decisión | Fuente | Dónde se aplica |
 |---|---|---|---|
@@ -2881,4 +2919,6 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Asignación de costos | Los costos se cargan de manera individual a cada moto | F-6, F | S-06, RN-08 |
 | Periodicidad de pago | Diario, por transferencia, desde el 7-dic-2026 | F-4, R7 | RF-037 |
 | Facturación electrónica | No se requiere al inicio | F-4, R8 | 1.2 (fuera del alcance) |
+| Contrato | Se diligencia y firma al registrar el alquiler; anota el dron y su valor; el tiempo total se pone al devolver la moto | F-8 | RF-067, RF-068 |
+| Pago con datáfono | Se cobra un 8 % adicional, que no se suma a los ingresos de los motoristas. Interpretación propia, por confirmar: tampoco a los de la empresa ni los dueños | F-8 | RF-069, RN-25 |
 

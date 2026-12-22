@@ -261,14 +261,14 @@ describe('cadena de firmas (RF-043, CP-17)', () => {
         await arqueo(e, sec, jornadaId, m, {
           efectivo: '677000',
           nequi: '150000',
-          datafono: '120000',
+          datafono: '129600',
         })
       ).status,
     ).toBe(200);
     expect((await estado()).estado).toBe('revisada');
     const v = await verificacion(sec);
     expect(v.acciones.firmar).toBe('conciliacion');
-    expect(v.resumen_final).toMatchObject({ control_caja: true, total_recaudado: '947000.00' });
+    expect(v.resumen_final).toMatchObject({ control_caja: true, total_recaudado: '956600.00' });
     const r = await firmar(sec, 'conciliacion');
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.estado).toBe('conciliada');

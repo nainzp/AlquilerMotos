@@ -9,6 +9,7 @@ import { OrigenDeclarado } from './servicios.js';
 export const TipoOperacion = z.enum([
   'servicio.crear',
   'servicio.modificar',
+  'servicio.ampliar',
   'pago.crear',
   'servicio.salida',
   'servicio.llegada',

@@ -1,5 +1,5 @@
 // T152 · Avisos de la operación sin señal: lo que está pendiente de sincronizar y lo que exige conexión.
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { useEnLinea } from '../../comun/conexion.js';
 

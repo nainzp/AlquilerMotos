@@ -93,6 +93,14 @@ export async function desactivarPush(usuarioId: string): Promise<void> {
   await suscripcion.unsubscribe();
 }
 
+/** Al cerrar sesión: retira la suscripción local del navegador sin depender de la red. */
+export async function desuscribirPushLocal(): Promise<void> {
+  if (!admitePush()) return;
+  const registro = await navigator.serviceWorker.getRegistration();
+  const suscripcion = await registro?.pushManager.getSubscription();
+  await suscripcion?.unsubscribe();
+}
+
 /** Al ingresar: repone la suscripción de quien la tenía activa (el cierre de sesión la retira). */
 export async function reponerPush(usuarioId: string, rol: Rol): Promise<void> {
   if (!ROLES_PUSH.includes(rol) || !quierePush(usuarioId) || !admitePush()) return;

@@ -8,7 +8,16 @@ import type {
   LiquidacionMoto,
 } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
-import { cop, documento, esc, fechaHora, fechaLarga, hora } from './comun.js';
+import {
+  bloqueMarca,
+  cop,
+  documento,
+  esc,
+  fechaHora,
+  fechaLarga,
+  hora,
+  type MarcaDocumento,
+} from './comun.js';
 
 export interface ServicioPdf {
   moto: string;
@@ -47,6 +56,9 @@ export interface DatosCierrePdf {
   firmas: FirmaCierre[];
   hash: string;
   generado_en: Date;
+  pct_mantenimiento?: string;
+  /** Empresa (O-20); sin ella, la marca predeterminada. */
+  marca?: MarcaDocumento;
 }
 
 const ETAPAS: { etapa: FirmaCierre['etapa']; titulo: string }[] = [
@@ -55,7 +67,7 @@ const ETAPAS: { etapa: FirmaCierre['etapa']; titulo: string }[] = [
   { etapa: 'aprobacion', titulo: 'Administrador · aprobación' },
 ];
 
-const COLUMNAS: [keyof LiquidacionMoto, string][] = [
+const columnasDe = (pctMant: string): [keyof LiquidacionMoto, string][] => [
   ['valor_venta', 'Venta'],
   ['ingreso_empresa', 'Empresa'],
   ['neto', 'Neto'],
@@ -65,16 +77,22 @@ const COLUMNAS: [keyof LiquidacionMoto, string][] = [
   ['almuerzo', 'Almuerzo'],
   ['base_calculo', 'Base'],
   ['motorista', 'Motorista'],
-  ['mantenimiento', 'Mant. 10 %'],
+  ['mantenimiento', `Mant. ${pctMant} %`],
   ['ingreso_dueno', 'Dueño'],
 ];
 
 const suma = (xs: string[]) => aTexto(xs.reduce((t, x) => t.plus(x), new Decimal(0)));
 
-export function cabecera(titulo: string, fecha: string, version: number, extra = ''): string {
+export function cabecera(
+  titulo: string,
+  fecha: string,
+  version: number,
+  extra = '',
+  marca?: MarcaDocumento,
+): string {
   return `<div class="cabecera"><div><h1>${esc(titulo)}</h1>
 <div class="sub">${esc(fechaLarga(fecha))} · liquidación definitiva v${version}${extra}</div></div>
-<div class="marca">Malibú Sky<br><span class="sub">Alquiler de motos acuáticas</span></div></div>`;
+${bloqueMarca(marca)}</div>`;
 }
 
 export function bloqueFirmas(firmas: FirmaCierre[], hash: string, zona: string): string {
@@ -96,6 +114,8 @@ export function plantillaCierre(d: DatosCierrePdf): string {
   const l = d.liquidacion;
   const motos = l.por_moto;
   const r = l.resumen_final;
+  const pctMant = String(d.pct_mantenimiento ?? '10').replace(/\.00$/, '');
+  const COLUMNAS = columnasDe(pctMant);
 
   const filasMoto = motos
     .map(
@@ -169,13 +189,14 @@ export function plantillaCierre(d: DatosCierrePdf): string {
         ['Ingreso empresa (dron)', r.ingreso_empresa_dron],
         ['Diferencia gasolina', r.diferencia_gasolina],
         ['Comisión motoristas', r.comision_motoristas],
-        ['Fondo de mantenimiento 10 %', r.fondo_mantenimiento],
+        [`Fondo de mantenimiento ${pctMant} %`, r.fondo_mantenimiento],
         ['Pago neto motoristas', r.pago_neto_motoristas],
         ['Ahorro empleados', r.ahorro_empleados],
         ['Transferencia a motoristas', r.transferencia_motoristas],
         ['Pago planillera', r.pago_planillera],
         ['Costos de operación', r.costos_operacion],
         ['Novedades con ajuste', r.novedades_con_ajuste],
+        ['Recargo por medio de pago (datáfono)', r.recargo_medios ?? '0.00'],
         ['Descuadre de caja', r.descuadre_caja],
         ['Total recaudado', r.total_recaudado],
       ]
@@ -203,7 +224,7 @@ export function plantillaCierre(d: DatosCierrePdf): string {
         .join('')
     : '<tr><td colspan="4" class="vacio">Sin registros del dron</td></tr>';
 
-  const cuerpo = `${cabecera('Cierre diario', d.fecha, d.version)}
+  const cuerpo = `${cabecera('Cierre diario', d.fecha, d.version, '', d.marca)}
 <section><h2>1 · Liquidación por moto</h2>
 <table><thead><tr><th>Moto</th><th>Dueño</th><th class="n">Min</th>${COLUMNAS.slice(0, 3)
     .map(([, n]) => `<th class="n">${n}</th>`)
@@ -213,7 +234,7 @@ export function plantillaCierre(d: DatosCierrePdf): string {
 <section><h2>2 · Control de tiempo</h2>
 <table><thead><tr><th>Moto</th><th>Motorista</th><th class="n">Salida</th><th class="n">Llegada</th>
 <th class="n">Minutos</th><th class="n">Valor</th><th>Estado</th></tr></thead><tbody>${filasServicio}</tbody></table>
-<table><thead><tr><th>Funcionario</th><th class="n">Comisión</th><th class="n">Mant. 10 %</th>
+<table><thead><tr><th>Funcionario</th><th class="n">Comisión</th><th class="n">Mant. ${esc(pctMant)} %</th>
 <th class="n">Pago neto</th><th class="n">Ahorro</th><th class="n">Transferencia</th><th>Firma</th></tr></thead>
 <tbody>${filasMotorista}</tbody></table></section>
 <section><h2>3 · Resumen y caja</h2><div class="rejilla"><div>
@@ -224,7 +245,7 @@ ${
   control
     ? `<p class="${control.cuadra ? 'ok' : 'peligro'}">Control: vendido ${cop(control.total_vendido)} + dron en caja ${cop(
         control.dron_en_caja,
-      )} − egresos ${cop(control.egresos)} + descuadre ${cop(control.descuadre)} = ${cop(
+      )}${new Decimal(control.recargos).isZero() ? '' : ` + recargos ${cop(control.recargos)}`} − egresos ${cop(control.egresos)} + descuadre ${cop(control.descuadre)} = ${cop(
         control.total_recaudado,
       )} ${control.cuadra ? '✓' : '(no cuadra)'}</p>`
     : ''

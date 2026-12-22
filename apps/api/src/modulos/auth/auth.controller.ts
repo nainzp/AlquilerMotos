@@ -12,12 +12,13 @@ import {
 import { SinUnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { LimiteIngreso } from '../../comun/limites.js';
-import { Publico, SoloSesion } from '../../comun/permisos.js';
+import { PermitirConClaveTemporal, Publico, SoloSesion } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { ValidacionZod } from '../../comun/validacion.pipe.js';
 import { AuthService, type Origen } from './auth.service.js';
+import { CABECERA_SECRETO_DISPOSITIVO } from './dispositivos.js';
 
 export const COOKIE_RENOVACION = 'malibu_renovacion';
 /** La *cookie* solo viaja a los endpoints de autenticación. */
@@ -28,6 +29,7 @@ export function origen(req: Request, dispositivoId?: string | null): Origen {
     ip: req.ip ?? null,
     userAgent: req.header('user-agent') ?? null,
     dispositivoId: dispositivoId ?? null,
+    dispositivoSecreto: req.header(CABECERA_SECRETO_DISPOSITIVO) ?? null,
   };
 }
 
@@ -72,7 +74,12 @@ export class AuthController {
       origen(req, cuerpo.dispositivo_id ?? req.header('x-dispositivo-id')),
     );
     fijarCookie(res, r.renovacion.token, r.renovacion.expiraEn);
-    return { token_acceso: r.tokenAcceso, expira_en: r.expiraEn.toISOString(), usuario: r.usuario };
+    return {
+      token_acceso: r.tokenAcceso,
+      expira_en: r.expiraEn.toISOString(),
+      usuario: r.usuario,
+      ...(r.dispositivoSecreto ? { dispositivo_secreto: r.dispositivoSecreto } : {}),
+    };
   }
 
   // Sin unidad de trabajo: la revocación por reutilización debe persistir aunque se responda 401.
@@ -102,6 +109,7 @@ export class AuthController {
   @Post('salir')
   @HttpCode(204)
   @SoloSesion()
+  @PermitirConClaveTemporal()
   @Respuesta(SinContenido)
   async salir(
     @Req() req: PeticionConSesion,
@@ -114,16 +122,24 @@ export class AuthController {
   @Post('cambiar-clave')
   @HttpCode(204)
   @SoloSesion()
+  @PermitirConClaveTemporal()
+  @LimiteIngreso()
   @Respuesta(SinContenido)
   async cambiarClave(
     @Body(new ValidacionZod(CambiarClaveEntrada)) cuerpo: CambiarClaveEntrada,
     @Req() req: PeticionConSesion,
   ): Promise<void> {
-    await this.auth.cambiarClave(req.usuario as UsuarioSesion, cuerpo.actual, cuerpo.nueva);
+    await this.auth.cambiarClave(
+      req.usuario as UsuarioSesion,
+      cuerpo.actual,
+      cuerpo.nueva,
+      origen(req),
+    );
   }
 
   @Get('yo')
   @SoloSesion()
+  @PermitirConClaveTemporal()
   @Respuesta(YoRespuesta)
   yo(@Req() req: PeticionConSesion): Promise<YoRespuesta> {
     return this.auth.yo(req.usuario as UsuarioSesion);

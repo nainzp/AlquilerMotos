@@ -1,7 +1,16 @@
 // T055 · Toasts (SRS 7.1): arriba a la derecha en escritorio (debajo del encabezado,
 // para no tapar el indicador de conexión) y abajo en móvil; 4 s; los de error
 // persisten hasta cerrarlos.
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Icono } from './Icono.js';
 
 export type TipoToast = 'exito' | 'info' | 'alerta' | 'error';
@@ -24,15 +33,33 @@ const Contexto = createContext<(tipo: TipoToast, mensaje: string) => void>(() =>
 
 export function ProveedorToasts({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const cerrar = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const relojes = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const cerrar = useCallback((id: number) => {
+    const reloj = relojes.current.get(id);
+    if (reloj) {
+      clearTimeout(reloj);
+      relojes.current.delete(id);
+    }
+    setToasts((t) => t.filter((x) => x.id !== id));
+  }, []);
   const mostrar = useCallback(
     (tipo: TipoToast, mensaje: string) => {
       const id = Date.now() + Math.random();
       setToasts((t) => [...t, { id, tipo, mensaje }]);
-      if (tipo !== 'error') setTimeout(() => cerrar(id), DURACION_TOAST_MS);
+      if (tipo !== 'error') {
+        const reloj = setTimeout(() => cerrar(id), DURACION_TOAST_MS);
+        relojes.current.set(id, reloj);
+      }
     },
     [cerrar],
   );
+  useEffect(() => {
+    const activos = relojes.current;
+    return () => {
+      for (const reloj of activos.values()) clearTimeout(reloj);
+      activos.clear();
+    };
+  }, []);
   const valor = useMemo(() => mostrar, [mostrar]);
   return (
     <Contexto.Provider value={valor}>

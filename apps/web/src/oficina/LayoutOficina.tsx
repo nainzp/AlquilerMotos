@@ -2,25 +2,25 @@
 // la matriz, encabezado de h-14 con breadcrumb, pill de jornada, campana y perfil. Entre 640 y 1023 px
 // el sidebar se colapsa en un panel que se abre con el botón de menú.
 import { type ReactNode, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router';
 import { Campana } from '../comun/componentes/Campana.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { IndicadorConexion } from '../comun/componentes/IndicadorConexion.js';
 import { Avatar, NOMBRE_ROL } from '../comun/componentes/Perfil.js';
 import { useEnLinea } from '../comun/conexion.js';
+import { LogoEmpresa, nombreEmpresa, useEmpresa } from '../comun/empresa.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
 import { entradaActiva, menuVisible } from './menu.js';
 
 export const VERSION = import.meta.env.VITE_VERSION ?? '0.1.0';
 
 function Marca() {
+  const empresa = useEmpresa();
   return (
     <div className="flex items-center gap-3 px-5 py-5">
-      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primario to-cian text-white">
-        <Icono nombre="sailing" />
-      </div>
-      <div>
-        <p className="font-semibold text-slate-900">Malibú Sky</p>
+      <LogoEmpresa empresa={empresa} />
+      <div className="min-w-0">
+        <p className="truncate font-semibold text-slate-900">{nombreEmpresa(empresa)}</p>
         <p className="text-xs text-slate-500">Gestión de alquileres</p>
       </div>
     </div>
@@ -132,6 +132,14 @@ export function LayoutOficina({
             <p className="font-medium text-slate-900">{yo.nombre}</p>
             <p className="text-xs text-slate-500">{NOMBRE_ROL[yo.rol]}</p>
           </div>
+          <Link
+            to="/cambiar-clave"
+            aria-label="Cambiar contraseña"
+            title="Cambiar contraseña"
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+          >
+            <Icono nombre="lock" />
+          </Link>
           <button
             type="button"
             aria-label="Cerrar sesión"

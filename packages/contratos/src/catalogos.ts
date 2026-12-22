@@ -215,6 +215,8 @@ const CamposMedioPago = {
   es_efectivo: z.boolean(),
   requiere_referencia: z.boolean(),
   requiere_soporte_cierre: z.boolean(),
+  /** Porcentaje que se cobra de más al pagar con este medio (8 % en el datáfono). */
+  recargo_pct: Pct,
   orden: z.number().int().min(0).max(100),
 };
 export const MedioPagoEntrada = z.strictObject({
@@ -222,6 +224,7 @@ export const MedioPagoEntrada = z.strictObject({
   es_efectivo: CamposMedioPago.es_efectivo.default(false),
   requiere_referencia: CamposMedioPago.requiere_referencia.default(true),
   requiere_soporte_cierre: CamposMedioPago.requiere_soporte_cierre.default(false),
+  recargo_pct: CamposMedioPago.recargo_pct.default('0'),
   orden: CamposMedioPago.orden.default(0),
 });
 export type MedioPagoEntrada = z.infer<typeof MedioPagoEntrada>;
@@ -237,6 +240,7 @@ export const MedioPagoRespuesta = z.object({
   es_efectivo: z.boolean(),
   requiere_referencia: z.boolean(),
   requiere_soporte_cierre: z.boolean(),
+  recargo_pct: Pct,
   orden: z.number().int(),
   activo: z.boolean(),
 });

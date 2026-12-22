@@ -21,7 +21,7 @@ import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { exigirAbierta, jornadaPorId, type JornadaVigente } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from './eventos.service.js';
-import { armarServicio, ServiciosLectura } from './lectura.service.js';
+import { armarServicio, restar, ServiciosLectura } from './lectura.service.js';
 import {
   centavos,
   ESTADO_INVALIDO,
@@ -30,6 +30,7 @@ import {
   propiedad,
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
+import { novedadDevolucion } from './servicios.service.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Duración a partir de la cual la llegada pide confirmación (RF-020). */
@@ -115,6 +116,13 @@ export class TiempoService {
   ): Promise<ServicioRespuesta> {
     const marca = m as Salida;
     const bd = this.unidad.bd;
+    // Bloquea el servicio antes de validar versión y disponibilidad de moto (CP-10).
+    await bd
+      .selectFrom('servicio')
+      .select('id')
+      .where('id', '=', id)
+      .forUpdate()
+      .executeTakeFirst();
     const f = await this.lectura.fila(id);
     exigirAlcance(usuario, alcance, propiedad(f));
     exigirVersion(f, marca.version);
@@ -270,8 +278,18 @@ export class TiempoService {
       .where('version', '=', c.version)
       .executeTakeFirst();
     if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    const actualizado = await this.lectura.obtener(id);
+    if (centavos(actualizado.saldo) < 0n) {
+      await novedadDevolucion(bd, {
+        jornadaId: j.id,
+        motoId: f.moto_id,
+        servicioId: id,
+        usuarioId: usuario.id,
+        descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', actualizado.saldo))} tras corrección de horas`,
+      });
+    }
     await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
-    return this.lectura.obtener(id);
+    return actualizado;
   }
 }

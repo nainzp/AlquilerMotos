@@ -8,6 +8,7 @@ import { exigirRol } from '../../comun/registros.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { ValidacionZod } from '../../comun/validacion.pipe.js';
+import { CABECERA_SECRETO_DISPOSITIVO } from '../auth/dispositivos.js';
 import { ROLES_PLAYA } from '../auth/pin.service.js';
 import { SyncService } from './sync.service.js';
 
@@ -31,6 +32,7 @@ export class SyncController {
     const resultados = await this.sync.procesar(usuario, lote, {
       ip: req.ip ?? null,
       userAgent: req.header('user-agent') ?? null,
+      dispositivoSecreto: req.header(CABECERA_SECRETO_DISPOSITIVO) ?? null,
     });
     return { servidor_en: new Date().toISOString(), resultados };
   }

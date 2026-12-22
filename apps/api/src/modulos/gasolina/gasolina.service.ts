@@ -18,6 +18,7 @@ import type {
 } from '@malibu/contratos';
 import { Decimal, aTexto, diferenciaGasolina } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { SIN_VINCULO } from '../../comun/alcance.js';
 import { precioSugerido } from './precio-sugerido.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
@@ -32,12 +33,7 @@ import {
 } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
-import {
-  exigirAbierta,
-  jornadaActual,
-  jornadaPorId,
-  JORNADA_NO_ABIERTA,
-} from '../jornadas/jornada-actual.js';
+import { exigirAbierta, jornadaActual, jornadaPorId } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { motosDeJornada } from '../servicios/lectura.service.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
@@ -287,7 +283,7 @@ export class GasolinaService {
     if (alcance === 'propio') {
       q =
         usuario.rol === 'dueno'
-          ? q.where('m.dueno_id', '=', usuario.duenoId ?? '')
+          ? q.where('m.dueno_id', '=', usuario.duenoId ?? SIN_VINCULO)
           : q.where('t.registrado_por', '=', usuario.id);
     }
     if (c.jornada_id) q = q.where('t.jornada_id', '=', c.jornada_id);
@@ -511,6 +507,7 @@ export class GasolinaService {
 
   /** Σ (valor a precio fijo − costo real) de las jornadas del mes hasta `fecha` con precio real. */
   private async diferenciaMes(fecha: string): Promise<string> {
+    const inicioMes = `${fecha.slice(0, 7)}-01`;
     const filas = await this.unidad.bd
       .selectFrom('jornada as j')
       .leftJoin('tanqueo as t', (join) =>
@@ -523,8 +520,7 @@ export class GasolinaService {
         sql<string>`coalesce(sum(t.galones), 0)::text`.as('galones'),
       ])
       .where('j.precio_real_galon', 'is not', null)
-      .where(sql<boolean>`date_trunc('month', j.fecha) = date_trunc('month', ${fecha}::date)`)
-      .where('j.fecha', '<=', sql<Date>`${fecha}::date`)
+      .where(sql<boolean>`j.fecha >= ${inicioMes}::date AND j.fecha <= ${fecha}::date`)
       .groupBy(['j.id', 'j.precio_real_galon'])
       .execute();
     return aTexto(
@@ -576,7 +572,7 @@ export class GasolinaService {
       .where('jm.jornada_id', '=', jornadaId)
       .groupBy(['m.id', 'm.nombre'])
       .orderBy('m.nombre');
-    if (propio) q = q.where('m.dueno_id', '=', usuario.duenoId ?? '');
+    if (propio) q = q.where('m.dueno_id', '=', usuario.duenoId ?? SIN_VINCULO);
     const motos = await q.execute();
 
     const precioReal = fila.precio_real_galon !== null ? texto(fila.precio_real_galon) : null;
@@ -649,7 +645,9 @@ export class GasolinaService {
     exigirRol(usuario, FIJAN_PRECIO);
     const bd = this.unidad.bd;
     const j = await jornadaPorId(bd, jornadaId);
-    if (j.estado !== 'abierta') throw JORNADA_NO_ABIERTA();
+    if (j.estado === 'cerrada') {
+      throw new ErrorNegocio(409, 'JORNADA_CERRADA', 'La jornada ya está cerrada');
+    }
     const sugerido = await this.sugerido(j.id, j.fecha);
     const corrige = sugerido !== null && !new Decimal(p.precio).equals(sugerido);
     if (corrige && !p.motivo) {

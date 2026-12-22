@@ -2,7 +2,7 @@
 // diferencia de caja y quién la cerró; cada fila abre su cierre. Lo ven el administrador y la secretaria.
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { JornadaHistorial, Paginado } from '@malibu/contratos';
 import { api } from '../../comun/api/cliente.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
@@ -126,7 +126,7 @@ export default function Jornadas() {
               clave: 'vendido',
               titulo: 'Vendido',
               numerica: true,
-              celda: (j) => formatearMonto(j.vendido),
+              celda: (j) => (j.vendido !== null ? formatearMonto(j.vendido) : '—'),
             },
             {
               clave: 'diferencia',

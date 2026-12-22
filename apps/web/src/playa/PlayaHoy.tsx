@@ -1,7 +1,7 @@
 // T097 · M-02 Playa hoy (SRS 7.3): tarjetas de las motos de la jornada con cronómetro y acción
 // contextual, filtros por estado, botón flotante «Nuevo alquiler» y estado vacío con «Abrir jornada».
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';

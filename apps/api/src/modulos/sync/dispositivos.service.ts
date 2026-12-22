@@ -18,11 +18,16 @@ export class DispositivosService {
     private readonly tiempoReal: TiempoRealGateway,
   ) {}
 
-  async latido(usuario: UsuarioSesion, e: LatidoEntrada, userAgent: string | null): Promise<void> {
+  async latido(
+    usuario: UsuarioSesion,
+    e: LatidoEntrada,
+    userAgent: string | null,
+    dispositivoSecreto: string | null = null,
+  ): Promise<void> {
     const bd = this.unidad.bd;
     await exigirSesionEnDispositivo(
       bd,
-      { sesionId: usuario.sesionId, usuarioId: usuario.id, userAgent },
+      { sesionId: usuario.sesionId, usuarioId: usuario.id, userAgent, dispositivoSecreto },
       e.dispositivo_id,
     );
     const ahora = new Date();

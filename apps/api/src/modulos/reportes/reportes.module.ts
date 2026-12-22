@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { PdfCierreTrabajo } from '../../trabajos/pdf-cierre.trabajo.js';
 import { ReporteRangoTrabajo } from '../../trabajos/reporte-rango.trabajo.js';
 import { CierreModule } from '../cierre/cierre.module.js';
+import { EmpresaModule } from '../empresa/empresa.module.js';
 import { NotificacionesModule } from '../notificaciones/notificaciones.module.js';
 import { ServiciosModule } from '../servicios/servicios.module.js';
 import { EnlaceDuenoService } from './enlace-dueno.service.js';
@@ -15,7 +16,7 @@ import { ResumenService } from './resumen.service.js';
 import { TrabajosReporte } from './trabajos-reporte.service.js';
 
 @Module({
-  imports: [CierreModule, NotificacionesModule, ServiciosModule],
+  imports: [CierreModule, EmpresaModule, NotificacionesModule, ServiciosModule],
   controllers: [ReportesController, RangoController],
   providers: [
     PdfCierreService,

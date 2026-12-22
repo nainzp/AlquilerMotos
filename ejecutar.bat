@@ -8,8 +8,14 @@ title Malibú Sky - entorno de desarrollo
 cd /d "%~dp0"
 
 set "COMPOSE=docker compose -f infra\docker-compose.yml"
+set "PUERTO_API=3000"
+if exist ".env" (
+  for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if /i "%%A"=="PUERTO_API" if not "%%B"=="" set "PUERTO_API=%%B"
+  )
+)
 set "URL_APP=http://localhost:5173/"
-set "URL_SALUD=http://localhost:3000/api/v1/salud"
+set "URL_SALUD=http://localhost:%PUERTO_API%/api/v1/salud"
 
 echo.
 echo  ==========================================
@@ -49,8 +55,8 @@ echo  [1/6] Docker listo.
 
 rem 3. Configuración y dependencias
 if not exist ".env" (
-  echo  [2/6] No hay .env: se crea a partir de infra\.env.ejemplo ^(valores de desarrollo^).
-  copy /y "infra\.env.ejemplo" ".env" >nul || goto :error
+  echo  [2/6] No hay .env: se crea a partir de infra\.env.ejemplo con claves aleatorias de desarrollo.
+  node -e "const fs=require('node:fs'),c=require('node:crypto'),r=()=>c.randomBytes(24).toString('hex'); let t=fs.readFileSync('infra/.env.ejemplo','utf8'); const p={prop:r(),run:r(),rep:r(),s3:r(),jwt:c.randomBytes(32).toString('hex')}; t=t.replaceAll('cambiar-clave-propietario',p.prop).replaceAll('cambiar-clave-runtime',p.run).replaceAll('cambiar-clave-reportes',p.rep).replaceAll('cambiar-clave-s3',p.s3).replaceAll('cambiar-por-una-clave-larga-y-aleatoria-de-32-bytes-o-mas',p.jwt); fs.writeFileSync('.env',t,{mode:0o600});" || goto :error
 )
 if not exist "node_modules" (
   echo  [2/6] Instalando dependencias ^(solo la primera vez^)...

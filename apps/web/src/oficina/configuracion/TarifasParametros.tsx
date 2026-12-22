@@ -2,7 +2,7 @@
 // (con historial), Pago de planillera y Catálogos. Todo cambio pide la fecha de vigencia y una
 // confirmación; no se edita lo vigente: se programa una vigencia nueva desde mañana o después.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   type ClaveParametro,
   MedioPagoRespuesta,
@@ -346,7 +346,7 @@ function PestanaParametros({ edita }: { edita: boolean }) {
           <Campo
             id="parametro-valor"
             etiqueta={descripcion?.tipo === 'porcentaje' ? 'Valor (%)' : 'Valor'}
-            inputMode="decimal"
+            inputMode={descripcion?.tipo === 'texto' ? 'text' : 'decimal'}
             value={cambio?.valor ?? ''}
             error={errores.campos.valor}
             onChange={(e) => setCambio({ ...cambio!, valor: e.target.value })}
@@ -527,12 +527,15 @@ function ListaCatalogo<T extends ItemCatalogo>({
   ruta,
   esquema,
   detalle,
+  extra,
   edita,
 }: {
   titulo: string;
   ruta: string;
   esquema: { parse: (valor: unknown) => T };
   detalle: (item: T) => string;
+  /** Control propio de cada fila (por ejemplo, el recargo del medio de pago). */
+  extra?: (item: T) => ReactNode;
   edita: boolean;
 }) {
   const consultas = useQueryClient();
@@ -569,6 +572,7 @@ function ListaCatalogo<T extends ItemCatalogo>({
               <span className="font-medium text-slate-900">{item.nombre}</span>
               <span className="ml-2 text-xs text-slate-500">{detalle(item)}</span>
             </span>
+            {edita && extra ? extra(item) : null}
             <EstadoActivo activo={item.activo} />
             {edita ? (
               <AccionFila
@@ -613,6 +617,49 @@ function ListaCatalogo<T extends ItemCatalogo>({
   );
 }
 
+/** Porcentaje que se cobra de más con ese medio; rige para los cobros que se registren desde ahora. */
+function RecargoMedio({ medio }: { medio: MedioPagoRespuesta }) {
+  const consultas = useQueryClient();
+  const toast = useToast();
+  const [pct, setPct] = useState(String(Number(medio.recargo_pct)));
+  const limpio = pct.trim().replace(',', '.');
+  const valido = /^\d{1,3}(\.\d{1,2})?$/.test(limpio) && Number(limpio) <= 100;
+  const cambio = valido && Number(limpio) !== Number(medio.recargo_pct);
+  const guardar = useMutation({
+    mutationFn: () => api.patch(`/medios-pago/${medio.id}`, { recargo_pct: limpio }),
+    onSuccess: () => {
+      toast('exito', `Recargo de ${medio.nombre}: ${Number(limpio)} %`);
+      void consultas.invalidateQueries({ queryKey: ['catalogo', 'medios-pago'] });
+    },
+    onError: (e) => toast('error', e instanceof ErrorApi ? e.message : 'No se pudo cambiar'),
+  });
+  return (
+    <form
+      className="flex items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (cambio) guardar.mutate();
+      }}
+    >
+      <input
+        aria-label={`Recargo de ${medio.nombre} en porcentaje`}
+        aria-invalid={!valido}
+        inputMode="decimal"
+        maxLength={6}
+        className="cifra w-14 rounded-lg border-campo px-2 py-1 text-right text-sm"
+        value={pct}
+        onChange={(e) => setPct(e.target.value)}
+      />
+      <span className="text-xs text-slate-500">%</span>
+      {cambio ? (
+        <Boton type="submit" variante="secundario" cargando={guardar.isPending}>
+          Guardar
+        </Boton>
+      ) : null}
+    </form>
+  );
+}
+
 function PestanaCatalogos({ edita }: { edita: boolean }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -621,8 +668,13 @@ function PestanaCatalogos({ edita }: { edita: boolean }) {
         ruta="medios-pago"
         esquema={MedioPagoRespuesta}
         edita={edita}
+        extra={(m) => <RecargoMedio key={m.recargo_pct} medio={m} />}
         detalle={(m) =>
-          [m.es_efectivo ? 'Efectivo' : null, m.requiere_referencia ? 'Pide referencia' : null]
+          [
+            m.es_efectivo ? 'Efectivo' : null,
+            m.requiere_referencia ? 'Pide referencia' : null,
+            Number(m.recargo_pct) > 0 ? `Recargo ${Number(m.recargo_pct)} %` : null,
+          ]
             .filter(Boolean)
             .join(' · ')
         }

@@ -13,6 +13,7 @@ import {
   dispositivo,
   exigirCredenciales,
   motoDisponible,
+  llenarContrato,
 } from './apoyo.js';
 
 test.describe('flujo A en la playa', () => {
@@ -37,7 +38,8 @@ test.describe('flujo A en la playa', () => {
     await toques.tocar(jefe.getByRole('button', { name: 'Nuevo alquiler' }));
     await toques.tocar(jefe.getByRole('button', { name: new RegExp(`^${nombre}`) }));
     await toques.tocar(jefe.getByRole('button', { name: /60 min/ }).first());
-    await toques.tocar(jefe.getByRole('button', { name: 'Continuar al cobro' }));
+    // El contrato se llena entre la venta y el cobro: sus datos y la firma no cuentan como toques.
+    await llenarContrato(jefe);
     await expect(jefe.getByText('Saldo')).toBeVisible();
     await toques.tocar(jefe.getByRole('button', { name: 'Confirmar cobro' }));
     expect(toques.total).toBeLessThanOrEqual(6);

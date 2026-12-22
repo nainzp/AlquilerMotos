@@ -26,6 +26,7 @@ import {
   TOKEN_METRICAS,
 } from '../apoyo/entorno.js';
 import { binario } from '../apoyo/cierre.js';
+import { contratoDe, plantillaId } from '../apoyo/contrato.js';
 import { type Ruta, rutasRegistradas as rutasDeLaApp } from '../apoyo/rutas.js';
 import {
   apertura as cuerpoApertura,
@@ -60,6 +61,25 @@ const JPEG = new Uint8Array([
 let secuencia = 0;
 const k = () => String(++secuencia).padStart(3, '0');
 const como = async (rol: Rol) => (await conSesion(e, rol)).auth;
+
+/** Versión vigente de los datos de la empresa (O-20). */
+async function versionEmpresa(): Promise<number> {
+  return ((await e.http().get('/api/v1/empresa')).body as { version: number }).version;
+}
+
+/** Sube un PNG de 1 × 1 px como logo de la empresa. */
+async function subirLogo(): Promise<Response> {
+  return e
+    .http()
+    .put('/api/v1/empresa/logo')
+    .set(await como('administrador'))
+    .send({
+      mime: 'image/png',
+      datos:
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      version: await versionEmpresa(),
+    });
+}
 
 async function duenoEjemplo(auth: Record<string, string>): Promise<Response> {
   const r = await e
@@ -251,6 +271,35 @@ const EJEMPLOS_HISTORIA_1: Record<string, () => Promise<Response>> = {
           { desde: 181, hasta: 240, valor: '50000' },
         ],
       }),
+  'GET /empresa': () => e.http().get('/api/v1/empresa'),
+  'PUT /empresa': async () =>
+    e
+      .http()
+      .put('/api/v1/empresa')
+      .set(await como('administrador'))
+      .send({
+        nombre_comercial: 'Malibú Sky',
+        eslogan: 'Alquiler de motos acuáticas',
+        razon_social: '',
+        nit: '',
+        direccion: '',
+        telefono: '',
+        correo: '',
+        contacto_datos: '',
+        version: await versionEmpresa(),
+      }),
+  'PUT /empresa/logo': async () => subirLogo(),
+  'GET /empresa/logo': async () => {
+    await subirLogo();
+    return e.http().get('/api/v1/empresa/logo').buffer(true).parse(binario);
+  },
+  'DELETE /empresa/logo': async () => {
+    await subirLogo();
+    return e
+      .http()
+      .delete(`/api/v1/empresa/logo?version=${await versionEmpresa()}`)
+      .set(await como('administrador'));
+  },
   'GET /usuarios': async () =>
     e
       .http()
@@ -346,6 +395,24 @@ async function vendido(
     .set(fl.jefe.auth)
     .send({ id: randomUUID(), moto_id: fl.motos[moto]!.id, plan_tarifa_id: de15 });
   return r.body;
+}
+
+/** Servicio vendido con su contrato firmado. */
+async function conContrato(): Promise<string> {
+  const fl = await laFlota();
+  await laJornada();
+  const { de15 } = await planes(e);
+  const r = await e
+    .http()
+    .post('/api/v1/servicios')
+    .set(fl.jefe.auth)
+    .send({
+      id: randomUUID(),
+      moto_id: fl.motos[0]!.id,
+      plan_tarifa_id: de15,
+      contrato: contratoDe(await plantillaId(e)),
+    });
+  return r.body.id as string;
 }
 
 async function pagadoEjemplo(moto: number): Promise<{ id: string; version: number }> {
@@ -450,6 +517,43 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
       .set((await laFlota()).jefe.auth)
       .send({ version: s.version, minutos_adicionales: 10 });
   },
+  'POST /servicios/:id/ampliacion': async () => {
+    const s = await vendido(0);
+    return e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/ampliacion`)
+      .set((await laFlota()).jefe.auth)
+      .send({ version: s.version, minutos_adicionales: 15 });
+  },
+  'GET /servicios/:id/contrato': async () =>
+    e
+      .http()
+      .get(`/api/v1/servicios/${await conContrato()}/contrato`)
+      .set(await como('secretaria')),
+  'GET /servicios/:id/contrato.pdf': async () =>
+    e
+      .http()
+      .get(`/api/v1/servicios/${await conContrato()}/contrato.pdf`)
+      .set(await como('secretaria'))
+      .buffer(true)
+      .parse(binario),
+  'GET /contrato/plantilla': async () =>
+    e
+      .http()
+      .get('/api/v1/contrato/plantilla')
+      .set(await como('secretaria')),
+  'PUT /contrato/plantilla': async () =>
+    e
+      .http()
+      .put('/api/v1/contrato/plantilla')
+      .set(await como('administrador'))
+      .send({
+        id: await plantillaId(e),
+        titulo: 'Contrato de ejemplo',
+        clausulas: 'Condiciones de ejemplo.',
+        declaracion: 'Declaración de ejemplo.',
+        instrucciones: '¿Recibió las instrucciones?',
+      }),
   'POST /servicios/:id/salida': async () => {
     const s = await pagadoEjemplo(1);
     return e
@@ -969,7 +1073,15 @@ async function enCelular() {
     .post('/api/v1/auth/ingresar')
     .set('X-Dispositivo-Id', dispositivo)
     .send({ usuario: u.usuario, contrasena: u.clave });
-  return { u, dispositivo, auth: { Authorization: `Bearer ${r.body.token_acceso as string}` } };
+  const secreto = r.body.dispositivo_secreto as string | undefined;
+  return {
+    u,
+    dispositivo,
+    auth: {
+      Authorization: `Bearer ${r.body.token_acceso as string}`,
+      ...(secreto ? { 'X-Dispositivo-Secreto': secreto } : {}),
+    },
+  };
 }
 
 const EJEMPLOS_HISTORIA_6: Record<string, () => Promise<Response>> = {

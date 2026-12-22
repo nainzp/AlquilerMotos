@@ -13,6 +13,7 @@ import {
   json,
   motoDisponible,
   oficina,
+  llenarContrato,
 } from './apoyo.js';
 
 const enNumero = (texto: string | null) => Number((texto ?? '').replace(/[^\d-]/g, ''));
@@ -53,7 +54,7 @@ test.describe('tablero en vivo', () => {
       .getByRole('button', { name: /15 min/ })
       .first()
       .click();
-    await playa.getByRole('button', { name: 'Continuar al cobro' }).click();
+    await llenarContrato(playa);
     await playa.getByRole('button', { name: 'Confirmar cobro' }).click();
     await expect(playa).toHaveURL(/\/playa$/);
     await expect(async () => {

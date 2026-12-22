@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EntradaInvalida,
   calcularExceso,
+  recargoDe,
   saldo,
   valorContratado,
   valorTotal,
@@ -220,4 +221,18 @@ describe('valorTotal y saldo (RN-03, RN-04)', () => {
     expect(saldo({ valorTotal: '100000', pagos: ['120000'] })).toBe('-20000.00');
     expect(saldo({ valorTotal: '100000', pagos: [] })).toBe('100000.00');
   });
+});
+
+describe('recargoDe (recargo del medio de pago)', () => {
+  it.each([
+    ['120000', '8', '9600.00', '129600.00'],
+    ['120000', '0', '0.00', '120000.00'],
+    ['99999.99', '8', '8000.00', '107999.99'],
+  ])('%s con %s %%', (valor, pct, recargo, total) => {
+    expect(recargoDe({ valor, pct })).toEqual({ recargo, total });
+  });
+});
+
+it('recargoDe rechaza un valor negativo', () => {
+  expect(() => recargoDe({ valor: '-1', pct: '8' })).toThrow(EntradaInvalida);
 });

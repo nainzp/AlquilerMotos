@@ -1,5 +1,5 @@
 // Pestaña «Registrar» de la playa: accesos a M-07 Tanqueo, M-08 Gasto y M-09 Novedad según el rol.
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';

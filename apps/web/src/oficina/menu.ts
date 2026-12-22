@@ -90,6 +90,13 @@ export const MENU_OFICINA: readonly GrupoMenu[] = [
         ruta: '/admin/configuracion',
         modulos: ['M01'],
       },
+      {
+        etiqueta: 'Empresa y marca',
+        icono: 'storefront',
+        ruta: '/admin/empresa',
+        modulos: ['M01'],
+      },
+      { etiqueta: 'Contrato', icono: 'contract', ruta: '/admin/contrato', modulos: ['M01'] },
       { etiqueta: 'Usuarios', icono: 'manage_accounts', ruta: '/admin/usuarios', modulos: ['M02'] },
       { etiqueta: 'Auditoría', icono: 'policy', ruta: '/admin/auditoria', modulos: ['M18'] },
     ],

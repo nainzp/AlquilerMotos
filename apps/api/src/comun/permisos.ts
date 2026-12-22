@@ -115,6 +115,7 @@ export function permisosDeRol(rol: Rol): Partial<Record<Modulo, Partial<Record<A
 export const METADATO_PERMISO = 'permiso';
 export const METADATO_PUBLICO = 'publico';
 export const METADATO_SOLO_SESION = 'soloSesion';
+export const METADATO_CLAVE_TEMPORAL = 'permitirConClaveTemporal';
 
 /** El endpoint exige `accion` sobre `modulo` según la matriz. */
 export const Permiso = (modulo: Modulo, accion: Accion) =>
@@ -123,3 +124,5 @@ export const Permiso = (modulo: Modulo, accion: Accion) =>
 export const Publico = () => SetMetadata(METADATO_PUBLICO, true);
 /** El endpoint exige sesión, pero no un módulo de la matriz (perfil propio, cerrar sesión, archivos). */
 export const SoloSesion = () => SetMetadata(METADATO_SOLO_SESION, true);
+/** Permite usar el endpoint aunque el usuario tenga `debe_cambiar_clave = true`. */
+export const PermitirConClaveTemporal = () => SetMetadata(METADATO_CLAVE_TEMPORAL, true);

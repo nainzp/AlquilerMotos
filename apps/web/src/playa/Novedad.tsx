@@ -3,7 +3,7 @@
 // previa y opción de quitar. El ajuste solo se aplica cuando el administrador aprueba la novedad.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -96,10 +96,13 @@ export default function Novedad() {
   );
 
   const agregarFotos = async (archivos: File[]) => {
-    const subidas = await Promise.all(archivos.slice(0, cupo).map((a) => foto.subir(a)));
-    setFotos((x) =>
-      [...x, ...subidas.filter((s): s is FotoSubida => s !== null)].slice(0, MAXIMO_FOTOS),
-    );
+    // Compresión y carga secuenciales para no agotar memoria en celulares (iOS Safari, PERF-10).
+    for (const archivo of archivos.slice(0, cupo)) {
+      const subida = await foto.subir(archivo);
+      if (subida) {
+        setFotos((x) => (x.length < MAXIMO_FOTOS ? [...x, subida] : x));
+      }
+    }
     if (archivos.length > cupo) toast('error', `Solo se admiten ${MAXIMO_FOTOS} fotos`);
   };
 
@@ -205,7 +208,10 @@ export default function Novedad() {
                   key={x.id}
                   foto={x}
                   etiqueta={`foto ${i + 1}`}
-                  alQuitar={() => setFotos((l) => l.filter((y) => y.id !== x.id))}
+                  alQuitar={() => {
+                    foto.liberarVista(x.vista);
+                    setFotos((l) => l.filter((y) => y.id !== x.id));
+                  }}
                 />
               ))}
             </div>

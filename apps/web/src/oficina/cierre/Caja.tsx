@@ -370,6 +370,7 @@ function Control({ c }: { c: CajaJornada }) {
             [
               ['Total vendido', k.total_vendido],
               ['+ Dron en caja', k.dron_en_caja],
+              ['+ Recargo del datáfono', k.recargos],
               ['− Egresos de caja', k.egresos],
               ['+ Descuadre', k.descuadre],
               ['= Total recaudado', k.total_recaudado],

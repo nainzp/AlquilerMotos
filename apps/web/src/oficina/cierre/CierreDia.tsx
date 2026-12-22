@@ -3,7 +3,7 @@
 // jefe, conciliación de la secretaria y aprobación del administrador), devolución, reapertura y PDF.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import {
   AprobacionRespuesta,
   DispositivoCierre,
@@ -447,6 +447,7 @@ function Resumen({ v }: { v: VerificacionCierre }) {
     ['Pago a la planillera', r.pago_planillera],
     ['Costos de operación', r.costos_operacion],
     ['Novedades con ajuste', r.novedades_con_ajuste],
+    ['Recargo del datáfono', r.recargo_medios ?? '0.00'],
     ['Descuadre de caja', r.descuadre_caja],
     ['Total recaudado', r.total_recaudado],
   ];

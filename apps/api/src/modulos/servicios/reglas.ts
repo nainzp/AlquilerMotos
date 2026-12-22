@@ -41,6 +41,7 @@ export async function exigirMotoDisponible(
     .select(['estado', 'motorista_id'])
     .where('jornada_id', '=', jornadaId)
     .where('moto_id', '=', motoId)
+    .forUpdate()
     .executeTakeFirst();
   if (!jm || jm.estado !== 'disponible') throw MOTO_NO_DISPONIBLE();
   return jm;

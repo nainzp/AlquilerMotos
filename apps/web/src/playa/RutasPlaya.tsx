@@ -1,6 +1,6 @@
 // Rutas de la playa, con el bloqueo por inactividad y PIN (RF-059). M-02 a M-06 son de la historia 2 y M-07 a M-09, de la 3; M-11, de la 4;
 // M-10, de la 6; las demás llegan con sus historias de usuario.
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { LayoutPlaya, PESTANAS_PLAYA } from './LayoutPlaya.js';
 import AbrirJornada from './AbrirJornada.js';

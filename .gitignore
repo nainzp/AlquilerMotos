@@ -34,3 +34,9 @@ db/semillas/dev/credenciales.local.txt
 
 # Informes de Lighthouse CI (pnpm lighthouse)
 .lighthouseci/
+
+# Copias de la base sacadas a mano
+*.dump
+
+# Contrato de papel con datos de un cliente real
+docs/Foto Contrato.jpeg

@@ -1,7 +1,7 @@
 // T168 · D-02 Liquidación del día (RF-051, SRS 7.6): la cuenta de la planilla de cada moto, sus servicios, el
 // aporte al fondo de mantenimiento, la transferencia y el PDF.
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { LiquidacionDueno } from '@malibu/contratos';
 import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';

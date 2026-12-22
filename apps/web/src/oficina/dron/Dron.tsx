@@ -18,6 +18,8 @@ import { TarjetaKpi } from '../../comun/componentes/TarjetaKpi.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { formatearHora, formatearMonto } from '../../comun/formato.js';
 import { useSesion, useYo } from '../../comun/sesion/ContextoSesion.js';
+import { AvisoRecargo } from '../../playa/componentes/AvisoRecargo.js';
+import { recargoDePago } from '../../playa/logica.js';
 import { useJornada } from '../../playa/hooks/useJornada.js';
 import { Campo, Selector } from '../comun/Campo.js';
 import { AccionFila, Encabezado } from '../comun/Encabezado.js';
@@ -114,7 +116,12 @@ export default function Dron() {
       celda: (r) =>
         r.pagos.length === 0
           ? '—'
-          : r.pagos.map((p) => `${p.medio_pago.nombre} ${formatearMonto(p.valor)}`).join(' · '),
+          : r.pagos
+              .map(
+                (p) =>
+                  `${p.medio_pago.nombre} ${formatearMonto(p.valor)}${Number(p.recargo) > 0 ? ` + recargo ${formatearMonto(p.recargo)}` : ''}`,
+              )
+              .join(' · '),
     },
     {
       clave: 'acciones',
@@ -335,6 +342,7 @@ function FormularioDronPanel({
         </legend>
         {f.lineas.map((l, i) => {
           const medio = medios.find((m) => m.id === l.medioId);
+          const conRecargo = recargoDePago(l.valor, medio);
           return (
             <div key={l.clave} className="space-y-2 rounded-lg border border-slate-200 p-3">
               <div className="flex items-end gap-2">
@@ -376,6 +384,7 @@ function FormularioDronPanel({
                   />
                 ) : null}
               </div>
+              {conRecargo ? <AvisoRecargo medio={medio!} {...conRecargo} /> : null}
               {medio?.requiere_referencia ? (
                 <Campo
                   id={`dron-referencia-${i}`}

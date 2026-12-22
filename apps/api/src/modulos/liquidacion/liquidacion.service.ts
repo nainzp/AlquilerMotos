@@ -28,6 +28,7 @@ import { CONFIG, type Configuracion } from '../../config.js';
 import { jornadaActual } from '../jornadas/jornada-actual.js';
 import { huellaFirma } from './cambios.service.js';
 import { type Calculo, CargadorLiquidacion, ahorroDe } from './cargador.service.js';
+import type { DetalleMotoInstantanea, MotoristaInstantanea } from './definitiva.service.js';
 import {
   COLUMNAS_LINEA,
   type LineaBase,
@@ -39,6 +40,13 @@ import {
 
 const CERO = '0.00';
 
+interface InstantaneaVersion {
+  hashCalculo: string;
+  resumenFinal: ResumenFinalLiquidacion;
+  motoristas: MotoristaInstantanea[];
+  porMotoristaMoto: Record<string, DetalleMotoInstantanea>;
+}
+
 interface Version {
   tipo: 'preliminar' | 'definitiva';
   numero: number;
@@ -47,6 +55,8 @@ interface Version {
   lineas: LineaBase[];
   /** Filas guardadas por moto (definitiva). */
   motos: Map<string, Record<string, string | number>> | null;
+  /** Instantánea inmutable de la versión definitiva (NEG-04). */
+  instantanea: InstantaneaVersion | null;
 }
 
 /** RN-15 desde el cálculo del motor (con el arqueo, si está completo). */
@@ -67,6 +77,7 @@ export function resumenFinal(c: Calculo): ResumenFinalLiquidacion {
     pago_planillera: r.pagoPlanillera,
     costos_operacion: r.costosOperacion,
     novedades_con_ajuste: r.novedadesConAjuste,
+    recargo_medios: r.recargoMedios,
     descuadre_caja: r.descuadreCaja,
     total_recaudado: r.totalRecaudado,
     control_caja: r.controlCaja,
@@ -98,15 +109,14 @@ export class LiquidacionService {
       v.tipo === 'preliminar' &&
       !datos.jornada.snapshot.parametros['dueno.ve_preliminar']
     ) {
-      throw new ErrorNegocio(
-        403,
+      throw new ErrorAcceso(
         'PRELIMINAR_NO_VISIBLE',
         'La liquidación del día estará disponible al cerrar la jornada',
       );
     }
 
     let porMoto = this.porMoto(calculo, v);
-    let motoristas = await this.motoristas(calculo);
+    let motoristas = await this.motoristas(calculo, v);
     let lineas = v.lineas;
     if (propio) {
       if (usuario.rol === 'dueno') {
@@ -128,12 +138,12 @@ export class LiquidacionService {
       versiones,
       vigente: v.vigente,
       calculado_en: iso(v.calculadoEn)!,
-      hash_calculo: calculo.salida.hashCalculo,
+      hash_calculo: v.instantanea?.hashCalculo ?? calculo.salida.hashCalculo,
       por_moto: porMoto,
       motoristas,
-      fondos: propio ? null : await this.fondos(calculo),
+      fondos: propio ? null : await this.fondos(calculo, v),
       beneficiarios: await armarLineas(this.unidad.bd, usuario.rol, lineas),
-      resumen_final: propio ? null : this.resumen(calculo),
+      resumen_final: propio ? null : (v.instantanea?.resumenFinal ?? this.resumen(calculo)),
       tanqueos_pendientes: datos.tanqueosPendientes,
       advertencias: propio ? [] : this.advertencias(calculo, v),
     };
@@ -169,10 +179,11 @@ export class LiquidacionService {
         calculadoEn: new Date(),
         lineas: c.salida.beneficiarios.map(desdeMotor),
         motos: null,
+        instantanea: null,
       };
     }
     const bd = this.unidad.bd;
-    const [lineas, motos] = await Promise.all([
+    const [lineas, motos, versionRow] = await Promise.all([
       bd
         .selectFrom('liquidacion_beneficiario')
         .select([...COLUMNAS_LINEA, 'vigente'])
@@ -187,16 +198,33 @@ export class LiquidacionService {
         .where('jornada_id', '=', j.id)
         .where('version', '=', numero)
         .execute(),
+      bd
+        .selectFrom('liquidacion_version')
+        .select(['hash_calculo', 'resumen_final', 'motoristas', 'por_motorista_moto', 'creado_en'])
+        .where('jornada_id', '=', j.id)
+        .where('version', '=', numero)
+        .executeTakeFirst(),
     ]);
     return {
       tipo: 'definitiva',
       numero,
       vigente: lineas.some((l) => l.vigente),
-      calculadoEn: motos[0]?.calculado_en ?? new Date(),
+      calculadoEn: versionRow?.creado_en ?? motos[0]?.calculado_en ?? new Date(),
       lineas: lineas.map(desdeFila),
       motos: new Map(
         motos.map((m) => [m.moto_id, m as unknown as Record<string, string | number>]),
       ),
+      instantanea: versionRow
+        ? {
+            hashCalculo: versionRow.hash_calculo,
+            resumenFinal: versionRow.resumen_final as unknown as ResumenFinalLiquidacion,
+            motoristas: versionRow.motoristas as unknown as MotoristaInstantanea[],
+            porMotoristaMoto: versionRow.por_motorista_moto as unknown as Record<
+              string,
+              DetalleMotoInstantanea
+            >,
+          }
+        : null,
     };
   }
 
@@ -207,6 +235,7 @@ export class LiquidacionService {
       const info = datos.motos.find((x) => x.id === m.motoId)!;
       // En la definitiva mandan los valores guardados (inmutables).
       const g = v.motos?.get(m.motoId);
+      const det = v.instantanea?.porMotoristaMoto[m.motoId];
       const val = (columna: string, calculado: string) =>
         g ? monto(g[columna] as string) : calculado;
       return {
@@ -228,14 +257,16 @@ export class LiquidacionService {
         mantenimiento: val('mantenimiento', m.mantenimiento),
         motorista_neto: val('motorista_neto', m.motoristaNeto),
         ingreso_dueno: val('ingreso_dueno', m.ingresoDueno),
-        dueno_retenido: m.duenoRetenido,
-        por_motorista: m.porMotorista.map((p) => ({
-          motorista: { id: p.motoristaId, nombre: nombre(p.motoristaId) },
-          ventas: p.ventas,
-          comision: p.motorista,
-          mantenimiento: p.mantenimiento,
-          neto: p.motoristaNeto,
-        })),
+        dueno_retenido: det ? det.dueno_retenido : m.duenoRetenido,
+        por_motorista:
+          det?.por_motorista ??
+          m.porMotorista.map((p) => ({
+            motorista: { id: p.motoristaId, nombre: nombre(p.motoristaId) },
+            ventas: p.ventas,
+            comision: p.motorista,
+            mantenimiento: p.mantenimiento,
+            neto: p.motoristaNeto,
+          })),
       };
     });
   }
@@ -267,7 +298,15 @@ export class LiquidacionService {
   }
 
   /** Tabla de motoristas: los que manejaron y los que tienen ahorro o firma en la jornada. */
-  private async motoristas(c: Calculo): Promise<LiquidacionMotorista[]> {
+  private async motoristas(c: Calculo, v: Version): Promise<LiquidacionMotorista[]> {
+    if (v.instantanea) {
+      const ids = v.instantanea.motoristas.map((m) => m.motorista.id);
+      const saldos = await this.saldosAhorro(ids);
+      return v.instantanea.motoristas.map((m) => ({
+        ...m,
+        saldo_ahorro: saldos.get(m.motorista.id) ?? CERO,
+      }));
+    }
     const { datos, salida } = c;
     const ids = [
       ...new Set([...salida.motoristas.map((m) => m.motoristaId), ...datos.motoristas.keys()]),
@@ -299,26 +338,33 @@ export class LiquidacionService {
     };
   }
 
-  private async fondos(c: Calculo): Promise<LiquidacionJornada['fondos']> {
+  private async fondos(c: Calculo, v: Version): Promise<LiquidacionJornada['fondos']> {
     const bd = this.unidad.bd;
     const [saldo, aportes, diferencia] = await Promise.all([
       bd.selectFrom('v_fondo_mantenimiento').select('saldo_acumulado').executeTakeFirst(),
       bd.selectFrom('v_fondo_mantenimiento_aportes').select(['moto_id', 'aportado']).execute(),
       bd
-        .selectFrom('v_diferencia_gasolina')
-        .select(sql<string>`coalesce(sum(diferencia), 0)::text`.as('total'))
+        .selectFrom('liquidacion_beneficiario')
+        .select(sql<string>`coalesce(sum(valor), 0)::text`.as('total'))
+        .where('vigente', '=', true)
+        .where('tipo', '=', 'diferencia_gasolina')
         .executeTakeFirstOrThrow(),
     ]);
     const acumulado = new Map(aportes.map((a) => [a.moto_id!, monto(a.aportado)]));
+    const aporteDia =
+      v.instantanea?.resumenFinal.fondo_mantenimiento ?? c.salida.resumenFinal.fondoMantenimiento;
+    const diferenciaDia =
+      v.instantanea?.resumenFinal.diferencia_gasolina ?? c.salida.resumenFinal.diferenciaGasolina;
     return {
       mantenimiento: {
-        aporte_dia: c.salida.resumenFinal.fondoMantenimiento,
+        aporte_dia: aporteDia,
         saldo: monto(saldo?.saldo_acumulado),
         por_moto: c.salida.porMoto.map((m) => {
           const info = c.datos.motos.find((x) => x.id === m.motoId)!;
+          const g = v.motos?.get(m.motoId);
           return {
             moto: { id: info.id, nombre: info.nombre },
-            aporte_dia: m.mantenimiento,
+            aporte_dia: g ? monto(g.mantenimiento as string) : m.mantenimiento,
             acumulado: acumulado.get(m.motoId) ?? CERO,
           };
         }),
@@ -327,7 +373,7 @@ export class LiquidacionService {
         precio_fijo: c.datos.precio.fijo,
         precio_real: c.datos.precio.real,
         precio_origen: c.datos.precio.origen,
-        diferencia_dia: c.salida.resumenFinal.diferenciaGasolina,
+        diferencia_dia: diferenciaDia,
         acumulada: monto(diferencia.total),
       },
     };

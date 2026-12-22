@@ -1,7 +1,7 @@
 // T168 · D-01 Mis motos (RF-051, SRS 7.6): indicadores del mes (solo liquidaciones definitivas) y lista por
 // día y moto, con filtro por mes y por moto.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import { ResumenDueno } from '@malibu/contratos';
 import { api } from '../comun/api/cliente.js';
 import { Boton } from '../comun/componentes/Boton.js';

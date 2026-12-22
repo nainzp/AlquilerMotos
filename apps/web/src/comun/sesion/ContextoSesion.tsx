@@ -8,12 +8,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { IngresoRespuesta, YoRespuesta } from '@malibu/contratos';
-import { api, esSinConexion } from '../api/cliente.js';
-import { reponerPush } from '../avisos.js';
+import { api, esSinConexion, guardarSecretoDispositivo } from '../api/cliente.js';
+import { desuscribirPushLocal, reponerPush } from '../avisos.js';
 import { cuandoVuelva } from '../conexion.js';
+import { olvidarConsultasDeSesion } from '../empresa.js';
 import { TiempoReal } from '../tiempo-real.js';
 import { bloqueoPlaya } from './bloqueo.js';
 import {
@@ -34,7 +36,9 @@ interface ValorSesion {
   ingresar: (usuario: string, contrasena: string) => Promise<YoRespuesta>;
   salir: () => Promise<void>;
   /** Adopta el token de otro operador (desbloqueo con PIN, RF-059) y recarga sus permisos. */
-  adoptarToken: (token: string) => Promise<YoRespuesta>;
+  adoptarToken: (token: string, dispositivoSecreto?: string) => Promise<YoRespuesta>;
+  /** Recarga `/auth/yo` tras cambios de cuenta (p. ej. cambio de contraseña temporal). */
+  recargarYo: () => Promise<YoRespuesta>;
   tienePermiso: (modulo: Modulo, accion: Accion) => boolean;
   tiempoReal: TiempoReal | null;
 }
@@ -54,6 +58,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const consultas = useQueryClient();
   const [sesion, setSesion] = useState<EstadoSesion>({ estado: 'cargando' });
   const [tiempoReal, setTiempoReal] = useState<TiempoReal | null>(null);
+  const tiempoRealRef = useRef<TiempoReal | null>(null);
   /** Con la sesión recordada sin señal no hay token: el tiempo real espera a la renovación. */
   const [conToken, setConToken] = useState(false);
 
@@ -70,10 +75,11 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     api.fijarToken(null);
     api.sesionRecordada = false;
     bloqueoPlaya.quitar();
-    consultas.clear();
+    olvidarConsultasDeSesion(consultas);
     setConToken(false);
     setSesion({ estado: 'anonimo' });
     void olvidarSesion();
+    void desuscribirPushLocal().catch(() => undefined);
   }, [consultas]);
 
   useEffect(() => {
@@ -102,7 +108,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         else setSesion({ estado: 'anonimo' });
       }
     })();
-    cuandoVuelva(() => {
+    const alRecuperar = () => {
       void (async () => {
         try {
           if (salidaPendiente.hay()) return await completarSalida();
@@ -116,8 +122,16 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
           // La señal volvió a caer: se repite en la siguiente recuperación.
         }
       })();
-    });
-    return () => cuandoVuelva(null);
+    };
+    const alVolverRed = () => {
+      if (salidaPendiente.hay() || api.sesionRecordada) alRecuperar();
+    };
+    cuandoVuelva(alRecuperar);
+    window.addEventListener('online', alVolverRed);
+    return () => {
+      cuandoVuelva(null);
+      window.removeEventListener('online', alVolverRed);
+    };
   }, [cargarYo, consultas, terminar]);
 
   const activo = sesion.estado === 'activo' && conToken;
@@ -129,9 +143,11 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       consultas,
     });
     tr.conectar();
+    tiempoRealRef.current = tr;
     setTiempoReal(tr);
     return () => {
       tr.desconectar();
+      if (tiempoRealRef.current === tr) tiempoRealRef.current = null;
       setTiempoReal(null);
     };
   }, [activo, consultas]);
@@ -143,6 +159,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         { usuario, contrasena },
         { esquema: IngresoRespuesta, renovarSi401: false },
       );
+      guardarSecretoDispositivo(r.dispositivo_secreto);
       api.fijarToken(r.token_acceso);
       api.sesionRecordada = false;
       bloqueoPlaya.quitar();
@@ -163,14 +180,17 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, [terminar]);
 
   const adoptarToken = useCallback(
-    async (token: string) => {
+    async (token: string, dispositivoSecreto?: string) => {
       const anterior = sesion.estado === 'activo' ? sesion.yo.id : null;
+      guardarSecretoDispositivo(dispositivoSecreto);
       api.fijarToken(token);
       // El servidor ya validó el PIN: el bloqueo guardado termina aquí, aunque cambie la pantalla.
       bloqueoPlaya.quitar();
+      // El socket seguía autenticado con la sesión anterior (ya revocada): se reconecta con el token nuevo.
+      tiempoRealRef.current?.reconectar();
       const yo = await cargarYo();
       // Otro operador: nada de lo que se consultó con la sesión anterior queda en memoria.
-      if (anterior !== yo.id) consultas.clear();
+      if (anterior !== yo.id) olvidarConsultasDeSesion(consultas);
       return yo;
     },
     [cargarYo, consultas, sesion],
@@ -183,8 +203,16 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   );
 
   const valor = useMemo(
-    () => ({ sesion, ingresar, salir, adoptarToken, tienePermiso, tiempoReal }),
-    [sesion, ingresar, salir, adoptarToken, tienePermiso, tiempoReal],
+    () => ({
+      sesion,
+      ingresar,
+      salir,
+      adoptarToken,
+      recargarYo: cargarYo,
+      tienePermiso,
+      tiempoReal,
+    }),
+    [sesion, ingresar, salir, adoptarToken, cargarYo, tienePermiso, tiempoReal],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

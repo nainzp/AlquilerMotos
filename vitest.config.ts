@@ -4,8 +4,7 @@ import { defineConfig } from 'vitest/config';
 // vitest.workspace.ts: los proyectos se declaran aquí y cada uno tiene su propio vitest.config.ts.
 export default defineConfig({
   test: {
-    // Mientras una fase no tenga pruebas todavía (la 1), la corrida no falla por eso.
-    passWithNoTests: true,
+    passWithNoTests: false,
     projects: ['packages/dominio', 'packages/contratos', 'apps/api', 'apps/web', 'db'],
     coverage: {
       provider: 'v8',
@@ -23,7 +22,9 @@ export default defineConfig({
         // Principio IV y RNF-18: el motor exige 100 % de cobertura.
         'packages/dominio/src/**': { branches: 100, functions: 100, lines: 100, statements: 100 },
         // RNF-18: cobertura global del backend de 70 % o más.
-        'apps/api/src/**': { lines: 70, statements: 70 },
+        'apps/api/src/**': { branches: 65, functions: 70, lines: 70, statements: 70 },
+        'packages/contratos/src/**': { lines: 80, statements: 80 },
+        'apps/web/src/offline/**': { lines: 60, statements: 60 },
       },
     },
   },

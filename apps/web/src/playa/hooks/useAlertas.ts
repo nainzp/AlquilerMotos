@@ -14,6 +14,9 @@ function pitar(tipo: 'por_vencer' | 'vencido'): void {
   if (sonidoSilenciado()) return;
   try {
     contexto ??= new AudioContext();
+    if (contexto.state === 'suspended') {
+      void contexto.resume().catch(() => undefined);
+    }
     const tonos = tipo === 'vencido' ? [0, 0.35] : [0];
     for (const inicio of tonos) {
       const osc = contexto.createOscillator();
@@ -64,7 +67,11 @@ export function useWakeLock(activo: boolean): void {
   }, [activo]);
 }
 
-/** Revisa cada segundo los servicios en el agua y da los avisos que correspondan. */
+/**
+ * Revisa cada segundo los servicios en el agua y da los avisos que correspondan. Se evalúa con la hora que
+ * ya se mostró en pantalla (`useAhora`, reloj compartido), no en cada tic suelto: así el aviso coincide con
+ * el color de la tarjeta (CP-09).
+ */
 export function useAlertas(servicios: readonly ServicioRespuesta[], minutosPrevios: number): void {
   const enAgua = servicios.filter((s) => s.estado === 'en_agua' && s.salida_en);
   const ahora = useAhora(enAgua.length > 0);
@@ -86,5 +93,6 @@ export function useAlertas(servicios: readonly ServicioRespuesta[], minutosPrevi
     }
     for (const id of memoria.current.keys()) if (!vigentes.has(id)) memoria.current.delete(id);
     // Solo depende del reloj: la lista se lee en cada tic.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahora, minutosPrevios]);
 }

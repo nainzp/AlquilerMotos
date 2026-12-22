@@ -39,7 +39,7 @@ export class ErrorNegocio extends Error {
  * 403 de la guarda de permisos ya se registran allí.
  */
 export class ErrorAcceso extends ErrorNegocio {
-  constructor(codigo: 'SIN_PERMISO' | 'FUERA_DE_ALCANCE', mensaje: string) {
+  constructor(codigo: string, mensaje: string) {
     super(403, codigo, mensaje);
     this.name = 'ErrorAcceso';
   }
@@ -56,6 +56,8 @@ const POR_CODIGO_PG: Record<string, [number, string, string]> = {
   P0003: [409, 'LIQUIDACION_INMUTABLE', 'La liquidación definitiva no se modifica'],
   P0004: [422, 'GASTO_REQUIERE_MOTO', 'Este tipo de gasto exige indicar la moto'],
   P0005: [422, 'CAPACIDAD_TANQUE', 'Los galones superan la capacidad del tanque'],
+  '22001': [422, 'DATOS_INVALIDOS', 'Un texto enviado supera la longitud máxima permitida'],
+  '22003': [422, 'DATOS_INVALIDOS', 'Un valor numérico está fuera del rango permitido'],
   '23P01': [422, 'VIGENCIA_SOLAPADA', 'La vigencia se cruza con otra existente'],
   '23503': [422, 'REFERENCIA_INEXISTENTE', 'Un registro relacionado no existe'],
   '23514': [422, 'DATOS_INVALIDOS', 'Los datos no cumplen las reglas del registro'],

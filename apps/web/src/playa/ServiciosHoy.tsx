@@ -1,6 +1,6 @@
 // Pestaña «Servicios» de la playa: los servicios de la jornada en curso (los del propio usuario para
 // MOT y VEN, por el alcance (p) de la API), con su estado y saldo; cada fila abre M-06.
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { EsqueletoFilas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { formatearHora, formatearMonto } from '../comun/formato.js';

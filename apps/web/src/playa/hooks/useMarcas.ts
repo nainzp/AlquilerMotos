@@ -3,7 +3,7 @@
 // la marca queda en la cola con la hora corregida del dispositivo (T152, RNF-23).
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import type { ServicioRespuesta } from '@malibu/contratos';
 import { ErrorApi } from '../../comun/api/cliente.js';
 import { useToast } from '../../comun/componentes/Toast.js';

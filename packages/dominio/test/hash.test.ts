@@ -19,6 +19,13 @@ describe('JSON canónico RFC 8785', () => {
     expect(canonico({ valor: new Decimal('46000') })).toBe('{"valor":"46000.00"}');
   });
 
+  it('serializa Date como ISO-8601 y rechaza Date inválida', () => {
+    expect(canonico({ en: new Date('2026-12-19T10:30:00.000Z') })).toBe(
+      '{"en":"2026-12-19T10:30:00.000Z"}',
+    );
+    expect(() => canonico(new Date('invalida'))).toThrow(TypeError);
+  });
+
   it('serializa los números como ECMAScript', () => {
     expect(canonico([1, 1.5, -0, 1e21])).toBe('[1,1.5,0,1e+21]');
   });

@@ -34,4 +34,31 @@ describe('deltaBeneficiarios', () => {
     const poner = deltaBeneficiarios(sinDron, conDron).find((l) => l.tipo === 'operador_dron');
     expect(poner).toMatchObject({ valor: '240000.00', deltaVersionAnterior: '240000.00' });
   });
+
+  it('no colisiona cuando el mismo operador del dron tiene recaudo en caja y fuera de caja', () => {
+    const anterior = liquidarJornada({
+      ...EJEMPLO_3,
+      drones: [
+        { operadorNombre: 'Carlos|1', valorProducido: '100000', recaudoEnCaja: true },
+        { operadorNombre: 'Carlos|1', valorProducido: '200000', recaudoEnCaja: false },
+      ],
+    }).beneficiarios;
+    const nueva = liquidarJornada({
+      ...EJEMPLO_3,
+      drones: [
+        { operadorNombre: 'Carlos|1', valorProducido: '150000', recaudoEnCaja: true },
+        { operadorNombre: 'Carlos|1', valorProducido: '200000', recaudoEnCaja: false },
+      ],
+    }).beneficiarios;
+    const deltas = deltaBeneficiarios(anterior, nueva).filter((l) => l.tipo === 'operador_dron');
+    expect(deltas).toHaveLength(2);
+    expect(deltas.find((l) => l.estadoTransferencia === 'pendiente')).toMatchObject({
+      valor: '120000.00',
+      deltaVersionAnterior: '40000.00',
+    });
+    expect(deltas.find((l) => l.estadoTransferencia === 'no_aplica')).toMatchObject({
+      valor: '160000.00',
+      deltaVersionAnterior: '0.00',
+    });
+  });
 });

@@ -1,5 +1,5 @@
 // Rutas del dueño: D-01 Mis motos y D-02 Liquidación del día.
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router';
 import { LayoutDueno } from './LayoutDueno.js';
 import LiquidacionDia from './LiquidacionDia.js';
 import MisMotos from './MisMotos.js';

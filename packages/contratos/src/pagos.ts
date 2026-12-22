@@ -1,6 +1,6 @@
 // T089 · Cobros (contracts/api-rest.md §5, RF-012, RF-013, RF-014, RF-021, RN-18).
 import { z } from 'zod';
-import { ConceptoPago, Instante, Monto, Uuid } from './comunes.js';
+import { ConceptoPago, Instante, Monto, Pct, Uuid } from './comunes.js';
 import { SobreEvento } from './eventos.js';
 
 const Positivo = Monto.refine(
@@ -44,7 +44,11 @@ export const PagoRespuesta = z.object({
   registro_dron_id: Uuid.nullable(),
   concepto: ConceptoPago,
   medio_pago: z.object({ id: z.number().int(), nombre: z.string() }),
+  /** Lo que abona al saldo. */
   valor: Monto,
+  /** Lo que se cobró de más por el medio de pago; no abona al saldo ni entra en la liquidación. */
+  recargo_pct: Pct,
+  recargo: Monto,
   referencia: z.string().nullable(),
   comprobante_id: Uuid.nullable(),
   anulado: z.boolean(),

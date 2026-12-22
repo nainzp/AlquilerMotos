@@ -12,6 +12,10 @@ import { aTexto } from './decimal.js';
 export function canonico(valor: unknown): string {
   if (valor === null) return 'null';
   if (DecimalBase.isDecimal(valor)) return JSON.stringify(aTexto(valor));
+  if (valor instanceof Date) {
+    if (Number.isNaN(valor.getTime())) throw new TypeError('JSON canónico: fecha inválida');
+    return JSON.stringify(valor.toISOString());
+  }
   switch (typeof valor) {
     case 'boolean':
       return valor ? 'true' : 'false';

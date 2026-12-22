@@ -66,18 +66,22 @@ export class TrabajosReporte {
       ['administrador', 'secretaria'],
       'Los reportes por rango son de la oficina',
     );
-    const generacion = this.rango.generar(tipo, e);
-    let reloj: NodeJS.Timeout | undefined;
-    const limite = new Promise<null>((ok) => {
-      reloj = setTimeout(() => ok(null), this.limiteMs);
-    });
-    const listo = await Promise.race([generacion, limite]).finally(() => clearTimeout(reloj));
-    if (listo) {
-      await this.registrar(usuario.id, tipo, e, listo.filas);
-      return { archivo: listo };
+    const dias =
+      (Date.parse(`${e.hasta}T00:00:00Z`) - Date.parse(`${e.desde}T00:00:00Z`)) / 86_400_000 + 1;
+    // Con cola activa y rangos largos (>31 días), encola directamente sin lanzar doble ejecución (PERF-03).
+    if (!this.trabajos.activa || dias <= 31) {
+      const generacion = this.rango.generar(tipo, e);
+      let reloj: NodeJS.Timeout | undefined;
+      const limite = new Promise<null>((ok) => {
+        reloj = setTimeout(() => ok(null), this.limiteMs);
+      });
+      const listo = await Promise.race([generacion, limite]).finally(() => clearTimeout(reloj));
+      if (listo) {
+        await this.registrar(usuario.id, tipo, e, listo.filas);
+        return { archivo: listo };
+      }
+      generacion.catch(() => undefined);
     }
-    // Esta generación se abandona: la cola la repite completa y sobrevive a un reinicio de la API.
-    generacion.catch(() => undefined);
     const { id } = await this.unidad.bd
       .insertInto('trabajo_reporte')
       .values({ usuario_id: usuario.id, tipo, solicitud: JSON.stringify(e) })

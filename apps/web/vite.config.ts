@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 // para poder moverla si otro programa ocupa el 3000.
 const RAIZ = fileURLToPath(new URL('../..', import.meta.url));
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const api = `localhost:${loadEnv(mode, RAIZ, 'PUERTO_API').PUERTO_API || '3000'}`;
   return {
     plugins: [
@@ -27,19 +27,33 @@ export default defineConfig(({ mode }) => {
           display: 'standalone',
           background_color: '#F8FAFC',
           theme_color: '#0071BB',
-          icons: [],
+          icons: [
+            { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+            {
+              src: '/icons/icon-maskable-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
         },
         injectManifest: {
-          // La fuente de íconos ya va recortada (scripts/fuente-iconos.mjs): cabe en el límite por defecto.
+          // La fuente de íconos ya va recortada (scripts/fuente-iconos.mjs); se omiten subconjuntos no latinos.
           globPatterns: ['**/*.{js,css,html,woff2,svg,png}'],
+          globIgnores: ['**/*{cyrillic,greek,vietnamese}*'],
         },
         devOptions: { enabled: false },
       }),
     ],
-    resolve: {
-      // En desarrollo se usan las fuentes TypeScript de los paquetes compartidos.
-      conditions: ['development'],
-    },
+    ...(command === 'serve'
+      ? {
+          resolve: {
+            // En desarrollo se usan las fuentes TypeScript de los paquetes compartidos.
+            conditions: ['development'],
+          },
+        }
+      : {}),
     server: {
       port: 5173,
       proxy: {

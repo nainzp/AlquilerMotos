@@ -5,5 +5,5 @@
     "noEmit": true,
     "paths": {}
   },
-  "include": ["test", "vitest.config.ts"]
+  "include": ["test", "semillas", "vitest.config.ts"]
 }

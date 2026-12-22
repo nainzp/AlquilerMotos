@@ -37,15 +37,17 @@ export function ModalConfirmacion({
   const [motivo, setMotivo] = useState('');
   const idTitulo = useId();
   const dialogo = useRef<HTMLDivElement>(null);
+  const alCancelarRef = useRef(alCancelar);
+  alCancelarRef.current = alCancelar;
 
   useEffect(() => {
     if (!abierto) return;
     setMotivo('');
     dialogo.current?.focus();
-    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && alCancelar();
+    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && alCancelarRef.current();
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
-  }, [abierto, alCancelar]);
+  }, [abierto]);
 
   if (!abierto) return null;
   const motivoValido = !pedirMotivo || motivo.trim().length >= motivoMinimo;

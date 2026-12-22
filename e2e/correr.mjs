@@ -22,6 +22,7 @@ const API = 'http://localhost:3101/api/v1';
 // Las cuatro últimas cierran y reabren la jornada, o la necesitan cerrada: van al final.
 const PRUEBAS = [
   'flujo-a',
+  'contrato',
   'tablero',
   'alertas',
   'bloqueo',
@@ -40,6 +41,8 @@ const conservar = process.argv.includes('--conservar');
 const carga = process.argv.includes('--carga');
 const volumen = process.argv.includes('--volumen');
 const lighthouse = process.argv.includes('--lighthouse');
+const proyectoArg = process.argv.find((a) => a.startsWith('--proyecto='));
+const proyecto = proyectoArg ? proyectoArg.slice('--proyecto='.length) : 'chromium-escritorio';
 // Claves para los contenedores de k6 y Lighthouse: se borra al terminar.
 const ENTORNO_CLAVES = `${TMP}/claves.env`;
 // T173: Chromium en Linux, como en un servidor o un CI (en Windows, la protección web del antivirus
@@ -160,7 +163,7 @@ function correrCarga(c, nombre) {
     `${RAIZ}carga:/carga:ro`,
     '-v',
     `${TMP}:/salida`,
-    'grafana/k6:latest',
+    'grafana/k6:0.57.0',
     'run',
     '--summary-export',
     `/salida/carga-${nombre}.json`,
@@ -360,7 +363,7 @@ async function principal() {
     : PRUEBAS.filter((p) => pedidas.length === 0 || pedidas.includes(p))) {
     console.log(`\n=== ${prueba} ===`);
     const estado = pnpm(
-      `--filter @malibu/e2e exec playwright test ${prueba}.spec.ts --project=chromium-escritorio --workers=1 --reporter=list --output=.tmp/resultados/${prueba}`,
+      `--filter @malibu/e2e exec playwright test ${prueba}.spec.ts --project=${proyecto} --workers=1 --reporter=list --output=.tmp/resultados/${prueba}`,
     );
     resultados.push([prueba, estado === 0]);
   }
@@ -373,10 +376,12 @@ async function principal() {
   return resultados.every(([, ok]) => ok);
 }
 
-process.on('SIGINT', () => {
-  limpiar();
-  process.exit(130);
-});
+for (const senal of ['SIGINT', 'SIGTERM']) {
+  process.on(senal, () => {
+    limpiar();
+    process.exit(senal === 'SIGINT' ? 130 : 143);
+  });
+}
 
 let bien = false;
 try {

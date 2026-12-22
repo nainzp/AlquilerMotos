@@ -64,7 +64,7 @@ function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
         { usuario: nombre, pin: valor },
         { esquema: DesbloquearPinRespuesta, limiteMs: 10_000 },
       );
-      const quien = await adoptarToken(r.token_acceso);
+      const quien = await adoptarToken(r.token_acceso, r.dispositivo_secreto);
       if (operaSinConexion(quien.rol))
         void pinSinConexion.recordar(quien.id, valor).catch(() => undefined);
       alDesbloquear();
@@ -85,15 +85,23 @@ function PantallaBloqueo({ alDesbloquear }: { alDesbloquear: () => void }) {
     if (nuevo.length === 6) void enviar(nuevo);
   };
 
+  const pulsarRef = useRef(pulsar);
+  pulsarRef.current = pulsar;
+  const bloqueoRef = useRef(bloqueoPin);
+  bloqueoRef.current = bloqueoPin;
+
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
-      if (bloqueoPin) return;
-      if (/^\d$/.test(e.key) && !(e.target instanceof HTMLInputElement)) pulsar(e.key as '0');
-      else if (e.key === 'Backspace' && !(e.target instanceof HTMLInputElement)) pulsar('borrar');
+      if (bloqueoRef.current) return;
+      if (/^\d$/.test(e.key) && !(e.target instanceof HTMLInputElement)) {
+        pulsarRef.current(e.key as '0');
+      } else if (e.key === 'Backspace' && !(e.target instanceof HTMLInputElement)) {
+        pulsarRef.current('borrar');
+      }
     };
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
-  });
+  }, []);
 
   return (
     <div

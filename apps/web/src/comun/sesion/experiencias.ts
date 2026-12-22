@@ -29,3 +29,15 @@ export const RUTA_DE: Record<Experiencia, string> = {
   admin: '/admin',
   dueno: '/dueno',
 };
+
+/**
+ * Adónde ir después de ingresar: la ruta pedida (`desde`) si el rol entra a esa experiencia; si no, la
+ * de inicio del rol.
+ */
+export function destinoTrasIngreso(rol: Rol, desde: string | null | undefined): string {
+  const experiencia = desde?.match(/^\/(playa|admin|dueno)(?:[/?#]|$)/)?.[1] as
+    Experiencia | undefined;
+  return desde && experiencia && puedeEntrar(rol, experiencia)
+    ? desde
+    : RUTA_DE[experienciaDeRol(rol)];
+}

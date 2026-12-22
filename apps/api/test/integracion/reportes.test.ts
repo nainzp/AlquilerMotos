@@ -132,7 +132,7 @@ describe('tablero (RF-046)', () => {
       expect.arrayContaining([
         [m.efectivo, '702000.00'],
         [m.nequi, '150000.00'],
-        [m.datafono, '120000.00'],
+        [m.datafono, '129600.00'],
       ]),
     );
     expect(t.actividad).toHaveLength(10);
@@ -286,7 +286,7 @@ describe('jornada cerrada', () => {
   it('los demás reportes por rango salen con las cifras de la liquidación', async () => {
     const x = async (tipo: string) => libro((await pedirArchivo(tipo)).body);
     expect(celda(await x('ventas-moto-dia'), 'Por moto', 'Total', 'Ingreso dueño')).toBe(270_080);
-    expect(celda(await x('ventas-medio'), 'Por medio', 'Total', 'Total')).toBe(972_000);
+    expect(celda(await x('ventas-medio'), 'Por medio', 'Total', 'Total')).toBe(981_600);
     expect(celda(await x('fondo-mantenimiento'), 'Por moto', 'Total', 'Aporte en el rango')).toBe(
       6_752,
     );

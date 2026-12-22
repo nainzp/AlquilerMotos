@@ -136,6 +136,8 @@ test.describe('playa sin señal', () => {
         headers: {
           authorization: lote.cabeceras.authorization!,
           'x-dispositivo-id': lote.cabeceras['x-dispositivo-id']!,
+          // SEG-01: el servidor exige el secreto del dispositivo que emitió al registrarlo.
+          'x-dispositivo-secreto': lote.cabeceras['x-dispositivo-secreto']!,
         },
       }),
     );

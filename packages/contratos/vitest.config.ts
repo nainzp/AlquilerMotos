@@ -5,6 +5,6 @@ export default defineConfig({
     name: 'contratos',
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    passWithNoTests: true,
+    passWithNoTests: false,
   },
 });

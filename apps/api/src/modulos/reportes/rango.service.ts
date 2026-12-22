@@ -10,9 +10,13 @@ import type {
   TipoReporte,
 } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
+import { BD_REPORTES, type BaseDatos } from '../../bd/conexion.js';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { ErrorNegocio } from '../../comun/errores.js';
 import { CONFIG, type Configuracion } from '../../config.js';
+import { EmpresaService } from '../empresa/empresa.service.js';
 import { GENERADOR_PDF, type GeneradorPdf } from '../../infra/pdf.js';
+import type { MotoristaInstantanea } from '../liquidacion/definitiva.service.js';
 import { LiquidacionService } from '../liquidacion/liquidacion.service.js';
 import { monto } from '../liquidacion/lineas.js';
 import { SISTEMA } from './sistema.js';
@@ -77,22 +81,37 @@ interface Contexto {
 
 const FECHA: ColumnaHoja = { titulo: 'Fecha', tipo: 'fecha', ancho: 12 };
 const ESTADO: ColumnaHoja = { titulo: 'Liquidación', ancho: 14 };
+const MAX_FILAS_PDF = 5_000;
 const estado = (version: number) => (version > 0 ? `Definitiva v${version}` : 'Preliminar');
 
 @Injectable()
 export class RangoService {
   constructor(
     private readonly unidad: UnidadDeTrabajo,
+    @Inject(BD_REPORTES) private readonly bdReportes: BaseDatos,
     private readonly liquidacion: LiquidacionService,
     @Inject(GENERADOR_PDF) private readonly generador: GeneradorPdf,
     @Inject(CONFIG) private readonly config: Configuracion,
+    private readonly empresa: EmpresaService,
   ) {}
+
+  private get bd(): BaseDatos {
+    return this.unidad.enTransaccion() ? this.unidad.bd : this.bdReportes;
+  }
 
   async generar(
     tipo: TipoReporte,
     e: ReporteRangoEntrada,
   ): Promise<ArchivoListo & { filas: number }> {
-    const d = await this.documento(tipo, e);
+    const d = { ...(await this.documento(tipo, e)), marca: await this.empresa.marca(this.bd) };
+    const filas = d.hojas.reduce((t, h) => t + h.filas.length, 0);
+    if (e.formato === 'pdf' && filas > MAX_FILAS_PDF) {
+      throw new ErrorNegocio(
+        422,
+        'PDF_DEMASIADO_GRANDE',
+        `El reporte supera ${MAX_FILAS_PDF.toLocaleString('es-CO')} filas para PDF: descárguelo en Excel (.xlsx) o reduzca el rango`,
+      );
+    }
     const zona = this.config.TZ_NEGOCIO;
     const bytes =
       e.formato === 'xlsx'
@@ -104,7 +123,7 @@ export class RangoService {
       nombre: nombreArchivo(tipo, `${e.desde}_${e.hasta}`, e.formato, {
         preliminar: d.preliminar,
       }),
-      filas: d.hojas.reduce((t, h) => t + h.filas.length, 0),
+      filas,
     };
   }
 
@@ -123,7 +142,7 @@ export class RangoService {
   }
 
   private async contexto(e: ReporteRangoEntrada): Promise<Contexto> {
-    const filas = await this.unidad.bd
+    const filas = await this.bd
       .selectFrom('jornada')
       .select([
         'id',
@@ -174,7 +193,7 @@ export class RangoService {
   // Fuentes ----------------------------------------------------------------------------------------
 
   private async motosDia(c: Contexto): Promise<MotoDia[]> {
-    let q = this.unidad.bd
+    let q = this.bd
       .selectFrom('liquidacion_moto as l')
       .innerJoin('jornada as j', 'j.id', 'l.jornada_id')
       .innerJoin('moto as m', 'm.id', 'l.moto_id')
@@ -264,7 +283,7 @@ export class RangoService {
   private async ventasMedio(c: Contexto): Promise<Hoja[]> {
     const jornadas = this.jornadas(c);
     const pagos = jornadas.size
-      ? await this.unidad.bd
+      ? await this.bd
           .selectFrom('pago as p')
           .innerJoin('medio_pago as mp', 'mp.id', 'p.medio_pago_id')
           .select([
@@ -277,7 +296,8 @@ export class RangoService {
             sql<string>`coalesce(sum(p.valor) FILTER (WHERE p.registro_dron_id IS NOT NULL), 0)::text`.as(
               'dron',
             ),
-            sql<string>`sum(p.valor)::text`.as('total'),
+            sql<string>`sum(p.recargo)::text`.as('recargo'),
+            sql<string>`sum(p.valor + p.recargo)::text`.as('total'),
           ])
           .where('p.jornada_id', 'in', [...jornadas.keys()])
           .where('p.anulado', '=', false)
@@ -296,9 +316,10 @@ export class RangoService {
       { titulo: 'Pagos', tipo: 'numero', sumar: true },
       { titulo: 'Motos', tipo: 'monto', sumar: true },
       { titulo: 'Dron', tipo: 'monto', sumar: true },
+      { titulo: 'Recargo', tipo: 'monto', sumar: true },
       { titulo: 'Total', tipo: 'monto', sumar: true },
     ];
-    const cifrasDe = (f: (typeof filas)[number]) => [f.pagos, f.motos, f.dron, f.total];
+    const cifrasDe = (f: (typeof filas)[number]) => [f.pagos, f.motos, f.dron, f.recargo, f.total];
     return [
       {
         nombre: 'Por día',
@@ -315,7 +336,7 @@ export class RangoService {
 
   private async beneficiarios(c: Contexto): Promise<Hoja[]> {
     const tipo = c.e.tipo_beneficiario;
-    let q = this.unidad.bd
+    let q = this.bd
       .selectFrom('liquidacion_beneficiario as b')
       .innerJoin('jornada as j', 'j.id', 'b.jornada_id')
       .leftJoin('dueno as d', 'd.id', 'b.dueno_id')
@@ -412,7 +433,7 @@ export class RangoService {
 
   private async fondo(c: Contexto): Promise<Hoja[]> {
     const filas = await this.motosDia(c);
-    const bd = this.unidad.bd;
+    const bd = this.bd;
     const [saldo, aportes] = await Promise.all([
       bd.selectFrom('v_fondo_mantenimiento').select('saldo_acumulado').executeTakeFirst(),
       bd
@@ -496,12 +517,15 @@ export class RangoService {
   }
 
   private async diferencia(c: Contexto): Promise<Hoja[]> {
-    const bd = this.unidad.bd;
+    const bd = this.bd;
     const [anterior, guardadas] = await Promise.all([
       bd
-        .selectFrom('v_diferencia_gasolina')
-        .select(sql<string>`coalesce(sum(diferencia), 0)::text`.as('total'))
-        .where(sql<boolean>`fecha < ${c.e.desde}::date`)
+        .selectFrom('liquidacion_beneficiario as b')
+        .innerJoin('jornada as j', 'j.id', 'b.jornada_id')
+        .select(sql<string>`coalesce(sum(b.valor), 0)::text`.as('total'))
+        .where('b.vigente', '=', true)
+        .where('b.tipo', '=', 'diferencia_gasolina')
+        .where(sql<boolean>`j.fecha < ${c.e.desde}::date`)
         .executeTakeFirstOrThrow(),
       sql<{
         fecha: string;
@@ -563,18 +587,99 @@ export class RangoService {
   }
 
   private async motoristas(c: Contexto): Promise<Hoja[]> {
-    // La comisión por persona no se guarda en la definitiva: se calcula de los datos ya bloqueados.
-    const liquidaciones = [...c.preliminares];
-    for (const j of c.cerradas)
-      liquidaciones.push(await this.liquidacion.obtener(SISTEMA, 'todo', j.id));
-    const filas = porFecha(
-      liquidaciones.flatMap((l) =>
-        l.motoristas
-          .filter((m) => !c.e.empleado_id || m.motorista.id === c.e.empleado_id)
-          .map((m) => ({ ...m, fecha: l.jornada.fecha, version: l.version })),
-      ),
+    // Lee las instantáneas inmutables en un solo lote (elimina N+1 de hasta 366 días, PERF-03).
+    const cerradasIds = c.cerradas.map((j) => j.id);
+    const cerradasPorId = new Map(c.cerradas.map((j) => [j.id, j]));
+    const instantaneas = cerradasIds.length
+      ? await this.bd
+          .selectFrom('liquidacion_version as lv')
+          .innerJoin('jornada as j', (join) =>
+            join
+              .onRef('j.id', '=', 'lv.jornada_id')
+              .onRef('j.version_liquidacion', '=', 'lv.version'),
+          )
+          .select(['lv.jornada_id', 'lv.version', 'lv.motoristas'])
+          .where('lv.jornada_id', 'in', cerradasIds)
+          .execute()
+      : [];
+    const instantaneaPorId = new Map(instantaneas.map((r) => [r.jornada_id, r]));
+
+    type FilaMot = {
+      motorista: { id: string; nombre: string };
+      comision: string;
+      mantenimiento: string;
+      neto: string;
+      ahorro: string;
+      transferencia: string;
+      fecha: string;
+      version: number;
+    };
+    const crudas: FilaMot[] = [];
+    for (const l of c.preliminares) {
+      for (const m of l.motoristas) {
+        if (c.e.empleado_id && m.motorista.id !== c.e.empleado_id) continue;
+        crudas.push({
+          motorista: m.motorista,
+          comision: m.comision,
+          mantenimiento: m.mantenimiento,
+          neto: m.neto,
+          ahorro: m.ahorro,
+          transferencia: m.transferencia,
+          fecha: l.jornada.fecha,
+          version: l.version,
+        });
+      }
+    }
+    for (const j of c.cerradas) {
+      const snap = instantaneaPorId.get(j.id);
+      if (snap) {
+        const lista = snap.motoristas as unknown as MotoristaInstantanea[];
+        for (const m of lista) {
+          if (c.e.empleado_id && m.motorista.id !== c.e.empleado_id) continue;
+          crudas.push({
+            motorista: m.motorista,
+            comision: m.comision,
+            mantenimiento: m.mantenimiento,
+            neto: m.neto,
+            ahorro: m.ahorro,
+            transferencia: m.transferencia,
+            fecha: cerradasPorId.get(j.id)!.fecha,
+            version: snap.version,
+          });
+        }
+      } else {
+        // Respaldo para jornadas históricas sembradas antes de `liquidacion_version`.
+        const l = await this.liquidacion.obtener(SISTEMA, 'todo', j.id);
+        for (const m of l.motoristas) {
+          if (c.e.empleado_id && m.motorista.id !== c.e.empleado_id) continue;
+          crudas.push({
+            motorista: m.motorista,
+            comision: m.comision,
+            mantenimiento: m.mantenimiento,
+            neto: m.neto,
+            ahorro: m.ahorro,
+            transferencia: m.transferencia,
+            fecha: l.jornada.fecha,
+            version: l.version,
+          });
+        }
+      }
+    }
+    const filas = porFecha(crudas);
+    const empleadoIds = [...new Set(filas.map((f) => f.motorista.id))];
+    const saldosFilas = empleadoIds.length
+      ? await this.bd
+          .selectFrom('v_ahorro_motorista')
+          .select(['empleado_id', 'retenido_acumulado'])
+          .where('empleado_id', 'in', empleadoIds)
+          .execute()
+      : [];
+    const saldoPorId = new Map(
+      saldosFilas.map((s) => [s.empleado_id!, monto(s.retenido_acumulado)]),
     );
-    const saldo = new Map(filas.map((f) => [f.motorista.nombre, f.saldo_ahorro]));
+    const saldo = new Map(
+      filas.map((f) => [f.motorista.nombre, saldoPorId.get(f.motorista.id) ?? '0.00']),
+    );
     const cifras: ColumnaHoja[] = [
       { titulo: 'Comisión', tipo: 'monto', sumar: true },
       { titulo: 'Mantenimiento', tipo: 'monto', sumar: true },
@@ -613,7 +718,7 @@ export class RangoService {
 
   private async novedades(c: Contexto): Promise<Hoja[]> {
     const jornadas = this.jornadas(c);
-    let q = this.unidad.bd
+    let q = this.bd
       .selectFrom('novedad as n')
       .innerJoin('jornada as j', 'j.id', 'n.jornada_id')
       .innerJoin('tipo_novedad as t', 't.id', 'n.tipo_novedad_id')
@@ -665,7 +770,7 @@ export class RangoService {
   }
 
   private async descuadres(c: Contexto): Promise<Hoja[]> {
-    const filas = await this.unidad.bd
+    const filas = await this.bd
       .selectFrom('cierre_caja_medio as cm')
       .innerJoin('jornada as j', 'j.id', 'cm.jornada_id')
       .innerJoin('medio_pago as mp', 'mp.id', 'cm.medio_pago_id')

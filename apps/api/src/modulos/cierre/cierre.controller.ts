@@ -15,6 +15,7 @@ import {
   VerificacionCierre as VerificacionRespuesta,
 } from '@malibu/contratos';
 import { SinUnidadDeTrabajo, contextoDePeticion } from '../../bd/unidad-trabajo.js';
+import { LimiteIngreso } from '../../comun/limites.js';
 import { Permiso } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
@@ -55,13 +56,15 @@ export class CierreController {
   @Post('firmas')
   @HttpCode(200)
   @Permiso('M15', 'P')
+  @LimiteIngreso()
+  @SinUnidadDeTrabajo()
   @Respuesta(EstadoCierreRespuesta)
   firmar(
     @Param('id', new ValidacionZod(Uuid)) id: string,
     @Body(new ValidacionZod(FirmaCierreEntrada)) e: FirmaCierreEntrada,
     @Req() req: PeticionConSesion,
   ) {
-    return this.firmas.firmar(yo(req), id, e, origen(req));
+    return this.firmas.firmar(yo(req), id, e, origen(req), contextoDePeticion(req));
   }
 
   /** RF-042: confirmación explícita del jefe de playa; el servicio revisa quién puede. */
@@ -82,6 +85,7 @@ export class CierreController {
   @Post('aprobar')
   @HttpCode(200)
   @Permiso('M15', 'P')
+  @LimiteIngreso()
   @SinUnidadDeTrabajo()
   @Respuesta(AprobacionRespuesta)
   aprobar(

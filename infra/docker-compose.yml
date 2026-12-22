@@ -8,8 +8,8 @@ services:
     image: postgres:16
     env_file: ../.env
     ports:
-      # 5433 en el equipo: el 5432 suele estar ocupado por un PostgreSQL instalado en Windows.
-      - '${PUERTO_POSTGRES:-5433}:5432'
+      # 5433 solo en loopback local: evita exponer PostgreSQL de desarrollo a la red LAN (INFRA-03).
+      - '127.0.0.1:${PUERTO_POSTGRES:-5433}:5432'
     volumes:
       - postgres-datos:/var/lib/postgresql/data
     healthcheck:
@@ -27,13 +27,16 @@ services:
     entrypoint: ['/bin/sh', '-c']
     command:
       - >
+        umask 077 &&
+        ESC_A=$$(printf '%s' "$$S3_ACCESO" | sed 's/\\/\\\\/g; s/"/\\"/g') &&
+        ESC_S=$$(printf '%s' "$$S3_SECRETO" | sed 's/\\/\\\\/g; s/"/\\"/g') &&
         printf '{"identities":[{"name":"api","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
-        "$$S3_ACCESO" "$$S3_SECRETO" > /tmp/s3.json &&
+        "$$ESC_A" "$$ESC_S" > /tmp/s3.json &&
         exec weed mini -dir=/data -s3.config=/tmp/s3.json -bucket="$$S3_BUCKET"
         -s3.allowedOrigins="$$ORIGEN_APP" -master.telemetry=false -webdav=false -admin.ui=false
         -s3.port.iceberg=0 -s3.port.lance=0
     ports:
-      - '${PUERTO_S3:-9000}:8333'
+      - '127.0.0.1:${PUERTO_S3:-9000}:8333'
     volumes:
       - seaweedfs-datos:/data
     healthcheck:
@@ -59,24 +62,37 @@ services:
         condition: service_healthy
 
   # Perfil opcional para probar con proxy: --profile completo.
-  # apps/api/Dockerfile e infra/Caddyfile se crean en T176.
   api:
     profiles: ['completo']
     build:
       context: ..
       dockerfile: apps/api/Dockerfile
     env_file: ../.env
+    environment:
+      NODE_ENV: development
+      PUERTO_API: 3000
+      DATABASE_URL: postgres://app_runtime:${CLAVE_APP_RUNTIME}@postgres:5432/${POSTGRES_DB:-malibu}?sslmode=disable
+      DATABASE_URL_REPORTES: postgres://app_reportes:${CLAVE_APP_REPORTES}@postgres:5432/${POSTGRES_DB:-malibu}?sslmode=disable
+      S3_ENDPOINT: http://seaweedfs:8333
+      CONFIAR_PROXY: loopback, uniquelocal
+    shm_size: 256m
     depends_on:
       postgres:
         condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
 
   caddy:
-    image: caddy:2
     profiles: ['completo']
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      DOMINIO_APP: ':80'
+      S3_PUBLICO_ORIGEN: 'http://localhost:${PUERTO_S3:-9000}'
+      API_UPSTREAM: 'api:3000'
     ports:
-      - '8080:80'
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - '127.0.0.1:8080:80'
     depends_on:
       - api
 

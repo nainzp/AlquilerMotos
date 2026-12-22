@@ -292,4 +292,76 @@ describe('auditoría', () => {
     const vaciar = await codigoDeError(comoRuntime(() => c.query('TRUNCATE auditoria.registro')));
     expect(vaciar.code).toBe('42501');
   });
+
+  it('impide reasignar jornada_id desde una jornada cerrada hacia una abierta (SEG-02)', async () => {
+    const e1 = await crearEscenario(c);
+    const e2 = await crearEscenario(c);
+    const servicio = await crearServicio(c, e1);
+    const pago = await crearPago(c, e1, servicio);
+    await cerrarJornada(c, e1.jornadaId);
+
+    const err = await codigoDeError(
+      comoRuntime(() =>
+        c.query(`UPDATE alquiler.pago SET jornada_id = $1 WHERE id = $2`, [e2.jornadaId, pago]),
+      ),
+    );
+    expect(err.code).toBe('P0001');
+  });
+
+  it('app_reportes no puede leer password_hash, pin_hash ni alquiler.sesion (SEG-02)', async () => {
+    await crearEscenario(c);
+    const comoReportes = async <T>(fn: () => Promise<T>): Promise<T> => {
+      await c.query('BEGIN');
+      await c.query('SET LOCAL ROLE app_reportes');
+      try {
+        const res = await fn();
+        await c.query('COMMIT');
+        return res;
+      } catch (error) {
+        await c.query('ROLLBACK');
+        throw error;
+      }
+    };
+    const permitida = await comoReportes(() =>
+      c.query(`SELECT id, usuario, nombre_completo, rol FROM alquiler.usuario LIMIT 1`),
+    );
+    expect(permitida.rows.length).toBeGreaterThan(0);
+
+    const errHash = await codigoDeError(
+      comoReportes(() => c.query(`SELECT password_hash FROM alquiler.usuario LIMIT 1`)),
+    );
+    expect(errHash.code).toBe('42501');
+    const errPin = await codigoDeError(
+      comoReportes(() => c.query(`SELECT pin_hash FROM alquiler.usuario LIMIT 1`)),
+    );
+    expect(errPin.code).toBe('42501');
+    const errSesion = await codigoDeError(
+      comoReportes(() => c.query(`SELECT id FROM alquiler.sesion LIMIT 1`)),
+    );
+    expect(errSesion.code).toBe('42501');
+  });
+
+  it('liquidacion_version es inmutable y fn_anonimizar_clientes rechaza fechas futuras (Ola 2)', async () => {
+    const e = await crearEscenario(c);
+    await c.query(
+      `INSERT INTO alquiler.liquidacion_version (jornada_id, version, hash_calculo, resumen_final, motoristas, por_motorista_moto)
+       VALUES ($1, 1, $2, '{}'::jsonb, '[]'::jsonb, '{}'::jsonb)`,
+      [e.jornadaId, 'a'.repeat(64)],
+    );
+    const errUpd = await codigoDeError(
+      c.query(`UPDATE alquiler.liquidacion_version SET hash_calculo = $1 WHERE jornada_id = $2`, [
+        'b'.repeat(64),
+        e.jornadaId,
+      ]),
+    );
+    expect(errUpd.code).toBe('P0003');
+    const errDel = await codigoDeError(
+      c.query(`DELETE FROM alquiler.liquidacion_version WHERE jornada_id = $1`, [e.jornadaId]),
+    );
+    expect(errDel.code).toBe('P0002');
+    const errFuturo = await codigoDeError(
+      c.query(`SELECT alquiler.fn_anonimizar_clientes(current_date + 5)`),
+    );
+    expect(errFuturo.code).toBe('22023');
+  });
 });

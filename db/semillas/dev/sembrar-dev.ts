@@ -1,8 +1,8 @@
 // T021 · Datos ficticios de desarrollo: dueños, flota, personal y un usuario por rol.
 // SOLO DESARROLLO: nunca se ejecuta en producción. Las contraseñas se generan al azar en cada
 // ejecución y se escriben en db/semillas/dev/credenciales.local.txt (ignorado por git, principio VI).
-// Uso: pnpm db:semillas:dev (después de pnpm db:migrar y pnpm db:semillas).
-import { randomBytes } from 'node:crypto';
+// Uso: pnpm --filter @malibu/db semillas:dev (después de pnpm db:migrar y pnpm db:semillas).
+import { randomInt } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
@@ -87,7 +87,29 @@ const USUARIOS: UsuarioDev[] = [
 /** Contraseña aleatoria de 16 caracteres sin símbolos ambiguos (cumple el mínimo de 10 de T046). */
 function claveAleatoria(): string {
   const alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  return Array.from(randomBytes(16), (b) => alfabeto[b % alfabeto.length]).join('');
+  return Array.from({ length: 16 }, () => alfabeto[randomInt(alfabeto.length)]).join('');
+}
+
+const HOSTS_LOCALES = new Set(['localhost', '127.0.0.1', '::1', 'postgres']);
+
+function exigirEntornoDesarrollo(url: string): void {
+  if (process.env.NODE_ENV === 'production') {
+    console.error('ABORTADO: sembrar-dev.ts no puede ejecutarse con NODE_ENV=production.');
+    process.exit(1);
+  }
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    console.error('ABORTADO: DATABASE_URL_MIGRACIONES no es una URL válida.');
+    process.exit(1);
+  }
+  if (!HOSTS_LOCALES.has(host) && !process.argv.includes('--permitir-remoto')) {
+    console.error(
+      `ABORTADO: sembrar-dev.ts solo corre sobre hosts locales (detectado "${host}"). Use --permitir-remoto únicamente en ambientes desechables.`,
+    );
+    process.exit(1);
+  }
 }
 
 const url = process.env.DATABASE_URL_MIGRACIONES;
@@ -95,6 +117,7 @@ if (!url) {
   console.error('Falta DATABASE_URL_MIGRACIONES en el .env de la raíz.');
   process.exit(1);
 }
+exigirEntornoDesarrollo(url);
 
 const cliente = new pg.Client({ connectionString: url });
 await cliente.connect();
@@ -163,6 +186,6 @@ await writeFile(
     ...credenciales,
     '',
   ].join('\n'),
-  'utf8',
+  { encoding: 'utf8', mode: 0o600 },
 );
 console.log(`Semillas de desarrollo aplicadas. Credenciales en ${ARCHIVO_CREDENCIALES}`);

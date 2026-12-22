@@ -432,7 +432,16 @@ describe('PIN de playa (RF-059)', () => {
     }
     const r = await desbloquear('640271');
     expect(r.status).toBe(401);
-    expect(r.body.codigo).toBe('PIN_BLOQUEADO');
+    // Para otro operador se devuelve código genérico (sin enumerar usuarios bloqueados);
+    // para el propio usuario sí se indica PIN_BLOQUEADO.
+    expect(r.body.codigo).toBe('PIN_INCORRECTO');
+    const propio = await e
+      .http()
+      .post('/api/v1/auth/pin/desbloquear')
+      .set(vendedor.auth)
+      .send({ usuario: vendedor.usuario, pin: '640271' });
+    expect(propio.status).toBe(401);
+    expect(propio.body.codigo).toBe('PIN_BLOQUEADO');
     // Un ingreso con contraseña habilita el PIN de nuevo.
     await e
       .http()

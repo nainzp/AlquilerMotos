@@ -5,7 +5,11 @@ import type { YoRespuesta } from '@malibu/contratos';
 import { iniciales } from '../src/comun/componentes/Perfil.js';
 import { paginasVisibles } from '../src/comun/componentes/Tabla.js';
 import { permite } from '../src/comun/sesion/ContextoSesion.js';
-import { experienciaDeRol, puedeEntrar } from '../src/comun/sesion/experiencias.js';
+import {
+  destinoTrasIngreso,
+  experienciaDeRol,
+  puedeEntrar,
+} from '../src/comun/sesion/experiencias.js';
 import { CLAVE_JORNADA, RegistroVersiones, TiempoReal } from '../src/comun/tiempo-real.js';
 import { entradaActiva, menuVisible } from '../src/oficina/menu.js';
 
@@ -17,6 +21,17 @@ describe('experiencias', () => {
     expect(puedeEntrar('motorista', 'admin')).toBe(false);
     expect(puedeEntrar('jefe_playa', 'admin')).toBe(true);
     expect(puedeEntrar('dueno', 'playa')).toBe(false);
+  });
+
+  it('tras ingresar vuelve a la ruta pedida solo si el rol entra a esa experiencia', () => {
+    // El jefe de playa que abrió /admin vuelve a la oficina (React Router 7 no debe mandarlo a /playa).
+    expect(destinoTrasIngreso('jefe_playa', '/admin/cierre')).toBe('/admin/cierre');
+    expect(destinoTrasIngreso('jefe_playa', null)).toBe('/playa');
+    expect(destinoTrasIngreso('motorista', '/admin')).toBe('/playa');
+    expect(destinoTrasIngreso('dueno', '/dueno?x=1')).toBe('/dueno?x=1');
+    // Nada fuera de las tres experiencias (ni otro sitio, ni rutas parecidas).
+    expect(destinoTrasIngreso('administrador', '//otro.sitio/admin')).toBe('/admin');
+    expect(destinoTrasIngreso('administrador', '/administrar')).toBe('/admin');
   });
 });
 
@@ -45,10 +60,12 @@ describe('menú de la oficina', () => {
       'Reportes',
       'Jornadas',
       'Tarifas y parámetros',
+      'Empresa y marca',
+      'Contrato',
     ]);
     expect(
       menu.find((g) => g.titulo === 'Administración')?.entradas.map((e) => e.etiqueta),
-    ).toEqual(['Tarifas y parámetros']);
+    ).toEqual(['Tarifas y parámetros', 'Empresa y marca', 'Contrato']);
   });
 
   it('«Jornadas» es solo de ADM y SEC; un grupo vacío no aparece', () => {

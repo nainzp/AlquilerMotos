@@ -1,7 +1,7 @@
 // T074 · Usuarios (RF-057, RF-061): alta con contraseña temporal de un solo uso, vínculo con su
 // empleado o dueño, al menos un administrador activo, cambio de rol registrado, restablecimiento que
 // revoca todas las sesiones y desbloqueo tras los intentos fallidos.
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type {
   ConsultaUsuarios,
@@ -30,7 +30,7 @@ interface Vinculo {
 /** Contraseña temporal legible: 14 caracteres sin ambigüedades (0/O, 1/l/I). */
 export function contrasenaTemporal(): string {
   const alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  return [...randomBytes(14)].map((b) => alfabeto[b % alfabeto.length]).join('');
+  return Array.from({ length: 14 }, () => alfabeto[randomInt(alfabeto.length)]).join('');
 }
 
 @Injectable()
@@ -294,9 +294,17 @@ export class UsuariosService {
         detalle: { antes: actual.rol, despues: c.rol, por: actor.id },
       });
     }
-    // Un cambio de rol o la inactivación cierran sus sesiones: el token nuevo lleva los permisos nuevos.
-    if ((c.rol !== undefined && c.rol !== actual.rol) || c.activo === false) {
-      await this.tokens.revocarTodas(id);
+    // Cambio de rol, de vínculo (dueno_id/empleado_id) o inactivación cierran todas sus sesiones.
+    if ((c.rol !== undefined && c.rol !== actual.rol) || c.activo === false || cambiaVinculo) {
+      await this.tokens.revocarTodas(id, 'usuario_actualizado', this.unidad.bd);
+    }
+    if (c.activo === false) {
+      await this.unidad.bd
+        .updateTable('suscripcion_push')
+        .set({ activa: false })
+        .where('usuario_id', '=', id)
+        .where('activa', '=', true)
+        .execute();
     }
     return this.obtener(id);
   }
@@ -311,6 +319,7 @@ export class UsuariosService {
       .updateTable('usuario')
       .set({
         password_hash: await this.contrasenas.hash(temporal),
+        pin_hash: null,
         debe_cambiar_clave: true,
         intentos_fallidos: 0,
         bloqueado_hasta: null,
@@ -318,7 +327,7 @@ export class UsuariosService {
       })
       .where('id', '=', id)
       .execute();
-    await this.tokens.revocarTodas(id);
+    await this.tokens.revocarTodas(id, 'seguridad', this.unidad.bd);
     await registrarEventoSeguridad(this.unidad.bd, {
       tipo: 'restablecer_clave',
       usuarioId: id,
@@ -329,7 +338,7 @@ export class UsuariosService {
 
   async cerrarSesiones(actor: UsuarioSesion, id: string): Promise<void> {
     await this.obtener(id);
-    await this.tokens.revocarTodas(id);
+    await this.tokens.revocarTodas(id, 'seguridad', this.unidad.bd);
     await registrarEventoSeguridad(this.unidad.bd, {
       tipo: 'cierre_sesiones',
       usuarioId: id,

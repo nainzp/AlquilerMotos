@@ -6,6 +6,7 @@ import type { OperacionLocal } from './cola.js';
 export const NOMBRE_OPERACION: Record<TipoOperacion, string> = {
   'servicio.crear': 'Venta',
   'servicio.modificar': 'Cambio de la venta',
+  'servicio.ampliar': 'Ampliación de tiempo',
   'servicio.salida': 'Salida',
   'servicio.llegada': 'Llegada',
   'pago.crear': 'Cobro',
@@ -18,6 +19,7 @@ export const NOMBRE_OPERACION: Record<TipoOperacion, string> = {
 export const ICONO_OPERACION: Record<TipoOperacion, string> = {
   'servicio.crear': 'sell',
   'servicio.modificar': 'edit',
+  'servicio.ampliar': 'more_time',
   'servicio.salida': 'logout',
   'servicio.llegada': 'login',
   'pago.crear': 'payments',

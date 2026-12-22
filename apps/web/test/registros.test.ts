@@ -68,12 +68,14 @@ const efectivo: MedioPagoBreve = {
   nombre: 'Efectivo',
   es_efectivo: true,
   requiere_referencia: false,
+  recargo_pct: '0.00',
 };
 const nequi: MedioPagoBreve = {
   id: 2,
   nombre: 'Nequi',
   es_efectivo: false,
   requiere_referencia: true,
+  recargo_pct: '0.00',
 };
 
 describe('cifras digitadas', () => {

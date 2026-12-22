@@ -68,7 +68,16 @@ export interface EntradaJornada {
   ahorros: readonly { motoristaId: string; valor: EntradaDecimal }[];
   snapshot: ParametrosJornada;
   /** Arqueo, si ya se hizo: Σ esperado, Σ contado y Σ egresos de caja de todos los medios. */
-  caja?: { esperado: EntradaDecimal; contado: EntradaDecimal; egresos: EntradaDecimal };
+  caja?: {
+    esperado: EntradaDecimal;
+    contado: EntradaDecimal;
+    egresos: EntradaDecimal;
+  };
+  /**
+   * Σ recargos cobrados por el medio de pago (8 % del datáfono). Entra a la caja, pero no es venta: no pasa por
+   * la liquidación de las motos, ni por el pago de motoristas y dueños.
+   */
+  recargos?: EntradaDecimal;
 }
 
 /** Fila de la tabla de motoristas que reemplaza «Funcionario / Comisión / Ahorro / Firma» (RN-24). */
@@ -99,9 +108,11 @@ export interface ResumenFinal {
   pagoPlanillera: string;
   costosOperacion: string;
   novedadesConAjuste: string;
+  /** Recargo cobrado por el medio de pago, aparte de la venta y de la liquidación. */
+  recargoMedios: string;
   descuadreCaja: string | null;
   totalRecaudado: string | null;
-  /** Total vendido + dron en caja − egresos + descuadre = total recaudado. */
+  /** Total vendido + dron en caja + recargos − egresos + descuadre = total recaudado. */
   controlCaja: boolean | null;
 }
 
@@ -314,6 +325,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     ),
   );
 
+  const recargos = aMonto(e.recargos ?? '0', 'recargos');
   let caja: Pick<ResumenFinal, 'descuadreCaja' | 'totalRecaudado' | 'controlCaja'> = {
     descuadreCaja: null,
     totalRecaudado: null,
@@ -322,11 +334,13 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
   if (e.caja) {
     const contado = aMonto(e.caja.contado, 'caja.contado');
     const descuadre = contado.minus(aMonto(e.caja.esperado, 'caja.esperado'));
+    // Con recaudo en caja entra el total producido; si cobra el operador, entra a caja el porcentaje empresa.
     const dronEnCaja = sumar(
-      drones.filter((d) => d.recaudoEnCaja).map((d) => aMonto(d.valorProducido)),
+      drones.map((d) => (d.recaudoEnCaja ? aMonto(d.valorProducido) : new Decimal(d.empresa))),
     );
     const control = totalVendido
       .plus(dronEnCaja)
+      .plus(recargos)
       .minus(aMonto(e.caja.egresos, 'caja.egresos'))
       .plus(descuadre);
     caja = {
@@ -351,6 +365,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     pagoPlanillera: aTexto(planillera),
     costosOperacion: aTexto(costosOperacion),
     novedadesConAjuste: aTexto(ajustes),
+    recargoMedios: aTexto(recargos),
     ...caja,
   };
 

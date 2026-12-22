@@ -6,7 +6,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Rol } from '@malibu/contratos';
-import { alcanceDe, METADATO_PERMISO, type Accion, type Modulo } from '../../src/comun/permisos.js';
+import {
+  alcanceDe,
+  METADATO_PERMISO,
+  METADATO_PUBLICO,
+  type Accion,
+  type Modulo,
+} from '../../src/comun/permisos.js';
 import { cargarSemillas, conSesion, type Entorno, levantarEntorno } from '../apoyo/entorno.js';
 import { rutasRegistradas } from '../apoyo/rutas.js';
 
@@ -46,7 +52,8 @@ async function negacionesRegistradas(
 }
 
 function enviar(verbo: string, ruta: string, auth: Record<string, string>) {
-  const peticion = e.http()[verbo.toLowerCase() as 'get' | 'post' | 'patch' | 'put'](ruta);
+  const metodo = verbo.toLowerCase() as 'get' | 'post' | 'patch' | 'put' | 'delete';
+  const peticion = e.http()[metodo](ruta);
   return verbo === 'GET' ? peticion.set(auth) : peticion.set(auth).send({});
 }
 
@@ -73,6 +80,24 @@ describe('matriz de permisos por endpoint (CP-16)', () => {
         } else if (debeNegar && (await negacionesRegistradas(s.id, ruta, r.verbo)) !== 1) {
           fallos.push(`${r.clave} como ${rol}: la negación no quedó en eventos de seguridad`);
         }
+      }
+    }
+    expect(fallos).toEqual([]);
+  });
+
+  it('ninguna ruta no pública responde sin token Bearer (barrido 401)', async () => {
+    const protegidas = rutasRegistradas(e.app).filter(
+      (r) =>
+        !Reflect.getMetadata(METADATO_PUBLICO, r.manejador) &&
+        !Reflect.getMetadata(METADATO_PUBLICO, r.controlador),
+    );
+    expect(protegidas.length).toBeGreaterThan(40);
+    const fallos: string[] = [];
+    for (const r of protegidas) {
+      const ruta = concretar(r.ruta);
+      const respuesta = await enviar(r.verbo, ruta, {});
+      if (respuesta.status !== 401) {
+        fallos.push(`${r.clave}: respondió ${respuesta.status} sin token`);
       }
     }
     expect(fallos).toEqual([]);
@@ -211,6 +236,24 @@ describe('roles de los requisitos funcionales dentro de cada servicio', () => {
         fallos.push(`${rol}: ${r.status} ${r.body.codigo}`);
       } else if (negado && (await negacionesRegistradas(s.id, url, verbo)) < 1) {
         fallos.push(`${rol}: la negación no quedó en eventos de seguridad`);
+      }
+    }
+    expect(fallos).toEqual([]);
+  });
+
+  it('ninguna ruta no pública responde sin token Bearer (barrido 401)', async () => {
+    const protegidas = rutasRegistradas(e.app).filter(
+      (r) =>
+        !Reflect.getMetadata(METADATO_PUBLICO, r.manejador) &&
+        !Reflect.getMetadata(METADATO_PUBLICO, r.controlador),
+    );
+    expect(protegidas.length).toBeGreaterThan(40);
+    const fallos: string[] = [];
+    for (const r of protegidas) {
+      const ruta = concretar(r.ruta);
+      const respuesta = await enviar(r.verbo, ruta, {});
+      if (respuesta.status !== 401) {
+        fallos.push(`${r.clave}: respondió ${respuesta.status} sin token`);
       }
     }
     expect(fallos).toEqual([]);

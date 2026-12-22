@@ -8,6 +8,7 @@ import { exigirRol } from '../../comun/registros.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { ValidacionZod } from '../../comun/validacion.pipe.js';
+import { CABECERA_SECRETO_DISPOSITIVO } from '../auth/dispositivos.js';
 import { ROLES_PLAYA } from '../auth/pin.service.js';
 import { DispositivosService } from './dispositivos.service.js';
 
@@ -25,7 +26,12 @@ export class DispositivosController {
   ): Promise<void> {
     const usuario = req.usuario as UsuarioSesion;
     exigirRol(usuario, ROLES_PLAYA);
-    await this.dispositivos.latido(usuario, e, req.header('user-agent') ?? null);
+    await this.dispositivos.latido(
+      usuario,
+      e,
+      req.header('user-agent') ?? null,
+      req.header(CABECERA_SECRETO_DISPOSITIVO) ?? null,
+    );
   }
 
   @Get()

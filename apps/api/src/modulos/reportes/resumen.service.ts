@@ -9,6 +9,7 @@ import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import { VEN_TODO, exigirAlcanceDe } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
+import { EmpresaService } from '../empresa/empresa.service.js';
 import { GENERADOR_PDF, type GeneradorPdf } from '../../infra/pdf.js';
 import { CajaService } from '../caja/caja.service.js';
 import { LiquidacionService } from '../liquidacion/liquidacion.service.js';
@@ -67,6 +68,7 @@ export class ResumenService {
     private readonly servicios: ServiciosLectura,
     @Inject(GENERADOR_PDF) private readonly generador: GeneradorPdf,
     @Inject(CONFIG) private readonly config: Configuracion,
+    private readonly empresa: EmpresaService,
   ) {}
 
   async descargar(
@@ -76,7 +78,7 @@ export class ResumenService {
   ): Promise<ArchivoListo> {
     exigirAlcanceDe(usuario, VEN_TODO, 'El resumen diario es de la oficina');
     const l = await this.liquidacion.obtener(usuario, 'todo', jornadaId);
-    const d = await this.documento(l);
+    const d = { ...(await this.documento(l)), marca: await this.empresa.marca() };
     const zona = this.config.TZ_NEGOCIO;
     const bytes =
       formato === 'xlsx'
@@ -209,6 +211,7 @@ export class ResumenService {
       columnas: [
         { titulo: 'Medio de pago' },
         { titulo: 'Ingresos', tipo: 'monto', sumar: true },
+        { titulo: 'Recargo incluido', tipo: 'monto', sumar: true },
         { titulo: 'Egresos', tipo: 'monto', sumar: true },
         { titulo: 'Esperado', tipo: 'monto', sumar: true },
         { titulo: 'Contado', tipo: 'monto', sumar: true },
@@ -217,6 +220,7 @@ export class ResumenService {
       filas: caja.medios.map((m) => [
         m.medio_pago.nombre,
         m.ingresos,
+        m.recargos,
         m.egresos,
         m.esperado,
         m.contado,
@@ -235,7 +239,7 @@ export class ResumenService {
           't.registrado_en',
           sql<string>`m.nombre::text`.as('moto'),
           sql<string>`t.galones::text`.as('galones'),
-          sql<string>`(t.galones * t.precio_galon)::numeric(14,2)::text`.as('valor'),
+          sql<string>`t.valor::numeric(14,2)::text`.as('valor'),
           sql<boolean>`t.aprobado_por IS NOT NULL`.as('aprobado'),
         ])
         .where('t.jornada_id', '=', jornadaId)
@@ -453,6 +457,7 @@ export class ResumenService {
       ['Pago de la planillera', r.pago_planillera],
       ['Costos de operación', r.costos_operacion],
       ['Novedades con ajuste', r.novedades_con_ajuste],
+      ['Recargo por medio de pago (datáfono)', r.recargo_medios ?? '0.00'],
       ['Descuadre de caja', r.descuadre_caja],
       ['Total recaudado', r.total_recaudado],
     ];

@@ -16,6 +16,23 @@ import pg from 'pg';
 
 const URL_BD = process.env.DATABASE_URL_MIGRACIONES;
 if (!URL_BD) throw new Error('Falta DATABASE_URL_MIGRACIONES');
+if (process.env.NODE_ENV === 'production') {
+  throw new Error('ABORTADO: semillas-volumen.ts no puede ejecutarse con NODE_ENV=production');
+}
+{
+  const parsed = new URL(URL_BD);
+  const host = parsed.hostname.toLowerCase();
+  const nombreBd = parsed.pathname.replace(/^\//, '').toLowerCase();
+  const hostsLocales = new Set(['localhost', '127.0.0.1', '::1', 'postgres']);
+  if (!hostsLocales.has(host)) {
+    throw new Error(`ABORTADO: semillas-volumen.ts solo corre en hosts locales (host "${host}")`);
+  }
+  if (!/(^malibu_e2e$|_e2e$|_carga$|_test$)/.test(nombreBd)) {
+    throw new Error(
+      `ABORTADO: semillas-volumen.ts solo corre sobre una base desechable (_e2e/_carga/_test), detectada "${nombreBd}"`,
+    );
+  }
+}
 
 const MOTOS = 30;
 const USUARIOS = 60;

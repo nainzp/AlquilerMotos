@@ -18,6 +18,12 @@ contratar.
 | C-6 | ¿Confirma que el ahorro del día no puede superar el pago neto del motorista? (interpretación propia). | No |
 | C-7 | Si el fondo de mantenimiento no alcanza: ¿cuándo y cómo se descuenta al dueño de la moto reparada? | No (fuera del alcance) |
 | C-8 | Revisar las decisiones de las fases 5 a 9 anotadas en `CLAUDE.md` (por ejemplo, los tanqueos sin aprobar cuentan en el resumen de gasolina, pero no en la liquidación). | No |
+| C-9 | Contrato: valor de la multa por volcar la moto (en la foto está tachado) y si el texto lo revisó un abogado. El texto se cambia en Administración → Contrato. | Uso real del contrato |
+| C-10 | Contrato: ¿el nombre es «Malibú Sky» o «Malibú Ski», y «Playa Blanca» es la sede o parte del nombre? El papel trae las dos formas. | Texto y logo |
+| C-11 | Contrato: ¿la numeración empieza en 1 o sigue la del papel (va por el 2471)? | Uso real del contrato |
+| C-12 | Datáfono: ¿el 8 % queda para pagar la comisión del banco? Hoy no entra en el reparto: ni empresa, ni dueño, ni motorista. ¿Se aplica también al dron? (hoy sí). | No |
+| C-13 | La foto muestra la moto CHLOE, que no está en la flota de la planilla. ¿Se agrega y de quién es? | Carga inicial |
+| C-14 | ¿Qué son «Acompañamiento» y «30 video», anotados a mano en el contrato? ¿Se cobran aparte? | No |
 
 ### Para el desarrollador
 

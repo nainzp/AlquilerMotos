@@ -2,7 +2,7 @@
 // T153 · Service worker de la PWA (R-14): precarga el shell completo y abre cualquier pantalla sin señal.
 // No guarda respuestas de la API: los datos de la jornada son del cliente y van cifrados en IndexedDB
 // (offline/bd.ts), con la red primero. Una versión nueva espera a que la persona la acepte.
-import { matchPrecache, precacheAndRoute } from 'workbox-precaching';
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -16,6 +16,7 @@ self.addEventListener('fetch', (evento) => {
   );
 });
 
+cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
 // La primera visita queda controlada sin recargar: desde ahí funciona sin señal.

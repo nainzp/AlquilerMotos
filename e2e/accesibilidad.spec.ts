@@ -14,6 +14,7 @@ import {
   exigirCredenciales,
   json,
   type RolE2E,
+  contratoDePrueba,
 } from './apoyo.js';
 
 const CELULAR = { width: 390, height: 844 };
@@ -123,7 +124,12 @@ test.describe('accesibilidad', () => {
     const planes = await json<{ id: number; minutos: number }[]>(await jefe.get('/api/v1/planes'));
     const servicio = await json<{ id: string }>(
       await jefe.post('/api/v1/servicios', {
-        data: { id: randomUUID(), moto_id: moto!.moto_id, plan_tarifa_id: planes[0]!.id },
+        data: {
+          id: randomUUID(),
+          moto_id: moto!.moto_id,
+          plan_tarifa_id: planes[0]!.id,
+          contrato: contratoDePrueba(estado.contrato_plantilla.id),
+        },
       }),
     );
 
@@ -152,6 +158,24 @@ test.describe('accesibilidad', () => {
       toque.push(
         ...((await page.evaluate(MEDIR_TOQUE)) as string[]).map((f) => `${pantalla}: ${f}`),
       );
+    }
+
+    // El contrato es el segundo paso de M-04: con un acompañante, el dron y las firmas a la vista.
+    await abrir(page, '/playa/nuevo');
+    await page.locator('main button[aria-pressed]').first().click();
+    await page
+      .getByRole('button', { name: /15 min/ })
+      .first()
+      .click();
+    const continuar = page.getByRole('button', { name: 'Continuar al contrato' });
+    if (await continuar.isEnabled()) {
+      await continuar.click();
+      await page.getByRole('button', { name: 'Agregar acompañante' }).click();
+      await page.getByRole('group', { name: '¿Se usará el dron?' }).getByText('Sí').click();
+      axe.push(...(await violaciones(page, 'Contrato', vistas)));
+      toque.push(...((await page.evaluate(MEDIR_TOQUE)) as string[]).map((f) => `Contrato: ${f}`));
+    } else {
+      axe.push('Contrato: no se pudo abrir');
     }
 
     // Alto contraste (M-12), recordado en el dispositivo.
@@ -189,6 +213,8 @@ test.describe('accesibilidad', () => {
       '/admin/duenos',
       '/admin/personal',
       '/admin/configuracion',
+      '/admin/empresa',
+      '/admin/contrato',
       '/admin/usuarios',
       '/admin/auditoria',
     ];

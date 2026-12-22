@@ -44,11 +44,14 @@ export type ConsultaPlanes = z.infer<typeof ConsultaPlanes>;
 
 // Parámetros (RF-054) -------------------------------------------------------------------------
 
+/** Claves que ya no se configuran como parámetro: los datos del responsable están en `empresa` (O-20). */
+const OBSOLETAS = ['privacidad.razon_social', 'privacidad.nit', 'privacidad.contacto'] as const;
+type ClaveVigente = Exclude<keyof typeof ParametrosVigentes.shape, (typeof OBSOLETAS)[number]>;
+
 export const ClaveParametro = z.enum(
-  Object.keys(ParametrosVigentes.shape) as [
-    keyof typeof ParametrosVigentes.shape,
-    ...(keyof typeof ParametrosVigentes.shape)[],
-  ],
+  Object.keys(ParametrosVigentes.shape).filter(
+    (c) => !(OBSOLETAS as readonly string[]).includes(c),
+  ) as [ClaveVigente, ...ClaveVigente[]],
 );
 export type ClaveParametro = z.infer<typeof ClaveParametro>;
 

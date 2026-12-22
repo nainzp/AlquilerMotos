@@ -6,7 +6,7 @@ import { Monto, Pct, FechaLocal, Uuid } from './comunes.js';
 const MontoNoNegativo = Monto.refine((v) => !v.startsWith('-'), 'El monto no puede ser negativo');
 
 /**
- * Los 20 parámetros de SRS 6.5, con montos y porcentajes como texto decimal. `clientes.meses_anonimizacion`
+ * Los 21 parámetros de SRS 6.5, con montos y porcentajes como texto decimal. `clientes.meses_anonimizacion`
  * (RNF-17, T175) es opcional porque las jornadas abiertas antes de crearlo no lo tienen en su snapshot.
  */
 export const ParametrosVigentes = z.strictObject({
@@ -30,6 +30,13 @@ export const ParametrosVigentes = z.strictObject({
   'dueno.ve_preliminar': z.boolean(),
   'reapertura.dias_maximos': z.number().int().min(0),
   'clientes.meses_anonimizacion': z.number().int().min(1).max(120).optional(),
+  /** La venta exige el contrato firmado. Opcional: falta en las jornadas abiertas antes del 22-dic-2026. */
+  'contrato.obligatorio': z.boolean().optional(),
+  // Obsoletos desde 20261219000400 (los datos están en `empresa`): solo los traen los snapshots de las
+  // jornadas abiertas antes de esa migración, que deben seguir siendo válidos.
+  'privacidad.razon_social': z.string().trim().max(120).optional(),
+  'privacidad.nit': z.string().trim().max(40).optional(),
+  'privacidad.contacto': z.string().trim().max(120).optional(),
 });
 export type ParametrosVigentes = z.infer<typeof ParametrosVigentes>;
 
@@ -55,3 +62,44 @@ export const SnapshotJornada = z.strictObject({
   porcentaje_empresa_por_moto: z.record(Uuid, Pct),
 });
 export type SnapshotJornada = z.infer<typeof SnapshotJornada>;
+
+/**
+ * Proyección del snapshot en `GET /jornadas/actual/estado` (SEG-04): los roles con M01 L (todo)
+ * reciben el snapshot completo; los roles de playa con alcance limitado reciben solo las tarifas y
+ * parámetros operativos necesarios, sin porcentajes financieros internos ni tramos de planillera.
+ */
+export const ParametrosEstadoJornada = z.strictObject({
+  'empresa.porcentaje': Pct.optional(),
+  'motorista.porcentaje': Pct.optional(),
+  'motorista.retiene_ahorro': z.boolean(),
+  'mantenimiento.porcentaje': Pct.optional(),
+  'tarifa.valor_minuto': MontoNoNegativo,
+  'tarifa.repite_bloque_60': z.boolean(),
+  'exceso.tolerancia_minutos': z.number().int().min(0),
+  'exceso.redondeo': z.literal('arriba'),
+  'gasolina.precio_fijo_galon': MontoNoNegativo.optional(),
+  'dron.porcentaje_empresa': Pct.optional(),
+  'dron.recaudo_en_caja': z.boolean().optional(),
+  'planillera.redondeo_hora': z.enum(['arriba', 'abajo']).optional(),
+  'planillera.valor_hora_adicional': MontoNoNegativo.optional(),
+  'liquidacion.base_negativa': z.literal('cargo_dueno').optional(),
+  'caja.tolerancia': MontoNoNegativo.optional(),
+  'alerta.minutos_previos': z.number().int().min(0),
+  'salida.permite_sin_pago': z.boolean(),
+  'dueno.ve_preliminar': z.boolean().optional(),
+  'reapertura.dias_maximos': z.number().int().min(0).optional(),
+  'clientes.meses_anonimizacion': z.number().int().min(1).max(120).optional(),
+  'contrato.obligatorio': z.boolean().optional(),
+  'privacidad.razon_social': z.string().trim().max(120).optional(),
+  'privacidad.nit': z.string().trim().max(40).optional(),
+  'privacidad.contacto': z.string().trim().max(120).optional(),
+});
+
+export const SnapshotEstadoJornada = z.strictObject({
+  fecha: FechaLocal,
+  parametros: ParametrosEstadoJornada,
+  planes: z.array(PlanSnapshot).min(1),
+  tramos_planillera: z.array(TramoSnapshot),
+  porcentaje_empresa_por_moto: z.record(Uuid, Pct),
+});
+export type SnapshotEstadoJornada = z.infer<typeof SnapshotEstadoJornada>;

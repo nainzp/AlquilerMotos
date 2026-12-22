@@ -2,6 +2,8 @@
 import { Body, Controller, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { AnulacionPago, PagoEntrada, PagoRespuesta, ResultadoPago, Uuid } from '@malibu/contratos';
+import { SinUnidadDeTrabajo, contextoDePeticion } from '../../bd/unidad-trabajo.js';
+import { LimiteIngreso } from '../../comun/limites.js';
 import { Permiso } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
@@ -40,12 +42,20 @@ export class PagosController {
   @Post(':id/anular')
   @HttpCode(200)
   @Permiso('M08', 'L')
+  @LimiteIngreso()
+  @SinUnidadDeTrabajo()
   @Respuesta(PagoRespuesta)
   anular(
     @Param('id', new ValidacionZod(Uuid)) id: string,
     @Body(new ValidacionZod(AnulacionPago)) a: AnulacionPago,
     @Req() req: PeticionConSesion,
   ) {
-    return this.anulacion.anularPago(req.usuario as UsuarioSesion, id, a, origenDe(req));
+    return this.anulacion.anularPago(
+      req.usuario as UsuarioSesion,
+      id,
+      a,
+      origenDe(req),
+      contextoDePeticion(req),
+    );
   }
 }

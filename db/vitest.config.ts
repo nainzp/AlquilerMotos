@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'db',
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    passWithNoTests: true,
+    passWithNoTests: false,
     testTimeout: 120_000,
     hookTimeout: 180_000,
   },

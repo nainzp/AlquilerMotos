@@ -10,6 +10,7 @@ import {
   exigirCredenciales,
   json,
   motoDisponible,
+  llenarContrato,
 } from './apoyo.js';
 
 test('CP-09: normal, ámbar, carmesí y repetición', async ({ browser, browserName }) => {
@@ -38,7 +39,7 @@ test('CP-09: normal, ámbar, carmesí y repetición', async ({ browser, browserN
     .getByRole('button', { name: /15 min/ })
     .first()
     .click();
-  await jefe.getByRole('button', { name: 'Continuar al cobro' }).click();
+  await llenarContrato(jefe);
   await jefe.getByRole('button', { name: 'Confirmar cobro' }).click();
   await tarjeta.getByRole('button', { name: 'Marcar salida' }).click();
   await jefe.getByRole('dialog').getByRole('button', { name: 'Marcar salida' }).click();

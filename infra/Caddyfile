@@ -1,0 +1,48 @@
+# T176 · Proxy inverso y servidor de la PWA de Malibú Sky (Caddy 2).
+# Parametrizado por variables de entorno:
+#   DOMINIO_APP       -> dominio público (ej. app.malibusky.com) o ":80" en pruebas locales
+#   S3_PUBLICO_ORIGEN -> origen público del almacenamiento S3 para cargas/descargas firmadas (CSP)
+#   API_UPSTREAM      -> host:puerto de la API (por defecto api:3000)
+
+{$DOMINIO_APP::80} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$S3_PUBLICO_ORIGEN:}; font-src 'self'; connect-src 'self' wss: https: {$S3_PUBLICO_ORIGEN:}; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# API REST y WebSockets (Socket.IO)
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle /socket.io/* {
+		reverse_proxy {$API_UPSTREAM:api:3000} {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# PWA estática
+	handle {
+		root * /srv/web
+
+		# Recursos con huella en el nombre: caché inmutable de 1 año.
+		@inmutables path /assets/*
+		header @inmutables Cache-Control "public, max-age=31536000, immutable"
+
+		# Service Worker y manifiesto: revalidar siempre para entregar nuevas versiones.
+		@sw path /sw.js /manifest.webmanifest /index.html
+		header @sw Cache-Control "no-cache"
+
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -10,6 +10,7 @@ import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
+import { EmpresaService } from '../empresa/empresa.service.js';
 import { ALMACEN, type AlmacenObjetos } from '../../infra/almacen.js';
 import { GENERADOR_PDF, type GeneradorPdf } from '../../infra/pdf.js';
 import { CajaService } from '../caja/caja.service.js';
@@ -36,6 +37,7 @@ export class PdfCierreService {
     @Inject(ALMACEN) private readonly almacen: AlmacenObjetos,
     @Inject(GENERADOR_PDF) private readonly generador: GeneradorPdf,
     @Inject(CONFIG) private readonly config: Configuracion,
+    private readonly empresa: EmpresaService,
   ) {}
 
   /** Trabajo `pdf-cierre`: el PDF del cierre y los de los dueños de la versión (los que falten). */
@@ -124,7 +126,7 @@ export class PdfCierreService {
   private async datos(jornadaId: string, version: number) {
     const bd = this.unidad.bd;
     const liquidacion = await this.liquidacion.obtener(SISTEMA, undefined, jornadaId, version);
-    const [caja, servicios, novedades, dron, firmas] = await Promise.all([
+    const [caja, servicios, novedades, dron, firmas, jornadaRow] = await Promise.all([
       this.caja.obtener(jornadaId),
       bd
         .selectFrom('servicio as s')
@@ -174,6 +176,18 @@ export class PdfCierreService {
         .where('anulado', '=', false)
         .execute(),
       this.firmasDeVersion(jornadaId, version),
+      bd
+        .selectFrom('jornada')
+        .select([
+          sql<string | null>`parametros_snapshot->'parametros'->>'mantenimiento.porcentaje'`.as(
+            'pct_mantenimiento',
+          ),
+          sql<string | null>`parametros_snapshot->'parametros'->>'motorista.porcentaje'`.as(
+            'pct_motorista',
+          ),
+        ])
+        .where('id', '=', jornadaId)
+        .executeTakeFirst(),
     ]);
     const aprobacion = firmas.find((f) => f.etapa === 'aprobacion');
     const duenos = [
@@ -206,6 +220,8 @@ export class PdfCierreService {
       firmas,
       hash: aprobacion?.hash_resumen ?? '',
       duenos,
+      pctMantenimiento: jornadaRow?.pct_mantenimiento ?? '10',
+      pctMotorista: jornadaRow?.pct_motorista ?? '20',
     };
   }
 
@@ -258,6 +274,8 @@ export class PdfCierreService {
       firmas: d.firmas,
       hash: d.hash,
       generado_en: new Date(),
+      pct_mantenimiento: d.pctMantenimiento,
+      marca: await this.empresa.marca(),
     });
     const clave = clavePdf.cierre(d.jornadaId, d.version);
     return this.guardar(clave, 'pdf_cierre', `cierre-${d.fecha}-v${d.version}.pdf`, html, true);
@@ -289,6 +307,8 @@ export class PdfCierreService {
       firmas: d.firmas,
       hash: d.hash,
       generado_en: new Date(),
+      pct_motorista: d.pctMotorista,
+      marca: await this.empresa.marca(),
     });
     const clave = clavePdf.dueno(d.jornadaId, d.version, duenoId);
     return this.guardar(

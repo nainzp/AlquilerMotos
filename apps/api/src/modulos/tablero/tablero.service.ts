@@ -19,6 +19,7 @@ const CERO = '0.00';
 const MOVIMIENTOS = 10;
 /** Días hacia atrás en que se sigue avisando el saldo en contra de un dueño (RN-22). */
 const DIAS_SALDO_EN_CONTRA = 30;
+const TTL_EN_CONTRA_MS = 3_000;
 
 const VACIO: Omit<Tablero, 'calculado_en'> = {
   jornada: null,
@@ -39,6 +40,8 @@ const VACIO: Omit<Tablero, 'calculado_en'> = {
 
 @Injectable()
 export class TableroService {
+  private cacheEnContra: { clave: string; expira: number; nombres: string[] } | null = null;
+
   constructor(
     private readonly unidad: UnidadDeTrabajo,
     private readonly cargador: CargadorLiquidacion,
@@ -89,7 +92,7 @@ export class TableroService {
         .select([
           'mp.id',
           'mp.nombre',
-          sql<string>`sum(p.valor)::numeric(14,2)::text`.as('valor'),
+          sql<string>`sum(p.valor + p.recargo)::numeric(14,2)::text`.as('valor'),
           sql<string>`coalesce(sum(p.valor) FILTER (WHERE p.servicio_id IS NOT NULL), 0)::numeric(14,2)::text`.as(
             'motos',
           ),
@@ -266,6 +269,15 @@ export class TableroService {
 
   /** RN-22: dueños con ingreso negativo en la jornada en curso o en las definitivas recientes. */
   private async duenosEnContra(j: JornadaVigente): Promise<string[]> {
+    const clave = `${j.id}:${j.estado}:${j.version}`;
+    if (
+      this.config.NODE_ENV !== 'test' &&
+      this.cacheEnContra &&
+      this.cacheEnContra.clave === clave &&
+      this.cacheEnContra.expira > Date.now()
+    ) {
+      return this.cacheEnContra.nombres;
+    }
     const nombres: string[] = [];
     if (j.estado !== 'cerrada') {
       try {
@@ -290,7 +302,11 @@ export class TableroService {
       .where('b.valor', '<', '0')
       .where(sql<boolean>`jo.fecha > ${j.fecha}::date - ${DIAS_SALDO_EN_CONTRA}::int`)
       .execute();
-    return [...new Set([...nombres, ...filas.map((f) => f.nombre_completo)])];
+    const resultado = [...new Set([...nombres, ...filas.map((f) => f.nombre_completo)])];
+    if (this.config.NODE_ENV !== 'test') {
+      this.cacheEnContra = { clave, expira: Date.now() + TTL_EN_CONTRA_MS, nombres: resultado };
+    }
+    return resultado;
   }
 
   /** Los últimos movimientos de la jornada: cada tabla aporta los suyos y se ordenan juntos. */
@@ -329,14 +345,14 @@ export class TableroService {
           FROM s WHERE anulado_en IS NOT NULL
         UNION ALL
         SELECT 'pago:' || p.id, p.registrado_en, 'pago', coalesce(s.moto, 'Dron'), mp.nombre,
-               p.valor::numeric(14,2)::text
+               (p.valor + p.recargo)::numeric(14,2)::text
           FROM alquiler.pago p
           JOIN alquiler.medio_pago mp ON mp.id = p.medio_pago_id
           LEFT JOIN s ON s.id = p.servicio_id
          WHERE p.jornada_id = ${jornadaId} AND NOT p.anulado
         UNION ALL
         SELECT 'tanqueo:' || t.id, t.registrado_en, 'tanqueo', m.nombre::text,
-               t.galones || ' galones', (t.galones * t.precio_galon)::numeric(14,2)::text
+               t.galones || ' galones', t.valor::numeric(14,2)::text
           FROM alquiler.tanqueo t JOIN alquiler.moto m ON m.id = t.moto_id
          WHERE t.jornada_id = ${jornadaId} AND NOT t.anulado
         UNION ALL

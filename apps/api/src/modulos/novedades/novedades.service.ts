@@ -10,16 +10,17 @@ import type {
   NovedadRespuesta,
   Paginado,
   ResolucionNovedad,
+  Rol,
 } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
-import { exigirAlcance } from '../../comun/alcance.js';
-import { ErrorNegocio } from '../../comun/errores.js';
+import { exigirAlcance, SIN_VINCULO } from '../../comun/alcance.js';
+import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
 import { desplazamiento, iso, noEncontrado } from '../../comun/listados.js';
 import type { Alcance } from '../../comun/permisos.js';
 import { pesos } from '../../comun/pesos.js';
-import { exigirAdjuntos, exigirMedio } from '../../comun/registros.js';
+import { exigirAdjuntos, exigirMedio, exigirRol, VEN_TODO } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { TiempoRealGateway } from '../../tiempo-real/tiempo-real.gateway.js';
@@ -132,7 +133,11 @@ export class NovedadesService {
     return armarNovedad(f);
   }
 
-  private emitir(evento: 'novedad.creada' | 'novedad.resuelta', n: NovedadRespuesta): void {
+  private emitir(
+    evento: 'novedad.creada' | 'novedad.resuelta',
+    n: NovedadRespuesta,
+    usuariosExtra: readonly string[] = [],
+  ): void {
     const carga: Omit<EventoNovedad, 'evento_id' | 'emitido_en' | 'jornada_id'> = {
       id: n.id,
       tipo: n.tipo.codigo,
@@ -141,9 +146,19 @@ export class NovedadesService {
       estado: n.estado,
       valor_ajuste: n.valor_ajuste,
     };
-    this.unidad.alConfirmar(() =>
-      this.tiempoReal.emitir(evento, carga, { jornadaId: n.jornada_id }),
-    );
+    const roles: readonly Rol[] =
+      n.tipo.codigo === 'descuadre'
+        ? VEN_TODO
+        : ['administrador', 'secretaria', 'jefe_playa', 'planillero'];
+    const extras = [...new Set(usuariosExtra)];
+    this.unidad.alConfirmar(() => {
+      for (const rol of roles) {
+        this.tiempoReal.emitir(evento, carga, { rol, jornadaId: n.jornada_id });
+      }
+      for (const usuarioId of extras) {
+        this.tiempoReal.emitir(evento, carga, { usuarioId, jornadaId: n.jornada_id });
+      }
+    });
   }
 
   /** El ajuste no deja el valor del servicio por debajo de $0 (RN-04). */
@@ -173,10 +188,20 @@ export class NovedadesService {
     const bd = this.unidad.bd;
     const previo = await bd
       .selectFrom('novedad')
-      .select('id')
+      .select(['id', 'reportado_por', 'servicio_id'])
       .where('id', '=', e.id)
       .executeTakeFirst();
-    if (previo) return { novedad: await this.obtener(e.id), creado: false };
+    if (previo) {
+      if (alcance === 'propio') {
+        const sPrevio = previo.servicio_id ? await this.lectura.fila(previo.servicio_id) : null;
+        exigirAlcance(
+          usuario,
+          alcance,
+          sPrevio ? propiedad(sPrevio) : { usuarioId: previo.reportado_por },
+        );
+      }
+      return { novedad: await this.obtener(e.id), creado: false };
+    }
 
     const tipo = await bd
       .selectFrom('tipo_novedad')
@@ -185,6 +210,11 @@ export class NovedadesService {
       .executeTakeFirst();
     if (!tipo || !tipo.activo) {
       throw new ErrorNegocio(422, 'TIPO_INVALIDO', 'El tipo de novedad no existe o no está activo');
+    }
+
+    const descuadre = tipo.codigo === 'descuadre';
+    if (descuadre) {
+      exigirRol(usuario, VEN_TODO);
     }
 
     let servicio: FilaServicio | null = null;
@@ -202,6 +232,29 @@ export class NovedadesService {
       throw new ErrorNegocio(422, 'MOTO_NO_COINCIDE', 'La moto no es la del servicio');
     }
     const motoId = e.moto_id ?? servicio?.moto_id ?? null;
+    if (alcance === 'propio' && !servicio) {
+      // Sin servicio vinculado, un motorista solo puede reportar sobre su moto asignada hoy.
+      if (usuario.rol === 'motorista' && motoId && usuario.empleadoId) {
+        const asignada = await bd
+          .selectFrom('jornada_moto')
+          .select('id')
+          .where('jornada_id', '=', j.id)
+          .where('moto_id', '=', motoId)
+          .where('motorista_id', '=', usuario.empleadoId)
+          .executeTakeFirst();
+        if (!asignada) {
+          throw new ErrorAcceso(
+            'FUERA_DE_ALCANCE',
+            'Solo puede reportar novedades de su moto o sus propios servicios',
+          );
+        }
+      } else {
+        throw new ErrorAcceso(
+          'FUERA_DE_ALCANCE',
+          'Debe indicar un servicio propio o una moto asignada a usted',
+        );
+      }
+    }
     if (motoId && !servicio) {
       const m = await bd
         .selectFrom('moto')
@@ -238,7 +291,6 @@ export class NovedadesService {
         [{ campo: 'archivos', mensaje: 'Agregue al menos una foto' }],
       );
     }
-    const descuadre = tipo.codigo === 'descuadre';
     if (descuadre && (!e.medio_pago_id || !e.responsable)) {
       // RF-041: el descuadre dice en qué medio, quién responde y por qué.
       throw new ErrorNegocio(
@@ -318,7 +370,7 @@ export class NovedadesService {
         usuario.id,
       );
     }
-    this.emitir('novedad.creada', novedad);
+    this.emitir('novedad.creada', novedad, alcance === 'propio' ? [usuario.id] : []);
     if (servicio) await this.eventos.servicio(servicio.id);
     await this.cambios.revisarCierre(j.id);
     return { novedad, creado: true };
@@ -331,7 +383,7 @@ export class NovedadesService {
   ): Promise<Paginado<NovedadRespuesta>> {
     let q = consultaNovedades(this.unidad.bd);
     if (alcance === 'propio') {
-      if (usuario.rol === 'dueno') q = q.where('m.dueno_id', '=', usuario.duenoId ?? '');
+      if (usuario.rol === 'dueno') q = q.where('m.dueno_id', '=', usuario.duenoId ?? SIN_VINCULO);
       else {
         const empleado = usuario.empleadoId;
         q = q.where((eb) =>
@@ -403,8 +455,7 @@ export class NovedadesService {
     const j = await jornadaPorId(bd, n.jornada_id);
     if (j.estado === 'cerrada') throw JORNADA_CERRADA();
     if (n.descuadre && usuario.rol !== 'administrador') {
-      throw new ErrorNegocio(
-        403,
+      throw new ErrorAcceso(
         'DESCUADRE_SOLO_ADMINISTRADOR',
         'Solo el administrador resuelve una novedad de descuadre de caja',
       );
@@ -412,8 +463,7 @@ export class NovedadesService {
     const ajuste = new Decimal(n.valor_ajuste);
     const aplicaAjuste = r.decision === 'aprobar' && !ajuste.isZero();
     if (aplicaAjuste && usuario.rol !== 'administrador') {
-      throw new ErrorNegocio(
-        403,
+      throw new ErrorAcceso(
         'AJUSTE_SOLO_ADMINISTRADOR',
         'Solo el administrador aprueba un ajuste de valor',
       );
@@ -441,7 +491,7 @@ export class NovedadesService {
       const despues = await this.lectura.fila(s.id);
       const saldo = this.lectura.saldoDe(despues);
       const estado =
-        despues.estado === 'vendido' && centavos(saldo) === 0n
+        despues.estado === 'vendido' && centavos(saldo) <= 0n
           ? 'pagado'
           : despues.estado === 'pagado' && centavos(saldo) > 0n
             ? 'vendido'

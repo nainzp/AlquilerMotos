@@ -9,5 +9,6 @@ export function enmascararCuenta<T extends string | null | undefined>(
   rol: Rol,
 ): T | string {
   if (!numero || VEN_COMPLETO.has(rol)) return numero;
+  if (numero.length <= 4) return '••••';
   return `••••${numero.slice(-4)}`;
 }

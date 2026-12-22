@@ -1,31 +1,32 @@
-// Rutas de la oficina. Cada pantalla exige leer su módulo (la API vuelve a validar cada llamada); las
-// pantallas que aún no tienen su historia muestran un estado vacío.
+// Rutas de la oficina. Cada pantalla exige leer su módulo (la API vuelve a validar cada llamada) y se
+// carga bajo demanda con React.lazy para mantener liviano el paquete inicial (PERF-10).
 import { lazy, type ReactNode, Suspense } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
 import { useSesion } from '../comun/sesion/ContextoSesion.js';
-import Auditoria from './administracion/Auditoria.js';
-import Usuarios from './administracion/Usuarios.js';
-import Duenos from './catalogos/Duenos.js';
-import Flota from './catalogos/Flota.js';
-import Personal from './catalogos/Personal.js';
-import Caja from './cierre/Caja.js';
-import CierreDia from './cierre/CierreDia.js';
-import Jornadas from './cierre/Jornadas.js';
-import TarifasParametros from './configuracion/TarifasParametros.js';
-import Dron from './dron/Dron.js';
-import Gasolina from './gasolina/Gasolina.js';
-import GastosNovedades from './gastos/GastosNovedades.js';
-import Liquidaciones from './liquidaciones/Liquidaciones.js';
-import OperacionVivo from './operacion/OperacionVivo.js';
-import Reportes from './reportes/Reportes.js';
-import Servicios from './servicios/Servicios.js';
 import { LayoutOficina } from './LayoutOficina.js';
 import { entradaActiva } from './menu.js';
 
-/** Recharts viaja solo con el tablero (T164). */
 const Tablero = lazy(() => import('./tablero/Tablero.js'));
+const OperacionVivo = lazy(() => import('./operacion/OperacionVivo.js'));
+const Reportes = lazy(() => import('./reportes/Reportes.js'));
+const Flota = lazy(() => import('./catalogos/Flota.js'));
+const Duenos = lazy(() => import('./catalogos/Duenos.js'));
+const Personal = lazy(() => import('./catalogos/Personal.js'));
+const TarifasParametros = lazy(() => import('./configuracion/TarifasParametros.js'));
+const TextoContrato = lazy(() => import('./configuracion/TextoContrato.js'));
+const Empresa = lazy(() => import('./configuracion/Empresa.js'));
+const Servicios = lazy(() => import('./servicios/Servicios.js'));
+const Gasolina = lazy(() => import('./gasolina/Gasolina.js'));
+const GastosNovedades = lazy(() => import('./gastos/GastosNovedades.js'));
+const Dron = lazy(() => import('./dron/Dron.js'));
+const Caja = lazy(() => import('./cierre/Caja.js'));
+const CierreDia = lazy(() => import('./cierre/CierreDia.js'));
+const Jornadas = lazy(() => import('./cierre/Jornadas.js'));
+const Liquidaciones = lazy(() => import('./liquidaciones/Liquidaciones.js'));
+const Usuarios = lazy(() => import('./administracion/Usuarios.js'));
+const Auditoria = lazy(() => import('./administracion/Auditoria.js'));
 
 function PantallaPendiente() {
   const { pathname } = useLocation();
@@ -51,7 +52,7 @@ function ConPermiso({ modulo, children }: { modulo: string; children: ReactNode 
       />
     );
   }
-  return <>{children}</>;
+  return <Suspense fallback={<EsqueletoTarjetas />}>{children}</Suspense>;
 }
 
 export default function RutasOficina() {
@@ -62,9 +63,7 @@ export default function RutasOficina() {
           index
           element={
             <ConPermiso modulo="M17">
-              <Suspense fallback={<EsqueletoTarjetas />}>
-                <Tablero />
-              </Suspense>
+              <Tablero />
             </ConPermiso>
           }
         />
@@ -113,6 +112,22 @@ export default function RutasOficina() {
           element={
             <ConPermiso modulo="M01">
               <TarifasParametros />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="empresa"
+          element={
+            <ConPermiso modulo="M01">
+              <Empresa />
+            </ConPermiso>
+          }
+        />
+        <Route
+          path="contrato"
+          element={
+            <ConPermiso modulo="M01">
+              <TextoContrato />
             </ConPermiso>
           }
         />

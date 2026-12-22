@@ -1,6 +1,7 @@
-// T072 · Exportación de listados a Excel con ExcelJS (RF-005, RF-060): cabecera congelada, montos con
-// formato "$"#,##0 y cifras como celdas numéricas. La exportación respeta los filtros del listado y
-// queda como evento de seguridad `exportacion`.
+// T072 · Exportación de listados a Excel con ExcelJS en streaming (RF-005, RF-060, PERF-03):
+// cabecera congelada, montos con formato "$"#,##0, cifras como celdas numéricas y protección contra
+// inyección de fórmulas. La exportación respeta los filtros del listado y queda como evento `exportacion`.
+import { PassThrough } from 'node:stream';
 import { StreamableFile } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import type { Response } from 'express';
@@ -10,6 +11,7 @@ import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import type { Modulo } from '../../comun/permisos.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { fechaLocal, instanteLocal } from '../../comun/fecha.js';
+import { textoSeguroExcel } from './hojas.js';
 
 export type TipoColumna = 'texto' | 'monto' | 'numero' | 'decimal' | 'instante';
 
@@ -30,24 +32,36 @@ const FORMATOS: Partial<Record<TipoColumna, string>> = {
   instante: 'yyyy-mm-dd hh:mm:ss',
 };
 
-/** Zona del negocio (R-06): las horas del Excel son las de la playa, no las del servidor. */
-const ZONA = process.env.TZ_NEGOCIO || 'America/Bogota';
+const zonaDefecto = () => process.env.TZ_NEGOCIO || 'America/Bogota';
 
-function celda(valor: unknown, tipo: TipoColumna): ExcelJS.CellValue {
+function celda(valor: unknown, tipo: TipoColumna, zona: string): ExcelJS.CellValue {
   if (valor === null || valor === undefined || valor === '') return null;
   if (tipo === 'monto' || tipo === 'numero' || tipo === 'decimal') return Number(valor);
-  if (tipo === 'instante') return instanteLocal(ZONA, new Date(String(valor)));
+  if (tipo === 'instante') return instanteLocal(zona, new Date(String(valor)));
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
-  return String(valor);
+  return textoSeguroExcel(String(valor));
 }
 
-/** Libro de una hoja con la cabecera congelada y en negrita. */
+/** Libro de una hoja en streaming con la cabecera congelada y en negrita. */
 export async function generarXlsx<T>(
   hoja: string,
   columnas: ColumnaExcel<T>[],
   filas: readonly T[],
+  zona = zonaDefecto(),
 ): Promise<Buffer> {
-  const libro = new ExcelJS.Workbook();
+  const salida = new PassThrough();
+  const trozos: Buffer[] = [];
+  const finalizado = new Promise<Buffer>((ok, err) => {
+    salida.on('data', (chunk: Buffer | Uint8Array) => trozos.push(Buffer.from(chunk)));
+    salida.on('end', () => ok(Buffer.concat(trozos)));
+    salida.on('error', err);
+  });
+
+  const libro = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: salida,
+    useStyles: true,
+    useSharedStrings: false,
+  });
   libro.creator = 'Malibú Sky';
   const h = libro.addWorksheet(hoja.slice(0, 31), { views: [{ state: 'frozen', ySplit: 1 }] });
   h.columns = columnas.map((c) => ({
@@ -56,10 +70,13 @@ export async function generarXlsx<T>(
     style: FORMATOS[c.tipo ?? 'texto'] ? { numFmt: FORMATOS[c.tipo ?? 'texto'] } : {},
   }));
   h.getRow(1).font = { bold: true };
+  h.getRow(1).commit();
   for (const fila of filas) {
-    h.addRow(columnas.map((c) => celda(c.valor(fila), c.tipo ?? 'texto')));
+    h.addRow(columnas.map((c) => celda(c.valor(fila), c.tipo ?? 'texto', zona))).commit();
   }
-  return Buffer.from(await libro.xlsx.writeBuffer());
+  h.commit();
+  await libro.commit();
+  return finalizado;
 }
 
 /**
@@ -75,10 +92,12 @@ export async function exportarListado<T>(opciones: {
   columnas: ColumnaExcel<T>[];
   filas: () => Promise<readonly T[]>;
   res: Response;
+  zona?: string;
 }): Promise<StreamableFile> {
   exigirPermiso(opciones.usuario, opciones.modulo, 'E');
+  const zona = opciones.zona ?? zonaDefecto();
   const filas = await opciones.filas();
-  const contenido = await generarXlsx(opciones.listado, opciones.columnas, filas);
+  const contenido = await generarXlsx(opciones.listado, opciones.columnas, filas, zona);
   await registrarEventoSeguridad(opciones.bd, {
     tipo: 'exportacion',
     usuarioId: opciones.usuario.id,
@@ -89,7 +108,7 @@ export async function exportarListado<T>(opciones: {
       filas: filas.length,
     },
   });
-  const fecha = fechaLocal(ZONA);
+  const fecha = fechaLocal(zona);
   opciones.res.setHeader(
     'Content-Disposition',
     `attachment; filename="${opciones.listado}-${fecha}.xlsx"`,

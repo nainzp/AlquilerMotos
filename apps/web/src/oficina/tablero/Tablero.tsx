@@ -1,7 +1,8 @@
 // T164 · O-02 Tablero (RF-046, SRS 7.4): ventas, servicios, horas en el agua y caja; ventas por moto,
 // medios de pago, motos en el agua con cronómetro, alertas abiertas y actividad, todo en vivo. Recharts
 // se carga solo con esta pantalla.
-import { Link } from 'react-router-dom';
+import { memo } from 'react';
+import { Link } from 'react-router';
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Tablero as DatosTablero } from '@malibu/contratos';
 import { Boton } from '../../comun/componentes/Boton.js';
@@ -65,8 +66,18 @@ export default function Tablero() {
   );
 }
 
-function EnVivo({ t }: { t: DatosTablero }) {
+function KpiHorasAgua({ t }: { t: DatosTablero }) {
   const ahora = useAhora(t.en_agua.length > 0);
+  return (
+    <TarjetaKpi
+      rotulo="Horas en el agua"
+      icono="schedule"
+      valor={textoDuracion(minutosEnAgua(t, ahora))}
+    />
+  );
+}
+
+function EnVivo({ t }: { t: DatosTablero }) {
   const caja = CAJA[t.kpis.caja];
   return (
     <>
@@ -83,11 +94,7 @@ function EnVivo({ t }: { t: DatosTablero }) {
           valor={String(t.kpis.servicios)}
           detalle={`${t.en_agua.length} en el agua`}
         />
-        <TarjetaKpi
-          rotulo="Horas en el agua"
-          icono="schedule"
-          valor={textoDuracion(minutosEnAgua(t, ahora))}
-        />
+        <KpiHorasAgua t={t} />
         <TarjetaKpi
           rotulo="Estado de caja"
           icono={caja.icono}
@@ -103,7 +110,7 @@ function EnVivo({ t }: { t: DatosTablero }) {
           <MediosPago medios={t.medios_pago} />
         </Panel>
         <Panel titulo="Motos en el agua">
-          <EnAgua t={t} ahora={ahora} />
+          <EnAgua t={t} />
         </Panel>
         <Panel titulo="Alertas abiertas">
           <Alertas alertas={t.alertas} />
@@ -149,7 +156,11 @@ function GloboVentas({
 }
 
 /** Una sola serie: un solo color, el nombre en el eje y el monto a la derecha de cada barra. */
-function VentasPorMoto({ ventas }: { ventas: DatosTablero['ventas_por_moto'] }) {
+const VentasPorMoto = memo(function VentasPorMoto({
+  ventas,
+}: {
+  ventas: DatosTablero['ventas_por_moto'];
+}) {
   const datos = ventas.map((v) => ({
     moto: v.moto.nombre,
     valor: Number(v.valor),
@@ -203,7 +214,7 @@ function VentasPorMoto({ ventas }: { ventas: DatosTablero['ventas_por_moto'] }) 
       </ul>
     </>
   );
-}
+});
 
 /** Barra apilada con su tabla: nombre, monto y porcentaje de cada medio (la identidad no es solo color). */
 function MediosPago({ medios }: { medios: DatosTablero['medios_pago'] }) {
@@ -260,7 +271,8 @@ function MediosPago({ medios }: { medios: DatosTablero['medios_pago'] }) {
   );
 }
 
-function EnAgua({ t, ahora }: { t: DatosTablero; ahora: number }) {
+function EnAgua({ t }: { t: DatosTablero }) {
+  const ahora = useAhora(t.en_agua.length > 0);
   if (t.en_agua.length === 0) return <Vacio>Ninguna moto está en el agua.</Vacio>;
   return (
     <ul className="divide-y divide-slate-100">

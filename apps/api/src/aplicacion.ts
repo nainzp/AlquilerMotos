@@ -42,11 +42,14 @@ export async function crearAplicacion(
   app.useWebSocketAdapter(new AdaptadorSocket(app, config.ORIGEN_APP));
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix(PREFIJO_API);
-  // La API corre detrás de Caddy en el mismo equipo (R-19): la IP real llega en X-Forwarded-For.
-  app.set('trust proxy', 'loopback');
+  // La API corre detrás de Caddy (R-19): la IP real llega en X-Forwarded-For según CONFIAR_PROXY.
+  const proxy = /^\d+$/.test(config.CONFIAR_PROXY)
+    ? Number(config.CONFIAR_PROXY)
+    : config.CONFIAR_PROXY;
+  app.set('trust proxy', proxy);
   app.disable('x-powered-by');
   // Un lote de /sync trae hasta 50 operaciones con descripciones: 100 KB (por defecto) no alcanza.
-  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('json', { limit: '2mb' });
   // T174: latencia y errores por ruta (RNF-19), medidos desde que llega la petición.
   app.use(app.get(MetricasService).medir());
   app.use(helmet());

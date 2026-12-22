@@ -100,6 +100,7 @@ export const DesbloquearPinRespuesta = z.object({
   usuario: z.object({ id: Uuid, nombre: z.string(), rol: Rol }),
   /** ¿Cambió el operador del dispositivo? */
   cambio_operador: z.boolean(),
+  dispositivo_secreto: z.string().min(1).optional(),
 });
 export type DesbloquearPinRespuesta = z.infer<typeof DesbloquearPinRespuesta>;
 

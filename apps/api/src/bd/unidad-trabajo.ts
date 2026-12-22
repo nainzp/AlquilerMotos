@@ -7,6 +7,7 @@ import {
   type ExecutionContext,
   Inject,
   Injectable,
+  Logger,
   type NestInterceptor,
   SetMetadata,
 } from '@nestjs/common';
@@ -33,19 +34,26 @@ interface Contexto {
 const almacen = new AsyncLocalStorage<Contexto>();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Reintenta una operación SERIALIZABLE ante fallos de serialización (40001). */
+const REINTENTABLES = new Set(['40001', '40P01']);
+
+/** Reintenta una operación SERIALIZABLE ante fallos de serialización (40001) o deadlock (40P01). */
 export async function conReintentoSerializable<T>(fn: () => Promise<T>, intentos = 3): Promise<T> {
   for (let intento = 1; ; intento++) {
     try {
       return await fn();
     } catch (error) {
-      if ((error as { code?: string }).code !== '40001' || intento >= intentos) throw error;
+      const codigo = (error as { code?: string }).code;
+      if (!codigo || !REINTENTABLES.has(codigo) || intento >= intentos) throw error;
+      const esperaMs = 25 * 2 ** (intento - 1) + Math.floor(Math.random() * 25);
+      await new Promise((r) => setTimeout(r, esperaMs));
     }
   }
 }
 
 @Injectable()
 export class UnidadDeTrabajo {
+  private readonly log = new Logger(UnidadDeTrabajo.name);
+
   constructor(@Inject(BD) private readonly base: BaseDatos) {}
 
   /** La transacción de la petición en curso o, fuera de ella, la base (lecturas). */
@@ -53,11 +61,22 @@ export class UnidadDeTrabajo {
     return almacen.getStore()?.trx ?? this.base;
   }
 
+  /** Indica si el código se ejecuta dentro de una transacción abierta por la unidad de trabajo. */
+  enTransaccion(): boolean {
+    return almacen.getStore() !== undefined;
+  }
+
   /** Ejecuta `fn` después del COMMIT de la transacción en curso (o ya, si no hay transacción). */
   alConfirmar(fn: () => void): void {
     const contexto = almacen.getStore();
     if (contexto) contexto.alConfirmar.push(fn);
-    else fn();
+    else {
+      try {
+        fn();
+      } catch (error) {
+        this.log.error({ err: error }, 'Error en callback alConfirmar');
+      }
+    }
   }
 
   /** Abre una transacción, fija el contexto de auditoría y ejecuta `fn` dentro de ella. */
@@ -76,7 +95,13 @@ export class UnidadDeTrabajo {
                        set_config('app.motivo', ${auditoria.motivo ?? ''}, true)`.execute(trx);
       return almacen.run({ trx, alConfirmar }, fn);
     });
-    for (const emitir of alConfirmar) emitir();
+    for (const emitir of alConfirmar) {
+      try {
+        emitir();
+      } catch (error) {
+        this.log.error({ err: error }, 'Error en callback alConfirmar tras COMMIT');
+      }
+    }
     return resultado;
   }
 }

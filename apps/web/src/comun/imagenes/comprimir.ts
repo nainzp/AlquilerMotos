@@ -26,21 +26,7 @@ export function nombreJpeg(nombre: string): string {
   return `${base.slice(0, 190)}.jpg`;
 }
 
-async function codificar(
-  imagen: ImageBitmap,
-  ancho: number,
-  alto: number,
-  calidad: number,
-): Promise<Blob> {
-  const lienzo = document.createElement('canvas');
-  lienzo.width = ancho;
-  lienzo.height = alto;
-  const ctx = lienzo.getContext('2d');
-  if (!ctx) throw new Error('El dispositivo no permite procesar la foto');
-  // Fondo blanco: un PNG con transparencia no queda negro al pasar a JPEG.
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, ancho, alto);
-  ctx.drawImage(imagen, 0, 0, ancho, alto);
+function aBlobJpeg(lienzo: HTMLCanvasElement, calidad: number): Promise<Blob> {
   return new Promise((resolver, rechazar) =>
     lienzo.toBlob(
       (blob) => (blob ? resolver(blob) : rechazar(new Error('No se pudo comprimir la foto'))),
@@ -54,13 +40,22 @@ async function codificar(
 export async function comprimirImagen(archivo: File): Promise<File> {
   if (!archivo.type.startsWith('image/')) return archivo;
   const imagen = await createImageBitmap(archivo, { imageOrientation: 'from-image' });
+  const lienzo = document.createElement('canvas');
   try {
     let { ancho, alto } = dimensionesDestino(imagen.width, imagen.height);
     let blob: Blob | null = null;
-    // Primero baja la calidad; si aún pesa más de 1 MB, reduce las medidas y vuelve a intentar.
+    // Un único canvas reutilizado por intento (evita picos de memoria en iOS Safari, PERF-10).
     for (let intento = 0; intento < 3; intento++) {
+      lienzo.width = ancho;
+      lienzo.height = alto;
+      const ctx = lienzo.getContext('2d');
+      if (!ctx) throw new Error('El dispositivo no permite procesar la foto');
+      // Fondo blanco: un PNG con transparencia no queda negro al pasar a JPEG.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, ancho, alto);
+      ctx.drawImage(imagen, 0, 0, ancho, alto);
       for (const calidad of CALIDADES) {
-        blob = await codificar(imagen, ancho, alto, calidad);
+        blob = await aBlobJpeg(lienzo, calidad);
         if (blob.size <= OBJETIVO_BYTES) break;
       }
       if (blob && blob.size <= OBJETIVO_BYTES) break;
@@ -69,6 +64,8 @@ export async function comprimirImagen(archivo: File): Promise<File> {
     }
     return new File([blob!], nombreJpeg(archivo.name), { type: 'image/jpeg' });
   } finally {
+    lienzo.width = 0;
+    lienzo.height = 0;
     imagen.close();
   }
 }

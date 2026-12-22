@@ -10,17 +10,21 @@ import type {
   JornadaRespuesta,
   MotoJornada,
   Paginado,
+  SnapshotEstadoJornada,
+  SnapshotJornada,
 } from '@malibu/contratos';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
-import { ErrorNegocio } from '../../comun/errores.js';
+import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
 import { desplazamiento, iso, noEncontrado } from '../../comun/listados.js';
+import { alcanceDe } from '../../comun/permisos.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { TiempoRealGateway } from '../../tiempo-real/tiempo-real.gateway.js';
 import { SnapshotService } from '../configuracion/snapshot.service.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
+import { plantillaVigente } from '../contrato/plantilla.js';
 import { ServiciosLectura, motosDeJornada } from '../servicios/lectura.service.js';
 import { alertaDe } from '../../planificador/alertas.js';
 import { exigirAbierta, jornadaActual, jornadaPorId } from './jornada-actual.js';
@@ -153,8 +157,7 @@ export class JornadasService {
         );
       }
       if (usuario.rol !== 'administrador') {
-        throw new ErrorNegocio(
-          403,
+        throw new ErrorAcceso(
           'SOLO_ADMINISTRADOR',
           'Solo el administrador puede forzar la apertura',
         );
@@ -244,33 +247,67 @@ export class JornadasService {
     return this.obtener((await jornadaActual(this.unidad.bd, this.hoy())).id);
   }
 
-  async estado(): Promise<EstadoJornadaActual> {
+  private static proyectarSnapshot(
+    usuario: UsuarioSesion,
+    s: SnapshotJornada,
+  ): SnapshotEstadoJornada {
+    if (alcanceDe(usuario.rol, 'M01', 'L') === 'todo') return s;
+    const p = s.parametros;
+    const conGasolina = alcanceDe(usuario.rol, 'M10', 'C') !== null;
+    return {
+      fecha: s.fecha,
+      planes: s.planes,
+      tramos_planillera: [],
+      porcentaje_empresa_por_moto: {},
+      parametros: {
+        'motorista.retiene_ahorro': p['motorista.retiene_ahorro'],
+        'tarifa.valor_minuto': p['tarifa.valor_minuto'],
+        'tarifa.repite_bloque_60': p['tarifa.repite_bloque_60'],
+        'exceso.tolerancia_minutos': p['exceso.tolerancia_minutos'],
+        'exceso.redondeo': p['exceso.redondeo'],
+        'alerta.minutos_previos': p['alerta.minutos_previos'],
+        'salida.permite_sin_pago': p['salida.permite_sin_pago'],
+        ...(conGasolina ? { 'gasolina.precio_fijo_galon': p['gasolina.precio_fijo_galon'] } : {}),
+        ...(p['clientes.meses_anonimizacion'] !== undefined
+          ? { 'clientes.meses_anonimizacion': p['clientes.meses_anonimizacion'] }
+          : {}),
+        ...(p['contrato.obligatorio'] !== undefined
+          ? { 'contrato.obligatorio': p['contrato.obligatorio'] }
+          : {}),
+      },
+    };
+  }
+
+  async estado(usuario: UsuarioSesion): Promise<EstadoJornadaActual> {
     const bd = this.unidad.bd;
     const vigente = await jornadaActual(bd, this.hoy());
-    const [jornada, motos, servicios, medios, tiposGasto, tiposNovedad] = await Promise.all([
-      this.obtener(vigente.id),
-      motosDeJornada(bd, vigente.id),
-      this.lectura.deJornada(vigente.id),
-      bd
-        .selectFrom('medio_pago')
-        .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia'])
-        .where('activo', '=', true)
-        .orderBy('orden')
-        .orderBy('id')
-        .execute(),
-      bd
-        .selectFrom('tipo_gasto')
-        .select(['id', 'codigo', 'nombre', 'columna_liquidacion'])
-        .where('activo', '=', true)
-        .orderBy('id')
-        .execute(),
-      bd
-        .selectFrom('tipo_novedad')
-        .select(['id', 'codigo', 'nombre', 'requiere_foto', 'permite_ajuste_valor'])
-        .where('activo', '=', true)
-        .orderBy('id')
-        .execute(),
-    ]);
+    const alcanceServicios = alcanceDe(usuario.rol, 'M07', 'L') ?? 'propio';
+    const [jornada, motos, servicios, medios, tiposGasto, tiposNovedad, plantilla] =
+      await Promise.all([
+        this.obtener(vigente.id),
+        motosDeJornada(bd, vigente.id),
+        this.lectura.deJornada(vigente.id, usuario, alcanceServicios),
+        bd
+          .selectFrom('medio_pago')
+          .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia', 'recargo_pct'])
+          .where('activo', '=', true)
+          .orderBy('orden')
+          .orderBy('id')
+          .execute(),
+        bd
+          .selectFrom('tipo_gasto')
+          .select(['id', 'codigo', 'nombre', 'columna_liquidacion'])
+          .where('activo', '=', true)
+          .orderBy('id')
+          .execute(),
+        bd
+          .selectFrom('tipo_novedad')
+          .select(['id', 'codigo', 'nombre', 'requiere_foto', 'permite_ajuste_valor'])
+          .where('activo', '=', true)
+          .orderBy('id')
+          .execute(),
+        alcanceDe(usuario.rol, 'M07', 'C') ? plantillaVigente(bd) : null,
+      ]);
     const ahora = Date.now();
     const previos = vigente.snapshot.parametros['alerta.minutos_previos'];
     const alertas = servicios
@@ -292,7 +329,7 @@ export class JornadasService {
       jornada,
       motos,
       servicios,
-      snapshot: vigente.snapshot,
+      snapshot: JornadasService.proyectarSnapshot(usuario, vigente.snapshot),
       alertas,
       medios_pago: medios,
       tipos_gasto: tiposGasto.map((t) => ({
@@ -300,13 +337,15 @@ export class JornadasService {
         columna_liquidacion: t.columna_liquidacion as 'otros_playa' | 'almuerzo' | null,
       })),
       tipos_novedad: tiposNovedad,
+      contrato_plantilla: plantilla,
       hora_servidor: new Date(ahora).toISOString(),
       version: jornada.version,
     };
   }
 
   /** O-19: la jornada con sus servicios, lo vendido, la diferencia de caja y quién la cerró. */
-  async listar(c: ConsultaJornadas): Promise<Paginado<JornadaHistorial>> {
+  async listar(usuario: UsuarioSesion, c: ConsultaJornadas): Promise<Paginado<JornadaHistorial>> {
+    const veCifras = alcanceDe(usuario.rol, 'M14', 'L') !== null;
     let q = this.consulta().select([
       sql<string>`(SELECT count(*) FROM alquiler.servicio s
                      WHERE s.jornada_id = j.id AND s.estado <> 'anulado')`.as('servicios'),
@@ -339,8 +378,8 @@ export class JornadasService {
       datos: filas.map((f) => ({
         ...JornadasService.armar(f),
         servicios: Number(f.servicios),
-        vendido: f.vendido,
-        diferencia_caja: f.diferencia_caja,
+        vendido: veCifras ? f.vendido : null,
+        diferencia_caja: veCifras ? f.diferencia_caja : null,
         cerrada_por: f.cerrada_por,
       })),
       total: Number(total.n),

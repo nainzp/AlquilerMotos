@@ -23,6 +23,8 @@ import { alertaDe } from './alertas.js';
 
 export const INTERVALO_MS = 15_000;
 export const REPETICION_VENCIDO_MS = 60_000;
+/** Clave fija para pg_try_advisory_xact_lock entre réplicas de la API (PERF-11). */
+const CANDADO_ALERTAS = 4_815_162_342;
 
 interface Memoria {
   porVencer: boolean;
@@ -55,11 +57,28 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
     this.temporizador = setInterval(() => {
       if (this.revisando) return;
       this.revisando = true;
-      this.revisar()
-        .then(() => this.revisarDispositivos())
+      this.ejecutarCiclo()
         .catch((error: unknown) => this.registro.error(error))
         .finally(() => (this.revisando = false));
     }, INTERVALO_MS);
+    this.temporizador.unref();
+  }
+
+  /** Serializa el ciclo entre réplicas con un advisory lock en una misma conexión del pool. */
+  private async ejecutarCiclo(): Promise<void> {
+    await this.unidad.bd.connection().execute(async (conn) => {
+      const { rows } = await sql<{ tomado: boolean }>`
+        SELECT pg_try_advisory_lock(${CANDADO_ALERTAS}) AS tomado`.execute(conn);
+      if (!rows[0]?.tomado) return;
+      try {
+        await this.revisar();
+        await this.revisarDispositivos();
+      } finally {
+        await sql`SELECT pg_advisory_unlock(${CANDADO_ALERTAS})`
+          .execute(conn)
+          .catch(() => undefined);
+      }
+    });
   }
 
   onModuleDestroy(): void {
@@ -102,7 +121,7 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
         ),
       ])
       .where('s.estado', '=', 'en_agua')
-      .where('j.estado', '=', 'abierta')
+      .where('j.estado', '<>', 'cerrada')
       .execute();
 
     const vigentes = new Set(enAgua.map((s) => s.id));
@@ -121,7 +140,11 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
         Number(s.previos ?? 3),
         ahora,
       );
-      if (!alerta) continue;
+      if (!alerta) {
+        // Se amplió el tiempo: vuelve a avisar cuando se acerque el nuevo final.
+        this.memoria.delete(s.id);
+        continue;
+      }
       const m = this.memoria.get(s.id) ?? { porVencer: false, ultimoVencido: null };
       if (alerta.tipo === 'por_vencer') {
         if (m.porVencer) continue;

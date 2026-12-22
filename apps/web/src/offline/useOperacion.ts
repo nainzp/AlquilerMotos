@@ -42,6 +42,7 @@ export type Resultado<T> = { encolada: false; entidad: T } | { encolada: true };
 interface Entidades {
   'servicio.crear': ServicioRespuesta;
   'servicio.modificar': ServicioRespuesta;
+  'servicio.ampliar': ServicioRespuesta;
   'servicio.salida': ServicioRespuesta;
   'servicio.llegada': ServicioRespuesta;
   'pago.crear': ResultadoPago;
@@ -64,6 +65,8 @@ function directa(p: Peticion, carga: Carga): Promise<unknown> {
       return crear('/servicios', ServicioRespuesta);
     case 'servicio.modificar':
       return api.patch(`/servicios/${p.entidadId}`, carga, opciones);
+    case 'servicio.ampliar':
+      return api.post(`/servicios/${p.entidadId}/ampliacion`, carga, opciones);
     case 'servicio.salida':
       return api.post(`/servicios/${p.entidadId}/salida`, carga, opciones);
     case 'servicio.llegada':

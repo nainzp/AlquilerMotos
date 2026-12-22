@@ -1,0 +1,53 @@
+# T176 · Integración continua de Malibú Sky (Node 22 LTS + pnpm 11).
+name: Verificación CI
+
+on:
+  push:
+    branches: [main, '001-*']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: Lint, tipos, pruebas, bundle y auditoría
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Configurar Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Compilar paquetes compartidos
+        run: pnpm build:paquetes
+
+      - name: Verificar formato y ESLint
+        run: pnpm lint
+
+      - name: Verificar tipos en todos los workspaces
+        run: pnpm tipos
+
+      - name: Auditoría de dependencias (High/Critical)
+        run: pnpm audit --audit-level=high
+
+      - name: Ejecutar pruebas unitarias e integración con cobertura
+        run: pnpm test
+
+      - name: Compilar API y PWA y validar presupuesto de bundle (≤ 250 KB gzip)
+        run: |
+          pnpm --filter @malibu/api build
+          pnpm --filter @malibu/web build
+          pnpm --filter @malibu/web presupuesto

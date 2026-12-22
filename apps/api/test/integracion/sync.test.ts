@@ -44,22 +44,32 @@ interface Celular {
   sesion: Sesion;
 }
 
+const secretosDispositivo = new Map<string, string>();
+
 async function ingresarEn(u: UsuarioDePrueba, dispositivo: string): Promise<Celular> {
-  const r = await e
+  const secretoPrevio = secretosDispositivo.get(dispositivo);
+  const req = e
     .http()
     .post('/api/v1/auth/ingresar')
     .set('X-Dispositivo-Id', dispositivo)
-    .set('User-Agent', UA_ANDROID)
-    .send({ usuario: u.usuario, contrasena: u.clave });
+    .set('User-Agent', UA_ANDROID);
+  if (secretoPrevio) req.set('X-Dispositivo-Secreto', secretoPrevio);
+  const r = await req.send({ usuario: u.usuario, contrasena: u.clave });
   expect(r.status).toBe(200);
   const token = r.body.token_acceso as string;
+  const secreto = (r.body.dispositivo_secreto as string | undefined) ?? secretoPrevio;
+  if (secreto) secretosDispositivo.set(dispositivo, secreto);
   return {
     id: dispositivo,
     sesion: {
       ...u,
       token,
       cookie: '',
-      auth: { Authorization: `Bearer ${token}`, 'X-Dispositivo-Id': dispositivo },
+      auth: {
+        Authorization: `Bearer ${token}`,
+        'X-Dispositivo-Id': dispositivo,
+        ...(secreto ? { 'X-Dispositivo-Secreto': secreto } : {}),
+      },
     },
   };
 }

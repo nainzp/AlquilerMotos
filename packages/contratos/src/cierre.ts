@@ -155,8 +155,9 @@ export type EstadoCierreRespuesta = z.infer<typeof EstadoCierreRespuesta>;
 /** Fila de O-19 Jornadas: la jornada con sus cifras del día. */
 export const JornadaHistorial = JornadaRespuesta.extend({
   servicios: z.number().int(),
-  vendido: Monto,
-  /** Diferencia total del arqueo, o `null` sin arqueo. */
+  /** Total vendido en la jornada, o `null` para roles sin acceso a cifras globales (M14). */
+  vendido: Monto.nullable(),
+  /** Diferencia total del arqueo, o `null` sin arqueo o sin acceso a caja (M14). */
   diferencia_caja: Monto.nullable(),
   cerrada_por: z.string().nullable(),
 });

@@ -69,6 +69,11 @@ function columnas(eb: ExpressionBuilder<Tablas, 's' | 'm' | 'pt' | 'em' | 'ev'>)
     sql<boolean>`EXISTS (SELECT 1 FROM alquiler.novedad n WHERE n.servicio_id = s.id)`.as(
       'con_novedad',
     ),
+    sql<
+      number | null
+    >`(SELECT c.numero::int FROM alquiler.contrato c WHERE c.servicio_id = s.id)`.as(
+      'contrato_numero',
+    ),
     eb.ref('s.anulado_motivo').as('anulado_motivo'),
     eb.ref('s.anulado_en').as('anulado_en'),
     eb.ref('s.creado_en').as('creado_en'),
@@ -123,6 +128,7 @@ export function armarServicio(f: FilaServicio): ServicioRespuesta {
     minutos_exceso: f.minutos_exceso,
     con_novedad: f.con_novedad,
     anulado_motivo: f.anulado_motivo,
+    contrato_numero: f.contrato_numero,
     creado_en: iso(f.creado_en)!,
   };
 }
@@ -304,8 +310,12 @@ export class ServiciosLectura {
     return armarServicio(await this.fila(id));
   }
 
-  async deJornada(jornadaId: string): Promise<ServicioRespuesta[]> {
-    return (await this.filas(null, undefined, { jornadaId })).map(armarServicio);
+  async deJornada(
+    jornadaId: string,
+    usuario: UsuarioSesion | null = null,
+    alcance?: Alcance,
+  ): Promise<ServicioRespuesta[]> {
+    return (await this.filas(usuario, alcance, { jornadaId })).map(armarServicio);
   }
 
   private consultaPagos() {
@@ -321,9 +331,12 @@ export class ServiciosLectura {
         'mp.id as medio_id',
         'mp.nombre as medio_nombre',
         'p.valor',
+        'p.recargo_pct',
+        'p.recargo',
         'p.referencia',
         'p.comprobante_id',
         'p.anulado',
+        'p.anulado_en',
         'p.anulado_motivo',
         'p.registrado_en',
         'u.nombre_completo as registrado_por',
@@ -357,15 +370,8 @@ export class ServiciosLectura {
   async detalle(f: FilaServicio): Promise<ServicioDetalle> {
     const servicio = armarServicio(f);
     const bd = this.unidad.bd;
-    const [pagos, pagosCrudos, novedades, auditoria] = await Promise.all([
-      this.pagos(f.id),
-      bd
-        .selectFrom('pago as p')
-        .innerJoin('medio_pago as mp', 'mp.id', 'p.medio_pago_id')
-        .select(['p.valor', 'p.registrado_en', 'p.anulado_en', 'mp.nombre'])
-        .where('p.servicio_id', '=', f.id)
-        .orderBy('p.registrado_en')
-        .execute(),
+    const [pagosFilas, novedades, auditoria] = await Promise.all([
+      this.consultaPagos().where('p.servicio_id', '=', f.id).orderBy('p.registrado_en').execute(),
       bd
         .selectFrom('novedad as n')
         .innerJoin('tipo_novedad as t', 't.id', 'n.tipo_novedad_id')
@@ -391,6 +397,7 @@ export class ServiciosLectura {
         .orderBy('r.ocurrido_en')
         .execute(),
     ]);
+    const pagos = pagosFilas.map((p) => armarPago(p));
     const hitos: ServicioDetalle['linea_tiempo'] = [
       {
         tipo: 'venta',
@@ -398,13 +405,17 @@ export class ServiciosLectura {
         detalle: `${f.plan_nombre} · ${f.minutos_contratados} min`,
       },
     ];
-    for (const p of pagosCrudos) {
-      hitos.push({ tipo: 'pago', en: iso(p.registrado_en)!, detalle: `${p.nombre} ${p.valor}` });
+    for (const p of pagosFilas) {
+      hitos.push({
+        tipo: 'pago',
+        en: iso(p.registrado_en)!,
+        detalle: `${p.medio_nombre} ${p.valor}`,
+      });
       if (p.anulado_en)
         hitos.push({
           tipo: 'pago_anulado',
           en: iso(p.anulado_en)!,
-          detalle: `${p.nombre} ${p.valor}`,
+          detalle: `${p.medio_nombre} ${p.valor}`,
         });
     }
     if (servicio.salida_en) hitos.push({ tipo: 'salida', en: servicio.salida_en, detalle: null });
@@ -438,6 +449,8 @@ export function armarPago(p: {
   medio_id: number;
   medio_nombre: string;
   valor: string;
+  recargo_pct: string;
+  recargo: string;
   referencia: string | null;
   comprobante_id: string | null;
   anulado: boolean;
@@ -452,6 +465,8 @@ export function armarPago(p: {
     concepto: p.concepto,
     medio_pago: { id: p.medio_id, nombre: p.medio_nombre },
     valor: p.valor,
+    recargo_pct: p.recargo_pct,
+    recargo: p.recargo,
     referencia: p.referencia,
     comprobante_id: p.comprobante_id,
     anulado: p.anulado,

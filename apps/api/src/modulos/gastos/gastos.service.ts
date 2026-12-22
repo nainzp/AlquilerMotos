@@ -5,6 +5,7 @@ import { sql } from 'kysely';
 import type { ConsultaGastos, GastoEntrada, GastoRespuesta, Paginado } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { SIN_VINCULO } from '../../comun/alcance.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
 import { desplazamiento, iso, noEncontrado } from '../../comun/listados.js';
@@ -169,7 +170,7 @@ export class GastosService {
     if (alcance === 'propio') {
       q =
         usuario.rol === 'dueno'
-          ? q.where('m.dueno_id', '=', usuario.duenoId ?? '')
+          ? q.where('m.dueno_id', '=', usuario.duenoId ?? SIN_VINCULO)
           : q.where('g.registrado_por', '=', usuario.id);
     }
     if (c.jornada_id) q = q.where('g.jornada_id', '=', c.jornada_id);

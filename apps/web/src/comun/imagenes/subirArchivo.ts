@@ -56,10 +56,15 @@ export async function subirPreparado(
     },
     { esquema: SolicitudArchivoRespuesta },
   );
+  const signal =
+    typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+      ? AbortSignal.timeout(30_000)
+      : undefined;
   const subida = await fetch(solicitud.url_put, {
     method: 'PUT',
     headers: solicitud.cabeceras,
     body: datos,
+    ...(signal ? { signal } : {}),
   }).catch(() => {
     throw SIN_RED();
   });

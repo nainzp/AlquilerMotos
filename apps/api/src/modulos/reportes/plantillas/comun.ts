@@ -7,7 +7,8 @@ export const esc = (v: unknown): string =>
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 export const cop = (v: string | null | undefined): string => (v == null ? '—' : esc(pesos(v)));
 
@@ -51,7 +52,9 @@ export const ESTILOS = `
   .cabecera { display: flex; justify-content: space-between; align-items: flex-end;
               border-bottom: 3px solid #0071BB; padding-bottom: 6px; }
   .sub { color: #475569; font-size: 10px; margin-top: 2px; }
-  .marca { font-weight: 700; color: #0071BB; font-size: 11px; text-align: right; }
+  .marca { display: flex; align-items: center; gap: 8px; font-weight: 700; color: #0071BB;
+           font-size: 11px; text-align: right; }
+  .marca .logo { max-height: 40px; max-width: 120px; object-fit: contain; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
   th { background: #F1F5F9; color: #334155; font-weight: 600; text-align: left; padding: 3px 4px;
        border-bottom: 1px solid #CBD5E1; font-size: 8.5px; }
@@ -78,6 +81,32 @@ export const ESTILOS = `
 `;
 
 export function documento(titulo: string, cuerpo: string): string {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;"><title>${esc(titulo)}</title>
 <style>${ESTILOS}</style></head><body>${cuerpo}</body></html>`;
+}
+
+/** Nombre, eslogan y logo de la empresa (O-20) en el encabezado de cada documento. */
+export interface MarcaDocumento {
+  nombre: string;
+  eslogan: string;
+  /** `data:image/(png|jpeg|webp);base64,…` o null. */
+  logo: string | null;
+}
+
+export const MARCA_PREDETERMINADA: MarcaDocumento = {
+  nombre: 'Malibú Sky',
+  eslogan: 'Alquiler de motos acuáticas',
+  logo: null,
+};
+
+/** Solo imágenes embebidas de los tipos permitidos: nada que haga salir al navegador del PDF. */
+const LOGO_EMBEBIDO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function bloqueMarca(marca: MarcaDocumento = MARCA_PREDETERMINADA): string {
+  const logo =
+    marca.logo && LOGO_EMBEBIDO.test(marca.logo)
+      ? `<img class="logo" src="${marca.logo}" alt="">`
+      : '';
+  const eslogan = marca.eslogan ? `<br><span class="sub">${esc(marca.eslogan)}</span>` : '';
+  return `<div class="marca">${logo}<div>${esc(marca.nombre)}${eslogan}</div></div>`;
 }

@@ -2,12 +2,14 @@
 // saldo $0 un servicio «vendido» pasa a «pagado». En efectivo se calcula el cambio.
 import { Injectable } from '@nestjs/common';
 import type { PagoEntrada, ResultadoPago } from '@malibu/contratos';
+import { recargoDe } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { exigirAlcance } from '../../comun/alcance.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { noEncontrado } from '../../comun/listados.js';
 import type { Alcance } from '../../comun/permisos.js';
 import { pesos } from '../../comun/pesos.js';
+import { exigirAdjuntos } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
@@ -38,10 +40,18 @@ export class PagosService {
     const bd = this.unidad.bd;
     const previo = await bd
       .selectFrom('pago')
-      .select(['id', 'servicio_id'])
+      .select(['id', 'servicio_id', 'registrado_por'])
       .where('id', '=', p.id)
       .executeTakeFirst();
     if (previo) {
+      if (alcance === 'propio') {
+        const sPrevio = previo.servicio_id ? await this.lectura.fila(previo.servicio_id) : null;
+        exigirAlcance(
+          usuario,
+          alcance,
+          sPrevio ? propiedad(sPrevio) : { usuarioId: previo.registrado_por },
+        );
+      }
       const saldo = previo.servicio_id
         ? (await this.lectura.obtener(previo.servicio_id)).saldo
         : '0.00';
@@ -74,7 +84,7 @@ export class PagosService {
 
     const medio = await bd
       .selectFrom('medio_pago')
-      .select(['id', 'es_efectivo', 'requiere_referencia', 'activo'])
+      .select(['id', 'es_efectivo', 'requiere_referencia', 'activo', 'recargo_pct'])
       .where('id', '=', p.medio_pago_id)
       .executeTakeFirst();
     if (!medio || !medio.activo) {
@@ -96,6 +106,8 @@ export class PagosService {
         `El pago supera el saldo de ${pesos(saldo)}`,
       );
     }
+    // El recargo del medio (8 % en el datáfono) se cobra aparte: no abona al saldo ni entra en la liquidación.
+    const { recargo, total: cobrado } = recargoDe({ valor: p.valor, pct: medio.recargo_pct });
     let cambio: string | null = null;
     if (p.recibido) {
       if (!medio.es_efectivo) {
@@ -105,15 +117,17 @@ export class PagosService {
           'El valor recibido solo aplica al efectivo',
         );
       }
-      if (centavos(p.recibido) < centavos(p.valor)) {
+      if (centavos(p.recibido) < centavos(cobrado)) {
         throw new ErrorNegocio(
           422,
           'RECIBIDO_INSUFICIENTE',
           'El valor recibido es menor que el pago',
         );
       }
-      cambio = restar(p.recibido, p.valor);
+      cambio = restar(p.recibido, cobrado);
     }
+
+    await exigirAdjuntos(bd, [p.comprobante_id], 'comprobante_pago');
 
     await bd
       .insertInto('pago')
@@ -124,6 +138,8 @@ export class PagosService {
         concepto: p.concepto,
         medio_pago_id: medio.id,
         valor: p.valor,
+        recargo_pct: medio.recargo_pct,
+        recargo,
         referencia: p.referencia ?? null,
         comprobante_id: p.comprobante_id ?? null,
         dispositivo_id: await dispositivoRegistrado(bd, dispositivoId),

@@ -10,7 +10,10 @@ const dec = (v: string | number | null | undefined) => new Decimal(v ?? 0);
 export interface MedioLeido {
   medio: { id: number; nombre: string; esEfectivo: boolean; requiereSoporte: boolean };
   conMovimiento: boolean;
+  /** Lo que entró por el medio, con los recargos. */
   ingresos: Decimal;
+  /** Parte de los ingresos que es recargo (datáfono): no es venta. */
+  recargos: Decimal;
   egresos: Decimal;
   esperado: Decimal;
   contado: Decimal | null;
@@ -46,7 +49,11 @@ export async function leerCaja(bd: UnidadDeTrabajo['bd'], jornadaId: string): Pr
       .execute(),
     bd
       .selectFrom('pago')
-      .select(['medio_pago_id', sql<string>`sum(valor)::text`.as('total')])
+      .select([
+        'medio_pago_id',
+        sql<string>`sum(valor + recargo)::text`.as('total'),
+        sql<string>`sum(recargo)::text`.as('recargos'),
+      ])
       .where('jornada_id', '=', jornadaId)
       .where('anulado', '=', false)
       .groupBy('medio_pago_id')
@@ -98,6 +105,7 @@ export async function leerCaja(bd: UnidadDeTrabajo['bd'], jornadaId: string): Pr
     .execute();
 
   const ingresoDe = new Map(ingresos.map((i) => [Number(i.medio_pago_id), dec(i.total)]));
+  const recargoDe = new Map(ingresos.map((i) => [Number(i.medio_pago_id), dec(i.recargos)]));
   const egresoDe = new Map(egresos.rows.map((e) => [Number(e.medio_pago_id), dec(e.total)]));
   const arqueoDe = new Map(filas.map((f) => [Number(f.medio_pago_id), f]));
 
@@ -124,6 +132,7 @@ export async function leerCaja(bd: UnidadDeTrabajo['bd'], jornadaId: string): Pr
       },
       conMovimiento,
       ingresos: ingreso,
+      recargos: recargoDe.get(id) ?? dec(0),
       egresos: egreso,
       esperado: ingreso.minus(egreso),
       contado: arqueo && arqueo.valor_contado !== null ? dec(arqueo.valor_contado as string) : null,
@@ -179,6 +188,11 @@ export function totalesCaja(
     contado: suma((m) => m.contado ?? dec(0)),
     egresos: suma((m) => m.egresos),
   };
+}
+
+/** Recargos cobrados en la jornada por todos los medios. */
+export function totalRecargos(c: CajaLeida): Decimal {
+  return c.medios.reduce((t, m) => t.plus(m.recargos), dec(0));
 }
 
 /** Servicios no anulados cuyo total no coincide con lo pagado (RF-042), con su moto y estado. */

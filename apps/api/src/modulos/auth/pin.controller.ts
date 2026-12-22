@@ -24,12 +24,13 @@ export class PinController {
   @Put()
   @HttpCode(204)
   @SoloSesion()
+  @LimiteIngreso()
   @Respuesta(SinContenido)
   async fijar(
     @Body(new ValidacionZod(PinEntrada)) e: PinEntrada,
     @Req() req: PeticionConSesion,
   ): Promise<void> {
-    await this.pin.fijar(req.usuario as UsuarioSesion, e.contrasena, e.pin);
+    await this.pin.fijar(req.usuario as UsuarioSesion, e.contrasena, e.pin, origen(req));
   }
 
   // Sin unidad de trabajo: los PIN errados deben quedar registrados aunque se responda 401.
@@ -56,6 +57,7 @@ export class PinController {
       expira_en: r.expiraEn.toISOString(),
       usuario: r.usuario,
       cambio_operador: r.cambio,
+      ...(r.dispositivoSecreto ? { dispositivo_secreto: r.dispositivoSecreto } : {}),
     };
   }
 }

@@ -1,6 +1,7 @@
 // T077 a T083 · Lógica pura de las pantallas de la historia 1: formularios y listados de la oficina,
 // parámetros de O-16, cuerpo de usuarios de O-17, bloqueo por inactividad y PIN de la playa.
 import { describe, expect, it, vi } from 'vitest';
+import { ClaveParametro } from '@malibu/contratos';
 import { ClienteApi, ErrorApi } from '../src/comun/api/cliente.js';
 import { fijarSilencio, sonidoSilenciado } from '../src/comun/preferencias.js';
 import { cuerpoUsuario } from '../src/oficina/administracion/Usuarios.js';
@@ -74,8 +75,9 @@ describe('formularios de la oficina', () => {
 });
 
 describe('parámetros de O-16', () => {
-  it('describe todas las claves del snapshot', () => {
-    expect(Object.keys(PARAMETROS)).toHaveLength(20);
+  it('describe todas las claves configurables (los datos del responsable están en Empresa)', () => {
+    expect(Object.keys(PARAMETROS).sort()).toEqual([...ClaveParametro.options].sort());
+    expect(Object.keys(PARAMETROS)).toHaveLength(21);
   });
 
   it('convierte el valor escrito al tipo de la API', () => {

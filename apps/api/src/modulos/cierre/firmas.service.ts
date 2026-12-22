@@ -14,7 +14,7 @@ import type {
   VerificacionCierre as VerificacionRespuesta,
 } from '@malibu/contratos';
 import { BD, type BaseDatos } from '../../bd/conexion.js';
-import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { type ContextoAuditoria, UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
 import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
@@ -103,7 +103,7 @@ export class FirmasCierre {
       version_en_curso: enCurso,
       bloqueantes: s.bloqueantes,
       advertencias: s.advertencias,
-      dispositivos: await this.verificacion.dispositivos(jornadaId),
+      dispositivos: s.dispositivos,
       resumen_final: s.resumen,
       hash_resumen: s.hash,
       firmas,
@@ -220,44 +220,67 @@ export class FirmasCierre {
     jornadaId: string,
     e: FirmaCierreEntrada,
     origen: Pick<Origen, 'ip' | 'userAgent'>,
+    auditoria: ContextoAuditoria = { usuarioId: usuario.id, ip: origen.ip },
   ): Promise<EstadoCierreRespuesta> {
-    const j = await this.bloquear(jornadaId);
-    const excepcion = await this.exigirFirmante(usuario, j, e.etapa);
-    await this.verificarCredencial(usuario, e.etapa, e.credencial, origen);
-    const s = await this.verificacion.situacion(jornadaId, e.etapa);
-    if (s.bloqueantes.length > 0) throw PRECONDICIONES(s.bloqueantes);
-    if (s.hash !== e.hash_resumen) throw RESUMEN_DESACTUALIZADO();
-
-    await this.unidad.bd
-      .insertInto('firma_jornada')
-      .values({
-        jornada_id: jornadaId,
-        version_liquidacion: j.versionLiquidacion + 1,
-        etapa: e.etapa,
-        usuario_id: usuario.id,
-        hash_resumen: s.hash,
-        comentario: e.comentario ?? null,
-      })
-      .execute();
-    if (excepcion) await this.marcarExcepcion(usuario, jornadaId, e.etapa, origen);
-    const r = await this.cambiarEstado(
-      jornadaId,
-      e.etapa === 'revision_jefe' ? 'revisada' : 'conciliada',
+    // Validar orden/rol y credencial (Argon2id) fuera de la transacción para no retener FOR UPDATE (PERF-06).
+    const previa = await this.base
+      .selectFrom('jornada')
+      .select(['id', 'estado', 'version', 'version_liquidacion'])
+      .where('id', '=', jornadaId)
+      .executeTakeFirst();
+    if (!previa) throw new ErrorNegocio(404, 'NO_ENCONTRADO', 'La jornada no existe');
+    await this.exigirFirmante(
+      usuario,
+      {
+        id: previa.id,
+        estado: previa.estado,
+        versionLiquidacion: previa.version_liquidacion,
+      },
+      e.etapa,
     );
-    const siguiente = e.etapa === 'revision_jefe' ? 'secretaria' : 'administrador';
-    await this.notificaciones.crear({
-      rol_destino: siguiente,
-      tipo: 'cierre_firma',
-      titulo:
-        e.etapa === 'revision_jefe'
-          ? 'Jornada revisada: concilie la caja'
-          : 'Caja conciliada: apruebe el cierre',
-      cuerpo: `${await this.nombreDe(usuario.id)} firmó la ${NOMBRE_ETAPA[e.etapa]}.`,
-      enlace: '/admin/cierre',
-      datos: { jornada_id: jornadaId },
-      jornada_id: jornadaId,
-    });
-    return r;
+    await this.verificarCredencial(usuario, e.etapa, e.credencial, origen);
+
+    const ejecutarFirma = async () => {
+      const j = await this.bloquear(jornadaId);
+      const excepcion = await this.exigirFirmante(usuario, j, e.etapa);
+      const s = await this.verificacion.situacion(jornadaId, e.etapa);
+      if (s.bloqueantes.length > 0) throw PRECONDICIONES(s.bloqueantes);
+      if (s.hash !== e.hash_resumen) throw RESUMEN_DESACTUALIZADO();
+
+      await this.unidad.bd
+        .insertInto('firma_jornada')
+        .values({
+          jornada_id: jornadaId,
+          version_liquidacion: j.versionLiquidacion + 1,
+          etapa: e.etapa,
+          usuario_id: usuario.id,
+          hash_resumen: s.hash,
+          comentario: e.comentario ?? null,
+        })
+        .execute();
+      if (excepcion) await this.marcarExcepcion(usuario, jornadaId, e.etapa, origen);
+      const r = await this.cambiarEstado(
+        jornadaId,
+        e.etapa === 'revision_jefe' ? 'revisada' : 'conciliada',
+      );
+      const siguiente = e.etapa === 'revision_jefe' ? 'secretaria' : 'administrador';
+      await this.notificaciones.crear({
+        rol_destino: siguiente,
+        tipo: 'cierre_firma',
+        titulo:
+          e.etapa === 'revision_jefe'
+            ? 'Jornada revisada: concilie la caja'
+            : 'Caja conciliada: apruebe el cierre',
+        cuerpo: `${await this.nombreDe(usuario.id)} firmó la ${NOMBRE_ETAPA[e.etapa]}.`,
+        enlace: '/admin/cierre',
+        datos: { jornada_id: jornadaId },
+        jornada_id: jornadaId,
+      });
+      return r;
+    };
+    return this.unidad.enTransaccion()
+      ? ejecutarFirma()
+      : this.unidad.ejecutar(auditoria, ejecutarFirma);
   }
 
   /** RN-17: revisada/conciliada → en_cierre (JP, SEC, ADM); → abierta solo el ADM. */
@@ -411,11 +434,14 @@ export class FirmasCierre {
     }
     const u = await this.base
       .selectFrom('usuario')
-      .select(['usuario', 'password_hash'])
+      .select(['usuario', 'password_hash', 'bloqueado_hasta'])
       .where('id', '=', usuario.id)
       .executeTakeFirst();
+    if (u?.bloqueado_hasta && u.bloqueado_hasta.getTime() > Date.now()) {
+      throw new ErrorNegocio(401, 'CUENTA_BLOQUEADA', 'Cuenta bloqueada temporalmente');
+    }
     if (!(await this.contrasenas.verificar(u?.password_hash, credencial.contrasena))) {
-      // Fuera de la transacción: el intento fallido queda aunque se responda con error.
+      // Fuera de la transacción: el intento fallido queda registrado y cuenta para el bloqueo.
       await registrarEventoSeguridad(this.base, {
         tipo: 'firma_fallida',
         usuarioId: usuario.id,
@@ -423,6 +449,14 @@ export class FirmasCierre {
         ip: origen.ip,
         userAgent: origen.userAgent,
         detalle: { etapa },
+      });
+      await registrarEventoSeguridad(this.base, {
+        tipo: 'login_fallido',
+        usuarioId: usuario.id,
+        usuarioIntentado: u?.usuario ?? null,
+        ip: origen.ip,
+        userAgent: origen.userAgent,
+        detalle: { motivo: 'firma_cierre', etapa },
       });
       throw new ErrorNegocio(401, 'CREDENCIAL_INCORRECTA', 'La contraseña no es correcta');
     }

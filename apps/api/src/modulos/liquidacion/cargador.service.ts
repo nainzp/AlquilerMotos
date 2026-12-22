@@ -16,7 +16,7 @@ import {
 } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
-import { leerCaja, totalesCaja } from '../caja/lectura-caja.js';
+import { leerCaja, totalRecargos, totalesCaja } from '../caja/lectura-caja.js';
 import { precioSugerido } from '../gasolina/precio-sugerido.js';
 
 const texto = (v: string | number | null | undefined) => aTexto(new Decimal(v ?? 0));
@@ -219,6 +219,7 @@ export class CargadorLiquidacion {
       ]),
     );
 
+    const caja = await leerCaja(bd, jornadaId);
     const entrada: EntradaJornada = {
       motos: motos.map((m) => ({
         motoId: m.id,
@@ -249,7 +250,8 @@ export class CargadorLiquidacion {
         .map(([motoristaId, m]) => ({ motoristaId, valor: m.ahorro })),
       snapshot: parametros,
       // RN-15: con el arqueo completo, el resumen final trae el descuadre y el control de caja.
-      caja: totalesCaja(await leerCaja(bd, jornadaId)),
+      caja: totalesCaja(caja),
+      recargos: aTexto(totalRecargos(caja)),
     };
 
     return {

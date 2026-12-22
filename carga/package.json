@@ -5,10 +5,12 @@
   "description": "Pruebas de carga con k6 (RNF-01, RNF-02 y RNF-07). Se corren con pnpm carga:local desde la raíz (k6 va en Docker).",
   "scripts": {
     "carga": "k6 run escenarios.js",
+    "tipos": "tsc --noEmit",
     "volumen": "node --experimental-strip-types --no-warnings semillas-volumen.ts"
   },
   "type": "module",
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "argon2": "^0.45.2",
     "pg": "^8.23.1"
   }

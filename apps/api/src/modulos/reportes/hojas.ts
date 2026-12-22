@@ -1,10 +1,18 @@
 // T159, T160 · Un reporte es un documento con hojas de columnas tipadas. El Excel y el PDF se arman de las
 // mismas filas, así que sus cifras no pueden diferir (CP-14, R-17). Excel: celdas numéricas con formato de
 // pesos, cabecera congelada, totales con fórmula y fila de control contra el resumen de la liquidación.
+import { PassThrough } from 'node:stream';
 import ExcelJS from 'exceljs';
 import { Decimal, aTexto } from '@malibu/dominio';
 import { instanteLocal } from '../../comun/fecha.js';
-import { cop, documento, esc, fechaHora } from './plantillas/comun.js';
+import {
+  bloqueMarca,
+  cop,
+  documento,
+  esc,
+  fechaHora,
+  type MarcaDocumento,
+} from './plantillas/comun.js';
 
 export type TipoCelda = 'texto' | 'monto' | 'numero' | 'decimal' | 'fecha' | 'instante';
 /** Montos y galones como texto decimal; fechas `aaaa-mm-dd`; instantes ISO o `Date`. */
@@ -32,6 +40,8 @@ export interface DocumentoReporte {
   subtitulo: string;
   preliminar: boolean;
   hojas: Hoja[];
+  /** Empresa (O-20) para el encabezado del PDF y el autor del Excel. */
+  marca?: MarcaDocumento;
 }
 
 export const MARCA_PRELIMINAR = 'PRELIMINAR';
@@ -47,12 +57,30 @@ const NUMERICAS: ReadonlySet<TipoCelda> = new Set(['monto', 'numero', 'decimal']
 /** Filas antes de la cabecera de la tabla: título, subtítulo y una en blanco. */
 export const FILA_CABECERA = 4;
 
+const FORMULA_PELIGROSA = /^[=+\-@\t\r]/;
+
+/** Neutraliza el inicio de fórmulas en texto de usuario (CSV/Excel Formula Injection, SEG-11). */
+export function textoSeguroExcel(texto: string): string {
+  return FORMULA_PELIGROSA.test(texto) ? `'${texto}` : texto;
+}
+
 function valorExcel(v: Celda, tipo: TipoCelda, zona: string): ExcelJS.CellValue {
   if (v === null || v === '') return null;
   if (NUMERICAS.has(tipo)) return Number(v);
   if (tipo === 'fecha') return new Date(`${String(v)}T00:00:00Z`);
   if (tipo === 'instante') return instanteLocal(zona, new Date(v));
-  return String(v);
+  return textoSeguroExcel(String(v));
+}
+
+function letraColumna(indiceCero: number): string {
+  let n = indiceCero + 1;
+  let letra = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    letra = String.fromCharCode(65 + r) + letra;
+    n = Math.floor((n - 1) / 26);
+  }
+  return letra;
 }
 
 /** Suma exacta de una columna, como texto decimal. */
@@ -61,10 +89,23 @@ export function sumarColumna(h: Hoja, i: number): string {
 }
 
 export async function libroXlsx(d: DocumentoReporte, zona: string): Promise<Buffer> {
-  const libro = new ExcelJS.Workbook();
-  libro.creator = 'Malibú Sky';
-  libro.calcProperties.fullCalcOnLoad = true;
+  const salida = new PassThrough();
+  const trozos: Buffer[] = [];
+  const finalizado = new Promise<Buffer>((ok, err) => {
+    salida.on('data', (chunk: Buffer | Uint8Array) => trozos.push(Buffer.from(chunk)));
+    salida.on('end', () => ok(Buffer.concat(trozos)));
+    salida.on('error', err);
+  });
+
+  const libro = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: salida,
+    useStyles: true,
+    useSharedStrings: false,
+  });
+  libro.creator = d.marca?.nombre ?? 'Malibú Sky';
+  libro.calcProperties = { fullCalcOnLoad: true };
   libro.title = d.preliminar ? `${d.titulo} · ${MARCA_PRELIMINAR}` : d.titulo;
+
   for (const h of d.hojas) {
     const hoja = libro.addWorksheet(h.nombre.slice(0, 31), {
       views: [{ state: 'frozen', ySplit: FILA_CABECERA }],
@@ -73,17 +114,25 @@ export async function libroXlsx(d: DocumentoReporte, zona: string): Promise<Buff
     hoja.columns = h.columnas.map((c) => ({
       width: c.ancho ?? Math.max(c.tipo === 'texto' || !c.tipo ? 18 : 13, c.titulo.length + 2),
     }));
-    const titulo = hoja.getCell(1, 1);
-    titulo.value = d.preliminar ? `${MARCA_PRELIMINAR} · ${d.titulo}` : d.titulo;
-    titulo.font = {
+
+    // Fila 1: título
+    const rTitulo = hoja.addRow([d.preliminar ? `${MARCA_PRELIMINAR} · ${d.titulo}` : d.titulo]);
+    rTitulo.getCell(1).font = {
       bold: true,
       size: 14,
       color: { argb: d.preliminar ? 'FFB45309' : 'FF0071BB' },
     };
-    hoja.getCell(2, 1).value = `${h.nombre} · ${d.subtitulo}`;
+    rTitulo.commit();
+
+    // Fila 2: subtítulo
+    hoja.addRow([`${h.nombre} · ${d.subtitulo}`]).commit();
+    // Fila 3: en blanco
+    hoja.addRow([]).commit();
+
+    // Fila 4 (FILA_CABECERA): encabezados
+    const rCab = hoja.addRow(h.columnas.map((c) => c.titulo));
     h.columnas.forEach((c, i) => {
-      const celda = hoja.getCell(FILA_CABECERA, i + 1);
-      celda.value = c.titulo;
+      const celda = rCab.getCell(i + 1);
       celda.font = { bold: true };
       celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
       celda.alignment = {
@@ -91,56 +140,84 @@ export async function libroXlsx(d: DocumentoReporte, zona: string): Promise<Buff
         wrapText: true,
       };
     });
-    const poner = (fila: number, i: number, valor: ExcelJS.CellValue, negrita = false) => {
-      const celda = hoja.getCell(fila, i + 1);
-      celda.value = valor;
-      const formato = FORMATOS[h.columnas[i]!.tipo ?? 'texto'];
-      if (formato) celda.numFmt = formato;
-      if (negrita) celda.font = { bold: true };
-    };
-    const rotulo = (fila: number, texto: string, negrita = false) => {
-      hoja.getCell(fila, 1).value = texto;
-      if (negrita) hoja.getCell(fila, 1).font = { bold: true };
-    };
+    rCab.commit();
+
+    const formatos = h.columnas.map((c) => FORMATOS[c.tipo ?? 'texto']);
     const primera = FILA_CABECERA + 1;
     const ultima = FILA_CABECERA + h.filas.length;
-    h.filas.forEach((f, n) =>
-      h.columnas.forEach((c, i) =>
-        poner(primera + n, i, valorExcel(f[i] ?? null, c.tipo ?? 'texto', zona)),
-      ),
-    );
-    let fila = ultima + 1;
+
+    for (const f of h.filas) {
+      const valores = h.columnas.map((c, i) => valorExcel(f[i] ?? null, c.tipo ?? 'texto', zona));
+      const fila = hoja.addRow(valores);
+      for (let i = 0; i < formatos.length; i++) {
+        if (formatos[i]) fila.getCell(i + 1).numFmt = formatos[i]!;
+      }
+      fila.commit();
+    }
+
     if (h.filas.length === 0) {
-      rotulo(fila, 'Sin registros');
-      fila += 1;
+      hoja.addRow(['Sin registros']).commit();
     } else if (h.columnas.some((c) => c.sumar)) {
-      const total = fila;
-      rotulo(total, 'Total', true);
+      const totalFila = ultima + 1;
+      const celdasTotal: ExcelJS.CellValue[] = h.columnas.map((c, i) => {
+        if (i === 0) return 'Total';
+        if (!c.sumar) return null;
+        const letra = letraColumna(i);
+        return {
+          formula: `SUM(${letra}${primera}:${letra}${ultima})`,
+          result: Number(sumarColumna(h, i)),
+        };
+      });
+      const rTotal = hoja.addRow(celdasTotal);
+      rTotal.getCell(1).font = { bold: true };
       h.columnas.forEach((c, i) => {
         if (!c.sumar) return;
-        const letra = hoja.getColumn(i + 1).letter;
-        const formula = `SUM(${letra}${primera}:${letra}${ultima})`;
-        poner(total, i, { formula, result: Number(sumarColumna(h, i)) }, true);
+        const celda = rTotal.getCell(i + 1);
+        if (formatos[i]) celda.numFmt = formatos[i]!;
+        celda.font = { bold: true };
       });
-      fila += 1;
+      rTotal.commit();
+
       if (h.control) {
-        rotulo(fila, 'Control (liquidación)');
-        rotulo(fila + 1, 'Diferencia');
+        const controlFila = totalFila + 1;
+        const celdasCtrl: ExcelJS.CellValue[] = h.columnas.map((_, i) =>
+          i === 0 ? 'Control (liquidación)' : null,
+        );
+        const celdasDif: ExcelJS.CellValue[] = h.columnas.map((_, i) =>
+          i === 0 ? 'Diferencia' : null,
+        );
         for (const [clave, esperado] of Object.entries(h.control)) {
           const i = Number(clave);
-          const letra = hoja.getColumn(i + 1).letter;
-          poner(fila, i, Number(esperado));
-          poner(fila + 1, i, {
-            formula: `${letra}${total}-${letra}${fila}`,
+          const letra = letraColumna(i);
+          celdasCtrl[i] = Number(esperado);
+          celdasDif[i] = {
+            formula: `${letra}${totalFila}-${letra}${controlFila}`,
             result: new Decimal(sumarColumna(h, i)).minus(esperado).toNumber(),
-          });
+          };
         }
-        fila += 2;
+        const rCtrl = hoja.addRow(celdasCtrl);
+        const rDif = hoja.addRow(celdasDif);
+        for (const clave of Object.keys(h.control)) {
+          const i = Number(clave);
+          if (formatos[i]) {
+            rCtrl.getCell(i + 1).numFmt = formatos[i]!;
+            rDif.getCell(i + 1).numFmt = formatos[i]!;
+          }
+        }
+        rCtrl.commit();
+        rDif.commit();
       }
     }
-    if (h.nota) rotulo(fila + 1, h.nota);
+
+    if (h.nota) {
+      hoja.addRow([]).commit();
+      hoja.addRow([h.nota]).commit();
+    }
+    hoja.commit();
   }
-  return Buffer.from(await libro.xlsx.writeBuffer());
+
+  await libro.commit();
+  return finalizado;
 }
 
 function textoPdf(v: Celda, tipo: TipoCelda, zona: string): string {
@@ -193,7 +270,7 @@ export function htmlReporte(d: DocumentoReporte, zona: string, generadoEn = new 
   return documento(
     d.titulo,
     `<div class="cabecera"><div><h1>${esc(d.titulo)}</h1><div class="sub">${esc(d.subtitulo)}</div></div>
-<div class="marca">Malibú Sky<br><span class="sub">Alquiler de motos acuáticas</span></div></div>
+${bloqueMarca(d.marca)}</div>
 ${aviso}${secciones.join('')}
 <p class="sub">Generado el ${esc(fechaHora(generadoEn, zona))}.</p>`,
   );

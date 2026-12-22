@@ -3,7 +3,7 @@
 // con el resumen. Si la jornada anterior sigue abierta, solo el administrador fuerza con motivo.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import {
   EmpleadoRespuesta,
   type JornadaApertura,

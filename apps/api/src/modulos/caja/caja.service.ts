@@ -3,8 +3,9 @@
 // aunque haya descuadres (para no perder lo contado); lo que no deja avanzar es la verificación del
 // cierre (RF-042), que exige la novedad de cada descuadre y el arqueo completo antes de conciliar.
 import { Inject, Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import type { ArqueoEntrada, CajaJornada, EstadoCaja, MedioCaja } from '@malibu/contratos';
-import { Decimal, aTexto } from '@malibu/dominio';
+import { Decimal, aTexto, liquidarDron } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { exigirAdjuntos } from '../../comun/registros.js';
@@ -20,6 +21,7 @@ import {
   hayDescuadre,
   leerCaja,
   serviciosConSaldo,
+  totalRecargos,
 } from './lectura-caja.js';
 
 const cero = new Decimal(0);
@@ -67,6 +69,7 @@ export class CajaService {
       },
       con_movimiento: m.conMovimiento,
       ingresos: aTexto(m.ingresos),
+      recargos: aTexto(m.recargos),
       egresos: aTexto(m.egresos),
       esperado: aTexto(m.esperado),
       contado: m.contado ? aTexto(m.contado) : null,
@@ -79,13 +82,21 @@ export class CajaService {
 
     let control: CajaJornada['control'] = null;
     if (arqueoCompleto(caja)) {
-      const r = (await this.cargador.liquidar(jornadaId)).salida.resumenFinal;
-      const dronEnCaja = (await this.cargador.cargar(jornadaId)).entrada.drones
-        .filter((d) => d.recaudoEnCaja)
-        .reduce((t, d) => t.plus(String(d.valorProducido)), cero);
+      const calculo = await this.cargador.liquidar(jornadaId);
+      const r = calculo.salida.resumenFinal;
+      const pctDefecto = calculo.datos.jornada.snapshot.parametros['dron.porcentaje_empresa'];
+      const dronEnCaja = calculo.datos.entrada.drones.reduce((t, d) => {
+        if (d.recaudoEnCaja) return t.plus(String(d.valorProducido));
+        const { empresa } = liquidarDron({
+          valorProducido: d.valorProducido,
+          pctEmpresa: d.pctEmpresa ?? pctDefecto,
+        });
+        return t.plus(empresa);
+      }, cero);
       control = {
         total_vendido: r.totalVendido,
         dron_en_caja: aTexto(dronEnCaja),
+        recargos: r.recargoMedios,
         egresos: aTexto(suma((m) => m.egresos)),
         descuadre: r.descuadreCaja ?? '0.00',
         total_recaudado: r.totalRecaudado ?? '0.00',
@@ -168,10 +179,23 @@ export class CajaService {
     const contado = e.medios.reduce((t, m) => t.plus(m.valor_contado), cero);
     const esperado = caja.medios.reduce((t, m) => t.plus(m.esperado), cero);
     const egresos = caja.medios.reduce((t, m) => t.plus(m.egresos), cero);
-    const ingresos = caja.medios.reduce((t, m) => t.plus(m.ingresos), cero);
+    const desglose = await bd
+      .selectFrom('pago')
+      .select([
+        sql<string>`coalesce(sum(valor) FILTER (WHERE servicio_id IS NOT NULL), 0)::text`.as(
+          'servicios',
+        ),
+        sql<string>`coalesce(sum(valor) FILTER (WHERE registro_dron_id IS NOT NULL), 0)::text`.as(
+          'dron',
+        ),
+      ])
+      .where('jornada_id', '=', jornadaId)
+      .where('anulado', '=', false)
+      .executeTakeFirstOrThrow();
     const totales = {
-      total_vendido: aTexto(ingresos),
-      total_dron: '0.00',
+      total_vendido: aTexto(new Decimal(desglose.servicios)),
+      total_dron: aTexto(new Decimal(desglose.dron)),
+      total_recargos: aTexto(totalRecargos(caja)),
       total_egresos: aTexto(egresos),
       total_esperado: aTexto(esperado),
       total_contado: aTexto(contado),

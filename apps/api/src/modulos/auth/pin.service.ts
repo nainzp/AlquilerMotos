@@ -12,6 +12,7 @@ import { registrarEventoSeguridad } from '../../comun/permisos.guard.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import type { Origen } from './auth.service.js';
 import { ContrasenasService } from './contrasenas.service.js';
+import { esUuid, exigirSesionEnDispositivo } from './dispositivos.js';
 import { TokensService } from './tokens.service.js';
 
 export const ROLES_PLAYA: readonly Rol[] = ['jefe_playa', 'planillero', 'motorista', 'vendedor'];
@@ -34,14 +35,27 @@ export class PinService {
     private readonly tokens: TokensService,
   ) {}
 
-  async fijar(usuario: UsuarioSesion, contrasena: string, pin: string): Promise<void> {
+  async fijar(
+    usuario: UsuarioSesion,
+    contrasena: string,
+    pin: string,
+    origen: Pick<Origen, 'ip' | 'userAgent'> = {},
+  ): Promise<void> {
     exigirRolPlaya(usuario);
     const fila = await this.unidad.bd
       .selectFrom('usuario')
-      .select('password_hash')
+      .select(['usuario', 'password_hash'])
       .where('id', '=', usuario.id)
       .executeTakeFirstOrThrow();
     if (!(await this.contrasenas.verificar(fila.password_hash, contrasena))) {
+      await registrarEventoSeguridad(this.bd, {
+        tipo: 'login_fallido',
+        usuarioId: usuario.id,
+        usuarioIntentado: String(fila.usuario),
+        ip: origen.ip ?? null,
+        userAgent: origen.userAgent ?? null,
+        detalle: { motivo: 'fijar_pin' },
+      });
       throw new ErrorNegocio(
         422,
         'CONTRASENA_ACTUAL_INCORRECTA',
@@ -81,10 +95,11 @@ export class PinService {
   ): Promise<void> {
     const u = await this.bd
       .selectFrom('usuario')
-      .select(['usuario', 'pin_hash', 'activo'])
+      .select(['usuario', 'pin_hash', 'activo', 'bloqueado_hasta'])
       .where('id', '=', usuario.id)
       .executeTakeFirst();
-    const habilitado = !!u && u.activo && !!u.pin_hash;
+    const cuentaBloqueada = !!u?.bloqueado_hasta && u.bloqueado_hasta.getTime() > Date.now();
+    const habilitado = !!u && u.activo && !cuentaBloqueada && !!u.pin_hash;
     if (habilitado && (await this.fallos(usuario.id)) >= MAX_FALLOS_PIN) {
       throw new ErrorNegocio(
         401,
@@ -108,23 +123,56 @@ export class PinService {
 
   async desbloquear(operador: UsuarioSesion, nombreUsuario: string, pin: string, origen: Origen) {
     exigirRolPlaya(operador);
+    if (esUuid(origen.dispositivoId)) {
+      await exigirSesionEnDispositivo(
+        this.bd,
+        {
+          sesionId: operador.sesionId,
+          usuarioId: operador.id,
+          userAgent: origen.userAgent,
+          dispositivoSecreto: origen.dispositivoSecreto,
+        },
+        origen.dispositivoId,
+      );
+    }
     const u = await this.bd
       .selectFrom('usuario')
-      .select(['id', 'nombre_completo', 'rol', 'pin_hash', 'activo'])
+      .select([
+        'id',
+        'nombre_completo',
+        'rol',
+        'pin_hash',
+        'activo',
+        'bloqueado_hasta',
+        'debe_cambiar_clave',
+      ])
       .where('usuario', '=', nombreUsuario)
       .executeTakeFirst();
     const evento = { usuarioIntentado: nombreUsuario, ip: origen.ip, userAgent: origen.userAgent };
-    const habilitado = !!u && u.activo && ROLES_PLAYA.includes(u.rol) && !!u.pin_hash;
-    if (habilitado && (await this.fallos(u.id)) >= MAX_FALLOS_PIN) {
+    const cuentaBloqueada = !!u?.bloqueado_hasta && u.bloqueado_hasta.getTime() > Date.now();
+    const habilitado =
+      !!u &&
+      u.activo &&
+      !cuentaBloqueada &&
+      !u.debe_cambiar_clave &&
+      ROLES_PLAYA.includes(u.rol) &&
+      !!u.pin_hash;
+
+    const pinBloqueado = habilitado && (await this.fallos(u.id)) >= MAX_FALLOS_PIN;
+    // Solo el propio operador recibe el detalle `PIN_BLOQUEADO`; para otro usuario se evita enumerar.
+    if (pinBloqueado && u.id === operador.id) {
       throw new ErrorNegocio(
         401,
         'PIN_BLOQUEADO',
         'Demasiados intentos con el PIN: ingrese con su contraseña',
       );
     }
-    // Sin PIN o inexistente: igual se verifica contra un hash ficticio, con el mismo mensaje.
-    const valido = await this.contrasenas.verificar(habilitado ? u.pin_hash : null, pin);
-    if (!habilitado || !valido) {
+    // Sin PIN, bloqueado o inexistente: igual se verifica contra un hash ficticio (tiempo constante).
+    const valido = await this.contrasenas.verificar(
+      habilitado && !pinBloqueado ? u.pin_hash : null,
+      pin,
+    );
+    if (!habilitado || pinBloqueado || !valido) {
       await registrarEventoSeguridad(this.bd, {
         ...evento,
         tipo: 'pin_fallido',
@@ -135,12 +183,25 @@ export class PinService {
     }
 
     const cambio = u.id !== operador.id;
+    let expiraOriginal: Date | undefined;
+    if (!cambio) {
+      const sesionActual = await this.bd
+        .selectFrom('sesion')
+        .select('expira_en')
+        .where('id', '=', operador.sesionId)
+        .executeTakeFirst();
+      if (sesionActual && sesionActual.expira_en.getTime() > Date.now()) {
+        expiraOriginal = sesionActual.expira_en;
+      }
+    }
     const renovacion = await this.tokens.crearSesion({
       usuarioId: u.id,
       rol: u.rol,
       dispositivoId: origen.dispositivoId,
+      dispositivoSecreto: origen.dispositivoSecreto,
       ip: origen.ip,
       userAgent: origen.userAgent,
+      expiraEn: expiraOriginal,
     });
     const [empleado] = await this.bd
       .selectFrom('empleado')
@@ -155,9 +216,10 @@ export class PinService {
       duenoId: null,
     });
     await registrarEventoSeguridad(this.bd, { ...evento, tipo: 'pin_ok', usuarioId: u.id });
+    // Tanto al cambiar de operador como al desbloquear el mismo usuario se revoca la sesión previa
+    // para evitar acumulación de sesiones activas en el mismo dispositivo.
+    await this.tokens.revocarFamiliaDe(operador.sesionId, 'cambio_operador');
     if (cambio) {
-      // El dispositivo pasa al nuevo operador: la sesión anterior se cierra.
-      await this.tokens.revocarFamiliaDe(operador.sesionId);
       await registrarEventoSeguridad(this.bd, {
         ...evento,
         tipo: 'cambio_operador',
@@ -171,6 +233,9 @@ export class PinService {
       renovacion,
       usuario: { id: u.id, nombre: u.nombre_completo, rol: u.rol },
       cambio,
+      ...(renovacion.dispositivoSecreto
+        ? { dispositivoSecreto: renovacion.dispositivoSecreto }
+        : {}),
     };
   }
 }

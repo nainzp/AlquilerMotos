@@ -2,7 +2,7 @@
 // estado, las acciones del rol, el detalle del servicio en el panel lateral y el *banner* de los
 // dispositivos que llevan más de 15 minutos sin sincronizar.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Boton } from '../../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../../comun/componentes/EstadoVacio.js';

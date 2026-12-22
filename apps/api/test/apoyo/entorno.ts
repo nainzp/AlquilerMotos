@@ -182,11 +182,20 @@ export function cookieRenovacion(setCookie: string | string[] | undefined): stri
 }
 
 /** Carga los datos iniciales (db/semillas/01_catalogos.sql): medios, tipos, planes, tramos y parámetros. */
-export async function cargarSemillas(entorno: Pick<Entorno, 'db'>): Promise<void> {
+/** El contrato firmado queda sin exigir, para que las ventas de las demás pruebas sean breves; `contrato: true` lo exige. */
+export async function cargarSemillas(
+  entorno: Pick<Entorno, 'db'>,
+  { contrato = false }: { contrato?: boolean } = {},
+): Promise<void> {
   const { readFile } = await import('node:fs/promises');
   await entorno.db.query(
     await readFile(new URL('../../../../db/semillas/01_catalogos.sql', import.meta.url), 'utf8'),
   );
+  if (!contrato) {
+    await entorno.db.query(
+      `UPDATE alquiler.parametro SET valor = 'false' WHERE clave = 'contrato.obligatorio'`,
+    );
+  }
 }
 
 /** Crea un usuario del rol, ingresa y devuelve el usuario con la cabecera de autorización. */

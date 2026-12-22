@@ -2,7 +2,7 @@
 // playa (con la contraseña actual, sin secuencias triviales), versión de la app y cierre de sesión.
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { pinTrivial } from '@malibu/contratos';
 import { api, ErrorApi } from '../comun/api/cliente.js';
 import {
@@ -19,6 +19,7 @@ import { NOMBRE_ROL } from '../comun/componentes/Perfil.js';
 import { useToast } from '../comun/componentes/Toast.js';
 import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
 import { altoContrasteGuardado, aplicarAltoContraste, useEnLinea } from '../comun/conexion.js';
+import { nombreEmpresa, useEmpresa } from '../comun/empresa.js';
 import { fijarSilencio, sonidoSilenciado, VERSION_APP } from '../comun/preferencias.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
 import { pinSinConexion } from '../offline/offline.js';
@@ -209,6 +210,7 @@ export default function Mas() {
   const [silencio, setSilencio] = useState(sonidoSilenciado);
   const [saliendo, setSaliendo] = useState(false);
   const pendientes = useCola().operaciones.length;
+  const empresa = useEmpresa();
   return (
     <div className="space-y-2">
       <div className="superficie p-4">
@@ -249,7 +251,16 @@ export default function Mas() {
         ) : null}
       </Link>
       <CambiarPin />
-      <p className="px-1 py-2 text-xs text-slate-500">Malibú Sky · versión {VERSION_APP}</p>
+      <Link
+        to="/cambiar-clave"
+        className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700"
+      >
+        <Icono nombre="lock" />
+        Cambiar contraseña
+      </Link>
+      <p className="px-1 py-2 text-xs text-slate-500">
+        {nombreEmpresa(empresa)} · versión {VERSION_APP}
+      </p>
       <button
         type="button"
         onClick={() => (pendientes > 0 ? setSaliendo(true) : void salir())}

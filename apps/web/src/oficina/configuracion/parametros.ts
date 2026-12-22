@@ -2,12 +2,12 @@
 // escrito al tipo que valida la API (el mismo esquema del snapshot de la jornada).
 import type { ClaveParametro, ValorParametro } from '@malibu/contratos';
 
-export type TipoParametro = 'porcentaje' | 'monto' | 'entero' | 'booleano' | 'opcion';
+export type TipoParametro = 'porcentaje' | 'monto' | 'entero' | 'booleano' | 'opcion' | 'texto';
 
 export interface DescripcionParametro {
   rotulo: string;
   tipo: TipoParametro;
-  grupo: 'Porcentajes' | 'Tarifas' | 'Gasolina y dron' | 'Planillera' | 'Reglas';
+  grupo: 'Porcentajes' | 'Tarifas' | 'Gasolina y dron' | 'Planillera' | 'Reglas' | 'Privacidad';
   opciones?: readonly string[];
 }
 
@@ -92,6 +92,11 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
     tipo: 'booleano',
     grupo: 'Reglas',
   },
+  'contrato.obligatorio': {
+    rotulo: 'La venta exige el contrato firmado',
+    tipo: 'booleano',
+    grupo: 'Reglas',
+  },
   'dueno.ve_preliminar': {
     rotulo: 'El dueño ve la liquidación preliminar',
     tipo: 'booleano',
@@ -105,7 +110,7 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
   'clientes.meses_anonimizacion': {
     rotulo: 'Meses para borrar los datos del cliente',
     tipo: 'entero',
-    grupo: 'Reglas',
+    grupo: 'Privacidad',
   },
 };
 
@@ -123,6 +128,7 @@ export function mostrarValor(clave: string, valor: ValorParametro): string {
   if (d.tipo === 'porcentaje') return `${String(valor)} %`;
   if (d.tipo === 'monto') return `$${Number(valor).toLocaleString('es-CO')}`;
   if (d.tipo === 'opcion') return OPCIONES_TEXTO[String(valor)] ?? String(valor);
+  if (d.tipo === 'texto') return String(valor).trim() || 'Por configurar';
   return String(valor);
 }
 
@@ -135,5 +141,6 @@ export function valorParaApi(clave: ClaveParametro, texto: string): ValorParamet
   const d = PARAMETROS[clave];
   if (d.tipo === 'booleano') return texto === 'true';
   if (d.tipo === 'entero') return /^-?\d+$/.test(texto.trim()) ? Number(texto) : texto;
+  if (d.tipo === 'texto') return texto.trim();
   return texto.trim().replace(',', '.');
 }

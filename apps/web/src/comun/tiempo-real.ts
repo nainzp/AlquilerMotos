@@ -49,6 +49,7 @@ export interface OpcionesTiempoReal {
 export class TiempoReal {
   readonly versiones = new RegistroVersiones();
   private socket: Socket | null = null;
+  private reintentoAuth = false;
 
   constructor(private readonly opciones: OpcionesTiempoReal) {}
 
@@ -68,12 +69,18 @@ export class TiempoReal {
       });
     socket.on('connect', () => {
       // Al conectar o reconectar no se depende de eventos perdidos: se vuelve a pedir el estado.
+      this.reintentoAuth = false;
       this.versiones.limpiar();
       void this.opciones.consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
     });
     socket.on(EVENTO_DESCONEXION, (dato: { motivo: MotivoDesconexion }) => {
       void (async () => {
-        if (dato.motivo === 'token_vencido' && (await this.opciones.renovar())) socket.connect();
+        const renovable = dato.motivo === 'token_vencido' || dato.motivo === 'no_autenticado';
+        if (!renovable || this.reintentoAuth) return;
+        this.reintentoAuth = true;
+        if ((await this.opciones.renovar()) && this.socket === socket) {
+          socket.connect();
+        }
       })();
     });
     this.socket = socket;
@@ -96,7 +103,17 @@ export class TiempoReal {
     return () => this.socket?.off(evento, envoltura as (...args: unknown[]) => void);
   }
 
+  /** Vuelve a conectar con el token actual (p. ej. tras desbloquear con PIN, otra sesión u operador). */
+  reconectar(): void {
+    const socket = this.socket;
+    if (!socket) return this.conectar();
+    this.reintentoAuth = false;
+    socket.disconnect();
+    socket.connect();
+  }
+
   desconectar(): void {
+    this.reintentoAuth = false;
     this.socket?.disconnect();
     this.socket = null;
   }

@@ -2,11 +2,12 @@
 // barra inferior de 4 pestañas (Playa, Servicios, Registrar, Mi día) y «Más» (M-12: alto contraste,
 // sonido, PIN, versión y cierre de sesión). Pensado para < 640 px; entre 640 y 1023 px las tarjetas van en 2 columnas.
 import type { ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router';
 import { Campana } from '../comun/componentes/Campana.js';
 import { Icono } from '../comun/componentes/Icono.js';
 import { type EstadoConexion, IndicadorConexion } from '../comun/componentes/IndicadorConexion.js';
 import { useEnLinea } from '../comun/conexion.js';
+import { LogoEmpresa, nombreEmpresa, useEmpresa } from '../comun/empresa.js';
 import { cercaDelLimite } from '../offline/cola.js';
 import { useCola } from '../offline/SincronizacionPlaya.js';
 
@@ -22,6 +23,7 @@ export function LayoutPlaya({ children }: { children: ReactNode }) {
   const enLinea = useEnLinea();
   const vista = useCola();
   const pendientes = vista.operaciones.length;
+  const empresa = useEmpresa();
   const problemas = vista.operaciones.filter((o) => o.situacion !== 'pendiente').length;
   const conexion: EstadoConexion = !enLinea
     ? { tipo: 'sin_conexion', pendientes }
@@ -36,10 +38,10 @@ export function LayoutPlaya({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primario to-cian text-white">
-          <Icono nombre="sailing" className="!text-lg" />
-        </div>
-        <span className="flex-1 truncate text-sm font-semibold text-slate-900">Malibú Sky</span>
+        <LogoEmpresa empresa={empresa} tamano="sm" />
+        <span className="flex-1 truncate text-sm font-semibold text-slate-900">
+          {nombreEmpresa(empresa)}
+        </span>
         <Link to="/playa/sincronizacion" className="flex min-h-tactil items-center">
           {/* El nombre accesible incluye el texto visible del indicador (WCAG 2.5.3). */}
           <span className="sr-only">Ver la sincronización:</span>

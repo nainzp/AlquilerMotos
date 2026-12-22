@@ -11,15 +11,18 @@ if (!url) {
   console.error('Falta DATABASE_URL_MIGRACIONES en el .env de la raíz.');
   process.exit(1);
 }
+const faltantes = Object.entries(claves)
+  .filter(([, clave]) => !clave)
+  .map(([rol]) => `CLAVE_${rol.toUpperCase()}`);
+if (faltantes.length > 0) {
+  console.error(`Faltan variables obligatorias en el .env: ${faltantes.join(', ')}.`);
+  process.exit(1);
+}
 
 const cliente = new pg.Client({ connectionString: url });
 await cliente.connect();
 try {
   for (const [rol, clave] of Object.entries(claves)) {
-    if (!clave) {
-      console.warn(`Sin clave para ${rol}: no se cambia (defina CLAVE_${rol.toUpperCase()}).`);
-      continue;
-    }
     // ALTER ROLE no admite parámetros: se escapa la clave como literal de PostgreSQL.
     await cliente.query(`ALTER ROLE ${rol} PASSWORD ${cliente.escapeLiteral(clave)}`);
     console.log(`Contraseña fijada para ${rol}.`);

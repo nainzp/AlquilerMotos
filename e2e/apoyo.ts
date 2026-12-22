@@ -90,13 +90,56 @@ export function exigirCierre(): void {
   test.skip(process.env.E2E_CIERRE !== '1', 'Pruebas del cierre: defina E2E_CIERRE=1');
 }
 
-/** Vende desde M-02 un bloque en la moto indicada y lo cobra en efectivo, con o sin señal. */
+/** Dibuja una firma en el recuadro indicado. */
+export async function firmar(page: Page, etiqueta: string): Promise<void> {
+  const recuadro = page.getByRole('img', { name: new RegExp(`^${etiqueta}`) });
+  // Al centro: el pie fijo con el botón tapa lo que quede abajo.
+  await recuadro.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const c = (await recuadro.boundingBox())!;
+  await page.mouse.move(c.x + c.width * 0.15, c.y + c.height * 0.6);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.move(c.x + c.width * (0.15 + i * 0.05), c.y + c.height * (i % 2 ? 0.35 : 0.7));
+  }
+  await page.mouse.up();
+  await expect(page.getByRole('img', { name: `${etiqueta}: firmada` })).toBeVisible();
+}
+
+/** Contrato con datos inventados para las ventas que se hacen por la API. */
+export const contratoDePrueba = (plantillaId: number) => ({
+  plantilla_id: plantillaId,
+  titular: {
+    nombre: 'Cliente de prueba',
+    tipo_documento: 'CC',
+    numero_documento: '10203040',
+    celular: '3001234567',
+    firma: [Array.from({ length: 12 }, (_, i) => [50 + i * 20, i % 2 ? 60 : 140])],
+  },
+  usa_dron: false,
+  instrucciones_recibidas: true,
+  firmado_en: new Date().toISOString(),
+});
+
+/** Desde la venta: llena y firma el contrato con datos inventados, y queda en el cobro. */
+export async function llenarContrato(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Continuar al contrato' }).click();
+  const cliente = page.getByRole('region', { name: 'Datos del cliente' });
+  await cliente.getByLabel('Nombre completo').fill('Cliente de prueba');
+  await cliente.getByLabel('Número').fill('10203040');
+  await cliente.getByLabel('Celular').fill('3001234567');
+  await page.getByRole('group', { name: '¿Se usará el dron?' }).getByText('No').click();
+  await page.getByRole('group', { name: 'Instrucciones recibidas' }).getByText('Sí').click();
+  await firmar(page, 'Firma del cliente');
+  await page.getByRole('button', { name: 'Guardar contrato y cobrar' }).click();
+}
+
+/** Vende desde M-02 un bloque en la moto indicada, con su contrato, y lo cobra en efectivo, con o sin señal. */
 export async function venderYCobrar(page: Page, moto: string, bloque: RegExp): Promise<void> {
   await page.getByRole('navigation', { name: 'Playa' }).getByText('Playa').click();
   await page.getByRole('button', { name: 'Nuevo alquiler' }).click();
   await page.getByRole('button', { name: new RegExp(`^${moto}`) }).click();
   await page.getByRole('button', { name: bloque }).first().click();
-  await page.getByRole('button', { name: 'Continuar al cobro' }).click();
+  await llenarContrato(page);
   await page.getByRole('button', { name: 'Confirmar cobro' }).click();
   await expect(page).toHaveURL(/\/playa$/);
 }
@@ -115,6 +158,7 @@ export interface EstadoE2E {
   motos: { moto_id: string; nombre: string; codigo: string; estado: string }[];
   servicios: ServicioE2E[];
   medios_pago: { id: number; es_efectivo: boolean }[];
+  contrato_plantilla: { id: number };
   tipos_gasto: { id: number; nombre: string }[];
   tipos_novedad: { id: number; nombre: string }[];
 }

@@ -70,15 +70,19 @@ export interface FotoSubida {
   vista: string;
 }
 
-/** Vista previa local de un archivo; se libera al desmontar. */
+/** Vista previa local de un archivo; se libera al desmontar o al quitar una foto. */
 export function useVistaPrevia() {
   const [vistas] = useState(() => new Set<string>());
   useEffect(() => () => vistas.forEach((v) => URL.revokeObjectURL(v)), [vistas]);
-  return (archivo: File) => {
+  const crear = (archivo: Blob) => {
     const vista = URL.createObjectURL(archivo);
     vistas.add(vista);
     return vista;
   };
+  const liberar = (vista: string) => {
+    if (vistas.delete(vista)) URL.revokeObjectURL(vista);
+  };
+  return { crear, liberar };
 }
 
 /**
@@ -104,7 +108,8 @@ export function useSubirFoto(tipo: TipoArchivo, jornadaId: string | undefined) {
         }
       }
       id ??= await fotos.guardar(lista, tipo, jornadaId);
-      return { id, vista: vistaPrevia(archivo) };
+      // Usa la versión ya comprimida para la miniatura (reduce memoria en celulares).
+      return { id, vista: vistaPrevia.crear(lista) };
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'No se pudo subir la foto');
       return null;
@@ -112,7 +117,7 @@ export function useSubirFoto(tipo: TipoArchivo, jornadaId: string | undefined) {
       setSubiendo((n) => n - 1);
     }
   };
-  return { subir, subiendo: subiendo > 0 };
+  return { subir, subiendo: subiendo > 0, liberarVista: vistaPrevia.liberar };
 }
 
 export function MiniaturaLocal({

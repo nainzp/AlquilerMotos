@@ -162,15 +162,51 @@ export class Cola {
   async listar(): Promise<OperacionLocal[]> {
     const filas = await this.bd.cola.orderBy('secuencia').toArray();
     const espera = enEspera(filas);
-    return Promise.all(
-      filas.map(async ({ iv, datos, secuencia, ...resto }) => ({
-        ...resto,
-        secuencia: secuencia!,
-        tipo: resto.tipo as TipoOperacion,
-        carga: await this.cifrador.descifrar<Carga>({ iv, datos }),
-        en_espera: espera.has(resto.id),
-      })),
+    const danadas: number[] = [];
+    const operaciones = await Promise.all(
+      filas.map(async ({ iv, datos, secuencia, ...resto }) => {
+        try {
+          return {
+            ...resto,
+            secuencia: secuencia!,
+            tipo: resto.tipo as TipoOperacion,
+            carga: await this.cifrador.descifrar<Carga>({ iv, datos }),
+            en_espera: espera.has(resto.id),
+          };
+        } catch {
+          // Aísla filas con cifrado dañado para no bloquear el resto de la cola (NEG-05).
+          if (resto.situacion !== 'rechazada' || resto.codigo !== 'DATOS_LOCALES_DANADOS') {
+            danadas.push(secuencia!);
+          }
+          return {
+            ...resto,
+            secuencia: secuencia!,
+            tipo: resto.tipo as TipoOperacion,
+            situacion: 'rechazada' as SituacionOperacion,
+            codigo: 'DATOS_LOCALES_DANADOS',
+            mensaje: 'Los datos locales de esta operación están dañados y debe descartarse.',
+            opciones: ['anular'] as FilaOperacion['opciones'],
+            carga: {},
+            en_espera: false,
+          };
+        }
+      }),
     );
+    if (danadas.length > 0) {
+      await Promise.all(
+        danadas.map((seq) =>
+          this.bd.cola
+            .update(seq, {
+              situacion: 'rechazada',
+              codigo: 'DATOS_LOCALES_DANADOS',
+              mensaje: 'Los datos locales de esta operación están dañados y debe descartarse.',
+              opciones: ['anular'],
+            })
+            .catch(() => undefined),
+        ),
+      );
+    }
+    return operaciones;
   }
 
   async encolar(o: NuevaOperacion): Promise<void> {
@@ -262,20 +298,43 @@ export class Cola {
     const raiz = ops.find((o) => o.id === id);
     if (!raiz || raiz.version_previa === null) return this.resolver(id);
     const delta = versionActual - raiz.version_previa;
-    for (const o of ops) {
-      if (o.entidad_id !== raiz.entidad_id || o.secuencia < raiz.secuencia) continue;
-      if (o.version_previa === null) continue;
-      const fila = (await this.bd.cola.get(o.secuencia))!;
-      const cifrado =
-        typeof o.carga.version === 'number'
-          ? await this.cambiarCarga(fila, { version: o.carga.version + delta })
-          : {};
-      await this.bd.cola.update(o.secuencia, {
-        ...cifrado,
-        version_previa: o.version_previa + delta,
-      });
-    }
-    await this.resolver(id);
+    const afectadas = ops.filter(
+      (o) =>
+        o.entidad_id === raiz.entidad_id &&
+        o.secuencia >= raiz.secuencia &&
+        o.version_previa !== null,
+    );
+    // Prepara las cargas cifradas antes de abrir la transacción IndexedDB (WebCrypto es asíncrono).
+    const actualizaciones = await Promise.all(
+      afectadas.map(async (o) => {
+        const cifrado =
+          typeof o.carga.version === 'number'
+            ? await this.cifrador.cifrar({ ...o.carga, version: o.carga.version + delta })
+            : {};
+        return {
+          secuencia: o.secuencia,
+          cambios: {
+            ...cifrado,
+            version_previa: o.version_previa! + delta,
+            ...(o.id === id
+              ? {
+                  situacion: 'pendiente' as const,
+                  codigo: null,
+                  mensaje: null,
+                  opciones: [],
+                  intentos: 0,
+                }
+              : {}),
+          },
+        };
+      }),
+    );
+    await this.bd.transaction('rw', this.bd.cola, async () => {
+      for (const a of actualizaciones) {
+        await this.bd.cola.update(a.secuencia, a.cambios);
+      }
+    });
+    await this.refrescar();
   }
 
   /** Descarta la operación y lo que depende de ella, con sus fotos. Devuelve cuántas salieron. */

@@ -10,7 +10,7 @@ import type {
   RegistroDronEntrada,
   RegistroDronRespuesta,
 } from '@malibu/contratos';
-import { Decimal, aTexto, liquidarDron } from '@malibu/dominio';
+import { Decimal, aTexto, liquidarDron, recargoDe } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
@@ -126,8 +126,10 @@ export class DronService {
         [{ campo: 'pagos', mensaje: `Total esperado: ${pesos(aTexto(objetivo))}` }],
       );
     }
+    const pctRecargo = new Map<number, string>();
     for (const [i, p] of e.pagos.entries()) {
       const medio = await exigirMedio(bd, p.medio_pago_id);
+      pctRecargo.set(p.medio_pago_id, medio.recargo_pct);
       if (medio.requiere_referencia && !p.referencia) {
         throw new ErrorNegocio(
           422,
@@ -169,6 +171,8 @@ export class DronService {
             concepto: 'dron' as const,
             medio_pago_id: p.medio_pago_id,
             valor: p.valor,
+            recargo_pct: pctRecargo.get(p.medio_pago_id)!,
+            recargo: recargoDe({ valor: p.valor, pct: pctRecargo.get(p.medio_pago_id)! }).recargo,
             referencia: p.referencia ?? null,
             comprobante_id: p.comprobante_id ?? null,
             dispositivo_id: dispositivo,

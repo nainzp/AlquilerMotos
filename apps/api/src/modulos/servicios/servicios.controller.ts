@@ -15,6 +15,7 @@ import {
 import type { StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  AmpliacionServicio,
   AnulacionServicio,
   ConsultaServicios,
   CorreccionHoras,
@@ -28,8 +29,13 @@ import {
   ServicioRespuesta,
   Uuid,
 } from '@malibu/contratos';
-import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import {
+  SinUnidadDeTrabajo,
+  UnidadDeTrabajo,
+  contextoDePeticion,
+} from '../../bd/unidad-trabajo.js';
 import { exigirAlcance } from '../../comun/alcance.js';
+import { LimiteIngreso } from '../../comun/limites.js';
 import { Permiso } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
@@ -147,6 +153,19 @@ export class ServiciosController {
     return this.servicios.actualizar(yo(req), req.alcance, id, c);
   }
 
+  /** Más minutos antes de devolver la moto: es una venta adicional, por eso pide registrar ventas. */
+  @Post(':id/ampliacion')
+  @HttpCode(200)
+  @Permiso('M07', 'C')
+  @Respuesta(ServicioRespuesta)
+  ampliar(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(AmpliacionServicio)) a: AmpliacionServicio,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.servicios.ampliar(yo(req), req.alcance, id, a);
+  }
+
   @Post(':id/salida')
   @HttpCode(200)
   @Permiso('M09', 'C')
@@ -186,12 +205,14 @@ export class ServiciosController {
   @Post(':id/anular')
   @HttpCode(200)
   @Permiso('M07', 'L')
+  @LimiteIngreso()
+  @SinUnidadDeTrabajo()
   @Respuesta(ServicioRespuesta)
   anular(
     @Param('id', new ValidacionZod(Uuid)) id: string,
     @Body(new ValidacionZod(AnulacionServicio)) a: AnulacionServicio,
     @Req() req: PeticionConSesion,
   ) {
-    return this.anulacion.anularServicio(yo(req), id, a, origen(req));
+    return this.anulacion.anularServicio(yo(req), id, a, origen(req), contextoDePeticion(req));
   }
 }

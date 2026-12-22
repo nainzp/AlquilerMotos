@@ -1,7 +1,12 @@
 // T091 · Venta, consultas y cambios antes de la salida (RF-010, RF-011, RF-015, RF-016).
 import { Inject, Injectable } from '@nestjs/common';
 import { valorContratado } from '@malibu/dominio';
-import type { ServicioCambios, ServicioEntradaValida, ServicioRespuesta } from '@malibu/contratos';
+import type {
+  AmpliacionServicio,
+  ServicioCambios,
+  ServicioEntradaValida,
+  ServicioRespuesta,
+} from '@malibu/contratos';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { exigirAlcance } from '../../comun/alcance.js';
 import { ErrorNegocio } from '../../comun/errores.js';
@@ -28,6 +33,7 @@ import {
   propiedad,
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
+import { clienteDelContrato, crearContrato } from '../contrato/crear-contrato.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Valores contratados con el plan y los parámetros congelados en el snapshot de la jornada (RN-01). */
@@ -111,10 +117,18 @@ export class ServiciosService {
     const bd = this.unidad.bd;
     const previo = await bd
       .selectFrom('servicio')
-      .select('id')
+      .select(['id', 'motorista_id', 'vendedor_id', 'creado_por'])
       .where('id', '=', e.id)
       .executeTakeFirst();
-    if (previo) return { servicio: await this.lectura.obtener(e.id), creado: false };
+    if (previo) {
+      if (usuario.rol === 'vendedor' || usuario.rol === 'motorista') {
+        exigirAlcance(usuario, 'propio', {
+          empleadoIds: [previo.motorista_id, previo.vendedor_id].filter((x): x is string => !!x),
+          usuarioId: previo.creado_por,
+        });
+      }
+      return { servicio: await this.lectura.obtener(e.id), creado: false };
+    }
 
     const j = await jornadaActual(bd, fechaLocal(this.config.TZ_NEGOCIO));
     exigirAbierta(j);
@@ -138,6 +152,23 @@ export class ServiciosService {
         throw new ErrorNegocio(422, 'VENDEDOR_INVALIDO', 'El vendedor no existe o no está activo');
     }
 
+    if (!e.contrato && j.snapshot.parametros['contrato.obligatorio'] === true) {
+      throw new ErrorNegocio(
+        422,
+        'CONTRATO_REQUERIDO',
+        'La venta exige el contrato firmado por el cliente',
+        [{ campo: 'contrato', mensaje: 'Diligencie y firme el contrato' }],
+      );
+    }
+    const cliente = e.contrato
+      ? clienteDelContrato(e.contrato)
+      : {
+          cliente_nombre: e.cliente_nombre ?? null,
+          cliente_telefono: e.cliente_telefono ?? null,
+          personas: e.personas,
+        };
+    const dispositivo = await dispositivoRegistrado(bd, dispositivoId);
+
     await bd
       .insertInto('servicio')
       .values({
@@ -152,18 +183,82 @@ export class ServiciosService {
         valor_adicional: c.valorAdicional,
         motorista_id: motoristaId,
         vendedor_id: vendedorId,
-        cliente_nombre: e.cliente_nombre ?? null,
-        cliente_telefono: e.cliente_telefono ?? null,
-        personas: e.personas,
-        dispositivo_id: await dispositivoRegistrado(bd, dispositivoId),
+        ...cliente,
+        dispositivo_id: dispositivo,
         creado_por: usuario.id,
         actualizado_por: usuario.id,
       })
       .execute();
+    if (e.contrato) {
+      await crearContrato(bd, e.contrato, {
+        servicioId: e.id,
+        jornadaId: j.id,
+        motoId: e.moto_id,
+        minutos: c.minutosContratados,
+        valor: c.valorContratado,
+        usuarioId: usuario.id,
+        dispositivoId: dispositivo,
+      });
+    }
     await this.cambios.registrar(j.id);
     await this.eventos.servicio(e.id, true);
     await this.eventos.moto(j.id, e.moto_id);
     return { servicio: await this.lectura.obtener(e.id), creado: true };
+  }
+
+  /**
+   * El cliente quiere más tiempo antes de devolver la moto (por ejemplo, otros 15 minutos): se suma a lo
+   * contratado, también con la moto en el agua. El valor se recalcula con la tarifa de la venta y queda saldo por
+   * cobrar. Con la llegada registrada, el contrato está cerrado: otra vuelta es otra venta.
+   */
+  async ampliar(
+    usuario: UsuarioSesion,
+    alcance: Alcance | undefined,
+    id: string,
+    a: AmpliacionServicio,
+  ): Promise<ServicioRespuesta> {
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(id);
+    exigirAlcance(usuario, alcance, propiedad(f));
+    exigirVersion(f, a.version);
+    if (f.estado !== 'vendido' && f.estado !== 'pagado' && f.estado !== 'en_agua') {
+      throw ESTADO_INVALIDO(
+        'El tiempo se amplía antes de registrar la llegada; después, registre otro alquiler',
+      );
+    }
+    if (a.minutos_adicionales <= f.minutos_adicionales) {
+      throw new ErrorNegocio(
+        422,
+        'AMPLIACION_INVALIDA',
+        'La ampliación debe sumar minutos a los contratados',
+        [{ campo: 'minutos_adicionales', mensaje: `Más de ${f.minutos_adicionales}` }],
+      );
+    }
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    const r = calcularContratado(j, f.plan_id, a.minutos_adicionales, f.valor_minuto);
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({
+        minutos_adicionales: a.minutos_adicionales,
+        minutos_contratados: r.minutosContratados,
+        valor_adicional: r.valorAdicional,
+        version: eb('version', '+', 1),
+        actualizado_por: usuario.id,
+      }))
+      .where('id', '=', id)
+      .where('version', '=', a.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    // Pagado y sin salir: la ampliación deja saldo, así que vuelve a «vendido» como en RF-016.
+    const saldo = (await this.lectura.obtener(id)).saldo;
+    if (f.estado === 'pagado' && centavos(saldo) > 0n) {
+      await bd.updateTable('servicio').set({ estado: 'vendido' }).where('id', '=', id).execute();
+    }
+    await this.cambios.registrar(j.id);
+    await this.eventos.servicio(id);
+    await this.eventos.moto(j.id, f.moto_id);
+    return this.lectura.obtener(id);
   }
 
   async actualizar(

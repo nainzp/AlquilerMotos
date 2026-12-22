@@ -1,5 +1,5 @@
 // T034 · Tarifas y valor del servicio (RN-01 a RN-04).
-import { type EntradaDecimal, aMonto, aTexto, sumar } from './decimal.js';
+import { type EntradaDecimal, aMonto, aPct, aTexto, porcentaje, sumar } from './decimal.js';
 import { EntradaInvalida, entero } from './errores.js';
 
 export interface PlanTarifa {
@@ -105,4 +105,18 @@ export function valorTotal(e: {
 export function saldo(e: { valorTotal: EntradaDecimal; pagos: readonly EntradaDecimal[] }): string {
   const pagado = sumar(e.pagos.map((p, i) => aMonto(p, `pagos[${i}]`)));
   return aTexto(aMonto(e.valorTotal, 'valorTotal').minus(pagado));
+}
+
+/**
+ * Recargo por pagar con un medio (8 % en el datáfono): se calcula sobre lo que abona al saldo, se redondea al
+ * peso y se cobra aparte. No es venta, así que no entra en la liquidación.
+ */
+export function recargoDe(e: { valor: EntradaDecimal; pct: EntradaDecimal }): {
+  recargo: string;
+  total: string;
+} {
+  const valor = aMonto(e.valor, 'valor');
+  if (valor.isNegative()) throw new EntradaInvalida('valor', 'el valor no puede ser negativo');
+  const recargo = porcentaje(valor, aPct(e.pct, 'pct'));
+  return { recargo: aTexto(recargo), total: aTexto(valor.plus(recargo)) };
 }

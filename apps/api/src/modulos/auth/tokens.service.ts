@@ -41,6 +41,22 @@ export interface Renovacion {
   sesionId: string;
   expiraEn: Date;
   usuarioId: string;
+  dispositivoSecreto?: string;
+}
+
+export type MotivoRevocacion =
+  'salir' | 'cambio_operador' | 'seguridad' | 'reutilizacion' | 'usuario_actualizado';
+
+export interface EventoRevocacion {
+  usuarioId: string;
+  sesionId?: string;
+  conservarSesionId?: string;
+}
+
+export interface EstadoSesion {
+  vigente: boolean;
+  activo: boolean;
+  debeCambiarClave: boolean;
 }
 
 const NO_AUTENTICADO = () =>
@@ -49,6 +65,8 @@ const NO_AUTENTICADO = () =>
 @Injectable()
 export class TokensService {
   private readonly clave: Uint8Array;
+  /** Callback registrado por TiempoRealGateway para desconectar sockets sin dependencia circular. */
+  alRevocar?: (evento: EventoRevocacion) => void;
 
   constructor(
     @Inject(CONFIG) private readonly config: Configuracion,
@@ -101,19 +119,24 @@ export class TokensService {
     usuarioId: string;
     rol: Rol;
     dispositivoId?: string | null;
+    dispositivoSecreto?: string | null;
     ip?: string | null;
     userAgent?: string | null;
+    expiraEn?: Date;
   }): Promise<Renovacion> {
     const token = randomBytes(32).toString('base64url');
-    const expiraEn = new Date(Date.now() + vidaSesionMs(e.rol));
-    // RF-062: al iniciar sesión (o cambiar de operador con el PIN) se registra el dispositivo.
+    const expiraEn = e.expiraEn ?? new Date(Date.now() + vidaSesionMs(e.rol));
+    // RF-062: al iniciar sesión (o cambiar de operador con el PIN) se registra/verifica el dispositivo.
     const dispositivoId = esUuid(e.dispositivoId) ? e.dispositivoId : null;
+    let dispositivoSecreto: string | undefined;
     if (dispositivoId) {
-      await registrarDispositivo(this.bd, {
+      const r = await registrarDispositivo(this.bd, {
         id: dispositivoId,
         usuarioId: e.usuarioId,
         userAgent: e.userAgent,
+        secreto: e.dispositivoSecreto,
       });
+      dispositivoSecreto = r.secretoEmitido;
     }
     const fila = await this.bd
       .insertInto('sesion')
@@ -127,7 +150,13 @@ export class TokensService {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    return { token, sesionId: fila.id, expiraEn, usuarioId: e.usuarioId };
+    return {
+      token,
+      sesionId: fila.id,
+      expiraEn,
+      usuarioId: e.usuarioId,
+      ...(dispositivoSecreto ? { dispositivoSecreto } : {}),
+    };
   }
 
   /**
@@ -135,6 +164,7 @@ export class TokensService {
    * con el mismo vencimiento. Si el token ya había sido rotado, revoca la familia entera.
    */
   async renovar(token: string, ip?: string | null): Promise<Renovacion> {
+    let comprometido: string | null = null;
     const resultado = await this.bd.transaction().execute(async (trx) => {
       const sesion = await trx
         .selectFrom('sesion')
@@ -147,7 +177,7 @@ export class TokensService {
         // La revocación debe confirmarse: se devuelve la marca y el 401 se lanza después del COMMIT.
         await trx
           .updateTable('sesion')
-          .set({ revocada_en: new Date() })
+          .set({ revocada_en: new Date(), motivo_revocacion: 'reutilizacion' })
           .where('familia_id', '=', sesion.familia_id)
           .where('revocada_en', 'is', null)
           .execute();
@@ -157,6 +187,7 @@ export class TokensService {
           ip: ip ?? null,
           detalle: { familia_id: sesion.familia_id },
         });
+        comprometido = sesion.usuario_id;
         return null;
       }
       if (sesion.expira_en.getTime() <= Date.now()) throw NO_AUTENTICADO();
@@ -187,43 +218,93 @@ export class TokensService {
         usuarioId: sesion.usuario_id,
       };
     });
-    if (!resultado) throw NO_AUTENTICADO();
+    if (!resultado) {
+      if (comprometido) this.alRevocar?.({ usuarioId: comprometido });
+      throw NO_AUTENTICADO();
+    }
     return resultado;
   }
 
-  /** Revoca la familia de la sesión dada (cerrar sesión). */
-  async revocarFamiliaDe(sesionId: string): Promise<void> {
-    const sesion = await this.bd
+  /** Revoca la familia de la sesión dada (cerrar sesión o cambio de operador). */
+  async revocarFamiliaDe(
+    sesionId: string,
+    motivo: MotivoRevocacion = 'salir',
+    bd: BaseDatos = this.bd,
+  ): Promise<void> {
+    const sesion = await bd
       .selectFrom('sesion')
-      .select('familia_id')
+      .select(['familia_id', 'usuario_id'])
       .where('id', '=', sesionId)
       .executeTakeFirst();
     if (!sesion) return;
-    await this.bd
+    await bd
       .updateTable('sesion')
-      .set({ revocada_en: new Date() })
+      .set({ revocada_en: new Date(), motivo_revocacion: motivo })
       .where('familia_id', '=', sesion.familia_id)
       .where('revocada_en', 'is', null)
       .execute();
+    // En el cambio de operador con PIN el propio dispositivo reconecta su tiempo real con el token nuevo:
+    // desconectarlo desde aquí le haría renovar con la cookie anterior y perder la sesión recién creada.
+    if (motivo !== 'cambio_operador') this.alRevocar?.({ usuarioId: sesion.usuario_id, sesionId });
   }
 
-  /** Revoca todas las sesiones de un usuario (restablecer contraseña, RF-061). */
-  async revocarTodas(usuarioId: string): Promise<void> {
-    await this.bd
+  /** Revoca todas las sesiones de un usuario (restablecer contraseña, cambio de rol/vínculo, RF-061). */
+  async revocarTodas(
+    usuarioId: string,
+    motivo: MotivoRevocacion = 'seguridad',
+    bd: BaseDatos = this.bd,
+  ): Promise<void> {
+    await bd
       .updateTable('sesion')
-      .set({ revocada_en: new Date() })
+      .set({ revocada_en: new Date(), motivo_revocacion: motivo })
       .where('usuario_id', '=', usuarioId)
       .where('revocada_en', 'is', null)
       .execute();
+    this.alRevocar?.({ usuarioId });
   }
 
-  /** ¿Sigue vigente la sesión? (no revocada ni vencida). */
-  async sesionVigente(sesionId: string): Promise<boolean> {
-    const sesion = await this.bd
+  /** Revoca todas las sesiones del usuario excepto la actual (al cambiar su propia contraseña). */
+  async revocarOtras(
+    usuarioId: string,
+    conservarSesionId: string,
+    motivo: MotivoRevocacion = 'seguridad',
+    bd: BaseDatos = this.bd,
+  ): Promise<void> {
+    const actual = await bd
       .selectFrom('sesion')
-      .select(['revocada_en', 'expira_en'])
-      .where('id', '=', sesionId)
+      .select('familia_id')
+      .where('id', '=', conservarSesionId)
       .executeTakeFirst();
-    return !!sesion && !sesion.revocada_en && sesion.expira_en.getTime() > Date.now();
+    let q = bd
+      .updateTable('sesion')
+      .set({ revocada_en: new Date(), motivo_revocacion: motivo })
+      .where('usuario_id', '=', usuarioId)
+      .where('revocada_en', 'is', null);
+    if (actual) q = q.where('familia_id', '<>', actual.familia_id);
+    else q = q.where('id', '<>', conservarSesionId);
+    await q.execute();
+    this.alRevocar?.({ usuarioId, conservarSesionId });
+  }
+
+  /** Estado de la sesión y del usuario asociado (1 consulta). */
+  async estadoSesion(sesionId: string): Promise<EstadoSesion> {
+    const fila = await this.bd
+      .selectFrom('sesion as s')
+      .innerJoin('usuario as u', 'u.id', 's.usuario_id')
+      .select(['s.revocada_en', 's.expira_en', 'u.activo', 'u.debe_cambiar_clave'])
+      .where('s.id', '=', sesionId)
+      .executeTakeFirst();
+    if (!fila) return { vigente: false, activo: false, debeCambiarClave: false };
+    return {
+      vigente: !fila.revocada_en && fila.expira_en.getTime() > Date.now(),
+      activo: fila.activo,
+      debeCambiarClave: fila.debe_cambiar_clave,
+    };
+  }
+
+  /** ¿Sigue vigente la sesión? (no revocada ni vencida, y usuario activo). */
+  async sesionVigente(sesionId: string): Promise<boolean> {
+    const e = await this.estadoSesion(sesionId);
+    return e.vigente && e.activo;
   }
 }
