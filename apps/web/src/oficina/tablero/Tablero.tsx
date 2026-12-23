@@ -17,6 +17,7 @@ import {
   formatearHora,
   formatearMonto,
 } from '../../comun/formato.js';
+import { BotonAbrirJornada } from '../../playa/componentes/BotonAbrirJornada.js';
 import { useAhora } from '../../playa/hooks/useCronometro.js';
 import { estadoCronometro } from '../../playa/logica.js';
 import { Encabezado } from '../comun/Encabezado.js';
@@ -60,6 +61,7 @@ export default function Tablero() {
           icono="wb_sunny"
           titulo="No hay jornada abierta"
           mensaje="El jefe de playa abre la jornada; las cifras aparecen aquí apenas empiece."
+          accion={<BotonAbrirJornada />}
         />
       )}
     </div>

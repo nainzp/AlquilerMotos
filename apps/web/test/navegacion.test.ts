@@ -7,6 +7,7 @@ import { paginasVisibles } from '../src/comun/componentes/Tabla.js';
 import { permite } from '../src/comun/sesion/ContextoSesion.js';
 import {
   destinoTrasIngreso,
+  estadoDeIngreso,
   experienciaDeRol,
   puedeEntrar,
 } from '../src/comun/sesion/experiencias.js';
@@ -25,13 +26,35 @@ describe('experiencias', () => {
 
   it('tras ingresar vuelve a la ruta pedida solo si el rol entra a esa experiencia', () => {
     // El jefe de playa que abrió /admin vuelve a la oficina (React Router 7 no debe mandarlo a /playa).
-    expect(destinoTrasIngreso('jefe_playa', '/admin/cierre')).toBe('/admin/cierre');
-    expect(destinoTrasIngreso('jefe_playa', null)).toBe('/playa');
-    expect(destinoTrasIngreso('motorista', '/admin')).toBe('/playa');
-    expect(destinoTrasIngreso('dueno', '/dueno?x=1')).toBe('/dueno?x=1');
+    expect(destinoTrasIngreso({ id: 'u1', rol: 'jefe_playa' }, { desde: '/admin/cierre' })).toBe(
+      '/admin/cierre',
+    );
+    expect(destinoTrasIngreso({ id: 'u1', rol: 'jefe_playa' }, null)).toBe('/playa');
+    expect(destinoTrasIngreso({ id: 'u1', rol: 'motorista' }, { desde: '/admin' })).toBe('/playa');
+    expect(destinoTrasIngreso({ id: 'u1', rol: 'dueno' }, { desde: '/dueno?x=1' })).toBe(
+      '/dueno?x=1',
+    );
     // Nada fuera de las tres experiencias (ni otro sitio, ni rutas parecidas).
-    expect(destinoTrasIngreso('administrador', '//otro.sitio/admin')).toBe('/admin');
-    expect(destinoTrasIngreso('administrador', '/administrar')).toBe('/admin');
+    expect(
+      destinoTrasIngreso({ id: 'u1', rol: 'administrador' }, { desde: '//otro.sitio/admin' }),
+    ).toBe('/admin');
+    expect(destinoTrasIngreso({ id: 'u1', rol: 'administrador' }, { desde: '/administrar' })).toBe(
+      '/admin',
+    );
+  });
+
+  it('no hereda la página que dejó abierta otro usuario', () => {
+    const jefe = { id: 'jefe', rol: 'jefe_playa' } as const;
+    // La secretaria salió de la oficina a propósito: no queda página pendiente para nadie.
+    const salida = estadoDeIngreso({ anterior: 'secretaria', salio: true }, '/admin/caja');
+    expect(salida).toBeNull();
+    expect(destinoTrasIngreso(jefe, salida)).toBe('/playa');
+    // La sesión venció: quien vuelve sigue donde iba; otro usuario entra a su vista de inicio.
+    const vencida = (anterior: string) => estadoDeIngreso({ anterior }, '/admin/cierre');
+    expect(destinoTrasIngreso(jefe, vencida('jefe'))).toBe('/admin/cierre');
+    expect(destinoTrasIngreso(jefe, vencida('secretaria'))).toBe('/playa');
+    // Un enlace abierto sin sesión previa se respeta.
+    expect(destinoTrasIngreso(jefe, estadoDeIngreso({}, '/admin/cierre'))).toBe('/admin/cierre');
   });
 });
 

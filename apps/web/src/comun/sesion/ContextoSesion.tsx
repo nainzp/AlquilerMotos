@@ -29,7 +29,10 @@ type Modulo = keyof YoRespuesta['permisos'];
 type Accion = 'C' | 'L' | 'A' | 'N' | 'P' | 'E';
 
 export type EstadoSesion =
-  { estado: 'cargando' } | { estado: 'anonimo' } | { estado: 'activo'; yo: YoRespuesta };
+  | { estado: 'cargando' }
+  /** `anterior`: de quién era la sesión que terminó; `salio`: la cerró a propósito (no venció). */
+  | { estado: 'anonimo'; anterior?: string; salio?: boolean }
+  | { estado: 'activo'; yo: YoRespuesta };
 
 interface ValorSesion {
   sesion: EstadoSesion;
@@ -71,24 +74,35 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     return yo;
   }, []);
 
-  const terminar = useCallback(() => {
-    api.fijarToken(null);
-    api.sesionRecordada = false;
-    bloqueoPlaya.quitar();
-    olvidarConsultasDeSesion(consultas);
-    setConToken(false);
-    setSesion({ estado: 'anonimo' });
-    void olvidarSesion();
-    void desuscribirPushLocal().catch(() => undefined);
-  }, [consultas]);
+  const terminar = useCallback(
+    (salio = false) => {
+      api.fijarToken(null);
+      api.sesionRecordada = false;
+      bloqueoPlaya.quitar();
+      olvidarConsultasDeSesion(consultas);
+      setConToken(false);
+      setSesion((previa) => ({
+        estado: 'anonimo',
+        salio,
+        ...(previa.estado === 'activo'
+          ? { anterior: previa.yo.id }
+          : previa.estado === 'anonimo' && previa.anterior
+            ? { anterior: previa.anterior }
+            : {}),
+      }));
+      void olvidarSesion();
+      void desuscribirPushLocal().catch(() => undefined);
+    },
+    [consultas],
+  );
 
   useEffect(() => {
-    api.alPerderSesion = terminar;
+    api.alPerderSesion = () => terminar();
     /** Un cierre de sesión hecho sin señal se completa antes que cualquier otra cosa. */
     const completarSalida = async () => {
       if (await api.renovar()) await api.post('/auth/salir');
       salidaPendiente.fijar(false);
-      terminar();
+      terminar(true);
     };
     const recordar = async () => {
       const yo = salidaPendiente.hay() ? null : await sesionRecordada();
@@ -175,7 +189,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     } catch (error) {
       if (esSinConexion(error)) salidaPendiente.fijar(true);
     } finally {
-      terminar();
+      terminar(true);
     }
   }, [terminar]);
 

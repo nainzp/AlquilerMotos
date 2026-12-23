@@ -4,7 +4,13 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { Icono } from '../componentes/Icono.js';
 import { useSesion } from './ContextoSesion.js';
-import { type Experiencia, experienciaDeRol, puedeEntrar, RUTA_DE } from './experiencias.js';
+import {
+  type Experiencia,
+  estadoDeIngreso,
+  experienciaDeRol,
+  puedeEntrar,
+  RUTA_DE,
+} from './experiencias.js';
 
 export function Cargando() {
   return (
@@ -30,7 +36,7 @@ export function RutaProtegida({
       <Navigate
         to="/ingresar"
         replace
-        state={{ desde: `${ubicacion.pathname}${ubicacion.search}` }}
+        state={estadoDeIngreso(sesion, `${ubicacion.pathname}${ubicacion.search}`)}
       />
     );
   if (sesion.yo.debe_cambiar_clave) return <Navigate to="/cambiar-clave" replace />;

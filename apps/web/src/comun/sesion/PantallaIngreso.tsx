@@ -6,7 +6,7 @@ import { ErrorApi } from '../api/cliente.js';
 import { Boton } from '../componentes/Boton.js';
 import { LogoEmpresa, nombreEmpresa, useEmpresa } from '../empresa.js';
 import { Icono } from '../componentes/Icono.js';
-import { destinoTrasIngreso } from './experiencias.js';
+import { destinoTrasIngreso, type EstadoIngreso } from './experiencias.js';
 import { useSesion } from './ContextoSesion.js';
 
 export function PantallaIngreso() {
@@ -19,12 +19,12 @@ export function PantallaIngreso() {
   const [mostrar, setMostrar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const desde = (ubicacion.state as { desde?: string } | null)?.desde;
+  const pedido = ubicacion.state as EstadoIngreso | null;
 
   // Con React Router 7 la navegación va en una transición: al ingresar, este render con la sesión ya
   // activa llega antes que `navegar` en `enviar`, así que aquí también se respeta la ruta pedida.
   if (sesion.estado === 'activo')
-    return <Navigate to={destinoTrasIngreso(sesion.yo.rol, desde)} replace />;
+    return <Navigate to={destinoTrasIngreso(sesion.yo, pedido)} replace />;
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
@@ -32,7 +32,7 @@ export function PantallaIngreso() {
     setEnviando(true);
     try {
       const yo = await ingresar(usuario.trim(), contrasena);
-      navegar(destinoTrasIngreso(yo.rol, desde), { replace: true });
+      navegar(destinoTrasIngreso(yo, pedido), { replace: true });
     } catch (err) {
       // Los mensajes de la API y del cliente ya dicen qué pasó (credenciales, bloqueo, sin conexión,
       // servidor caído); un error que no es de la API es un fallo de la propia aplicación.

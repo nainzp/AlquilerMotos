@@ -10,6 +10,7 @@ import { Icono } from '../../comun/componentes/Icono.js';
 import { formatearFecha } from '../../comun/formato.js';
 import { fijarSilencio, sonidoSilenciado } from '../../comun/preferencias.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
+import { BotonAbrirJornada } from '../../playa/componentes/BotonAbrirJornada.js';
 import { FiltroDeMotos } from '../../playa/componentes/FiltroDeMotos.js';
 import { ModalMarca } from '../../playa/componentes/ModalMarca.js';
 import { MotoristasDelDia } from '../../playa/componentes/MotoristasDelDia.js';
@@ -54,6 +55,7 @@ export default function OperacionVivo() {
         icono="wb_sunny"
         titulo="No hay jornada abierta"
         mensaje="El jefe de playa abre la jornada; las motos aparecen aquí apenas empiece."
+        accion={<BotonAbrirJornada />}
       />
     );
   }

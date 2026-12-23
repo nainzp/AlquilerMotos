@@ -30,14 +30,33 @@ export const RUTA_DE: Record<Experiencia, string> = {
   dueno: '/dueno',
 };
 
+/** Lo que la ruta protegida le pasa al ingreso: la página pedida y de quién era la sesión anterior. */
+export interface EstadoIngreso {
+  desde?: string;
+  anterior?: string;
+}
+
+/** Quien cierra la sesión a propósito no deja su página pendiente; si la sesión venció, sí. */
+export function estadoDeIngreso(
+  sesion: { anterior?: string; salio?: boolean },
+  ruta: string,
+): EstadoIngreso | null {
+  if (sesion.salio) return null;
+  return { desde: ruta, ...(sesion.anterior ? { anterior: sesion.anterior } : {}) };
+}
+
 /**
- * Adónde ir después de ingresar: la ruta pedida (`desde`) si el rol entra a esa experiencia; si no, la
- * de inicio del rol.
+ * Adónde ir después de ingresar: la ruta pedida si el rol entra a esa experiencia y no la dejó abierta
+ * otro usuario; si no, la de inicio del rol.
  */
-export function destinoTrasIngreso(rol: Rol, desde: string | null | undefined): string {
+export function destinoTrasIngreso(
+  yo: { id: string; rol: Rol },
+  pedido: EstadoIngreso | null | undefined,
+): string {
+  const desde = pedido?.anterior && pedido.anterior !== yo.id ? undefined : pedido?.desde;
   const experiencia = desde?.match(/^\/(playa|admin|dueno)(?:[/?#]|$)/)?.[1] as
     Experiencia | undefined;
-  return desde && experiencia && puedeEntrar(rol, experiencia)
+  return desde && experiencia && puedeEntrar(yo.rol, experiencia)
     ? desde
-    : RUTA_DE[experienciaDeRol(rol)];
+    : RUTA_DE[experienciaDeRol(yo.rol)];
 }
