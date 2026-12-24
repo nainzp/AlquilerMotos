@@ -3,6 +3,13 @@
 #   DOMINIO_APP       -> dominio público (ej. app.malibusky.com) o ":80" en pruebas locales
 #   S3_PUBLICO_ORIGEN -> origen público del almacenamiento S3 para cargas/descargas firmadas (CSP)
 #   API_UPSTREAM      -> host:puerto de la API (por defecto api:3000)
+#   PROXIES_CONFIABLES -> solo si hay otro proxy delante (Render); sin definir, ninguno externo
+
+{
+	servers {
+		trusted_proxies static {$PROXIES_CONFIABLES:127.0.0.1/32}
+	}
+}
 
 {$DOMINIO_APP::80} {
 	encode zstd gzip

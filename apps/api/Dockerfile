@@ -19,7 +19,7 @@ COPY packages/dominio packages/dominio
 COPY packages/contratos packages/contratos
 COPY apps/api apps/api
 RUN pnpm build:paquetes && pnpm --filter @malibu/api build
-RUN pnpm --filter @malibu/api --prod deploy /prod/api
+RUN pnpm --filter @malibu/api --prod deploy --legacy /prod/api
 
 FROM node:22-bookworm-slim AS ejecucion
 WORKDIR /app

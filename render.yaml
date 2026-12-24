@@ -1,0 +1,34 @@
+# Blueprint de Render para el ambiente de PRUEBAS (ver docs/operacion/pruebas-en-render.md).
+# Los valores con sync: false se cargan en el panel de Render; nunca van al repositorio.
+services:
+  - type: web
+    name: malibu-pruebas
+    runtime: docker
+    plan: free
+    region: ohio # la misma zona que la base de Neon
+    branch: 001-gestion-alquiler-motos
+    dockerfilePath: ./infra/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/salud
+    autoDeploy: false
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_REPORTES
+        sync: false
+      - key: JWT_CLAVE
+        sync: false
+      - key: JWT_KID
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESO
+        sync: false
+      - key: S3_SECRETO
+        sync: false
+      - key: VAPID_PUBLICA
+        sync: false
+      - key: VAPID_PRIVADA
+        sync: false

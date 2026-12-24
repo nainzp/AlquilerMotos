@@ -9,7 +9,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks",
+    "prepare": "git config core.hooksPath .githooks || exit 0",
     "build:paquetes": "pnpm --filter \"./packages/*\" build",
     "dev": "pnpm build:paquetes && pnpm --parallel --filter @malibu/dominio --filter @malibu/contratos --filter @malibu/api --filter @malibu/web dev",
     "lint": "eslint . && prettier --check .",

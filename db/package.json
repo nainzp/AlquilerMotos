@@ -8,6 +8,7 @@
     "migrar": "dbmate --env-file ../.env --env DATABASE_URL_MIGRACIONES --migrations-dir ./migraciones --no-dump-schema up && node --env-file=../.env scripts/claves-roles.mjs",
     "migrar:estado": "dbmate --env-file ../.env --env DATABASE_URL_MIGRACIONES --migrations-dir ./migraciones status",
     "semillas": "node --env-file=../.env semillas/aplicar.mjs",
+    "preparar:pruebas": "node scripts/preparar-pruebas.mjs",
     "tipos": "tsc --noEmit",
     "test": "vitest run",
     "semillas:dev": "node --experimental-strip-types --no-warnings --env-file=../.env semillas/dev/sembrar-dev.ts"
