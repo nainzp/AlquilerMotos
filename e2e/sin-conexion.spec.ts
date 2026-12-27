@@ -1,6 +1,6 @@
-// T146 · Operación sin señal (V-5, CP-12, RF-062): en modo avión, 3 ventas con cobro, 2 salidas, 1 tanqueo
+// T146 · Operación sin señal (V-5, CP-12, RF-062): en modo avión, 4 ventas con cobro, 3 salidas, 1 tanqueo
 // y 1 novedad con 2 fotos; al reconectar cada cosa queda una sola vez, un reenvío forzado del lote responde
-// `duplicada`, y la moto que otro celular vendió primero queda en conflicto y se resuelve en M-10.
+// `duplicada`, y la moto que otro celular sacó primero queda en conflicto y se resuelve en M-10.
 // La segunda prueba corta solo el servidor (hay red pero no responde) y recarga la aplicación.
 //
 // Requisitos: API y web en marcha, jornada abierta con 5 motos disponibles y las variables E2E_JP_*,
@@ -8,8 +8,10 @@
 import { expect, test } from '@playwright/test';
 import {
   apiComo,
+  darSalida,
   dejarLista,
   dispositivo,
+  enFila,
   estadoJornada,
   exigirCredenciales,
   json,
@@ -57,10 +59,12 @@ test.describe('playa sin señal', () => {
     await jefe.context().setOffline(true);
     const indicador = jefe.getByRole('link', { name: 'Ver la sincronización' });
     await expect(indicador).toContainText('Sin conexión');
-    for (const m of [m1, m2, m3]) await venderYCobrar(jefe, m, BLOQUE_15);
-    for (const m of [m1, m2]) {
-      await tarjeta(m).getByRole('button', { name: 'Marcar salida' }).click();
-      await jefe.getByRole('dialog').getByRole('button', { name: 'Marcar salida' }).click();
+    for (const c of ['Uno', 'Dos', 'Tres', 'Cuatro']) await venderYCobrar(jefe, c, BLOQUE_15);
+    for (const [c, m] of [
+      ['Uno', m1],
+      ['Dos', m2],
+    ] as const) {
+      await darSalida(jefe, c, m);
       await expect(tarjeta(m).getByText('En el agua')).toBeVisible();
       await expect(tarjeta(m).getByRole('img', { name: 'Pendiente de sincronizar' })).toBeVisible();
     }
@@ -89,10 +93,11 @@ test.describe('playa sin señal', () => {
     await jefe.getByRole('button', { name: 'Reportar novedad' }).click();
     await expect(jefe.getByText(/Novedad guardada/)).toBeVisible();
 
-    // La misma moto la venden los dos celulares: la planillera, con señal, llega primero.
-    await venderYCobrar(planillera, m4, BLOQUE_15);
-    await venderYCobrar(jefe, m4, BLOQUE_15);
-    await expect(indicador).toContainText('12');
+    // Los dos celulares dan la salida en la misma moto: la planillera, con señal, llega primero.
+    await venderYCobrar(planillera, 'De la planillera', BLOQUE_15);
+    await darSalida(planillera, 'De la planillera', m4);
+    await darSalida(jefe, 'Tres', m4);
+    await expect(indicador).toContainText('13');
 
     // Nada llegó aún al servidor.
     expect((await estadoJornada(api)).servicios).toHaveLength(antes.servicios.length + 1);
@@ -101,7 +106,6 @@ test.describe('playa sin señal', () => {
     await jefe.context().setOffline(false);
     await expect(indicador).toContainText('1 por resolver', { timeout: 20_000 });
     await indicador.click();
-    await expect(jefe.getByText('Espera a que se resuelva una operación anterior')).toBeVisible();
     await jefe.getByRole('button', { name: 'Cambiar moto' }).click();
     await jefe
       .getByRole('group', { name: 'Otra moto' })
@@ -112,11 +116,19 @@ test.describe('playa sin señal', () => {
     // Cada registro quedó una sola vez.
     const despues = await estadoJornada(api);
     const nuevos = despues.servicios.filter((s) => !antes.servicios.some((a) => a.id === s.id));
-    expect(nuevos.map((s) => `${s.moto.nombre} ${s.estado}`).sort()).toEqual(
-      [`${m1} en_agua`, `${m2} en_agua`, `${m3} pagado`, `${m4} pagado`, `${m5} pagado`].sort(),
+    expect(
+      nuevos.map((s) => `${s.cliente_nombre}: ${s.moto?.nombre ?? 'fila'} ${s.estado}`).sort(),
+    ).toEqual(
+      [
+        `Uno: ${m1} en_agua`,
+        `Dos: ${m2} en_agua`,
+        `Tres: ${m5} en_agua`,
+        'Cuatro: fila pagado',
+        `De la planillera: ${m4} en_agua`,
+      ].sort(),
     );
     expect(nuevos.every((s) => Number(s.saldo) === 0)).toBe(true);
-    for (const s of nuevos.filter((x) => x.estado === 'en_agua'))
+    for (const s of nuevos.filter((x) => ['Uno', 'Dos', 'Tres'].includes(x.cliente_nombre!)))
       expect(s.salida_origen).toBe('dispositivo');
     const tanqueos = await json<{ datos: unknown[] }>(
       await api.get('/api/v1/tanqueos?estado=pendiente'),
@@ -154,20 +166,18 @@ test.describe('playa sin señal', () => {
     await dejarLista();
     const api = await apiComo('JP');
     const antes = await estadoJornada(api);
-    const moto = antes.motos.find((m) => m.estado === 'disponible' && m.codigo !== 'CEL')!.nombre;
     const jefe = await dispositivo(browser, 'JP');
     await expect(jefe.getByRole('button', { name: 'Nuevo alquiler' })).toBeVisible();
 
     await jefe.context().route('**/api/v1/**', (r) => r.abort());
-    await venderYCobrar(jefe, moto, BLOQUE_15);
+    await venderYCobrar(jefe, 'Sin servidor', BLOQUE_15);
     await jefe.reload();
     const indicador = jefe.getByRole('link', { name: 'Ver la sincronización' });
     await expect(indicador).toContainText('Sin conexión');
     await expect(indicador).toContainText('2');
-    const tarjeta = jefe.locator('article[data-moto]', {
-      has: jefe.getByRole('heading', { name: moto }),
-    });
-    await expect(tarjeta.getByRole('button', { name: 'Marcar salida' })).toBeVisible();
+    await expect(
+      enFila(jefe, 'Sin servidor').getByRole('button', { name: 'Dar salida' }),
+    ).toBeVisible();
 
     // El servidor vuelve sin que el navegador avise: la sesión se renueva y la cola se envía sola.
     await jefe.context().unroute('**/api/v1/**');
@@ -175,7 +185,7 @@ test.describe('playa sin señal', () => {
     const nuevos = (await estadoJornada(api)).servicios.filter(
       (s) => !antes.servicios.some((a) => a.id === s.id),
     );
-    expect(nuevos.map((s) => [s.moto.nombre, s.estado])).toEqual([[moto, 'pagado']]);
+    expect(nuevos.map((s) => [s.cliente_nombre, s.estado])).toEqual([['Sin servidor', 'pagado']]);
     await dejarLista();
   });
 });

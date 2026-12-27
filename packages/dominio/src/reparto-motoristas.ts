@@ -73,7 +73,7 @@ export interface ParteBolsa {
 }
 
 /** Divide pesos enteros entre `n`; los que sobran de la división van de a uno a los primeros. */
-function enPartes(total: DecimalBase, n: number): DecimalBase[] {
+export function enPartes(total: DecimalBase, n: number): DecimalBase[] {
   const parte = total.dividedToIntegerBy(n);
   const sobran = total.minus(parte.times(n));
   return Array.from({ length: n }, (_, i) => (sobran.gt(i) ? parte.plus(1) : parte));

@@ -1,6 +1,6 @@
 // T095 · Planificador de alertas del cronómetro (RF-019, R-13, D-8). Cada 15 s revisa los servicios en
-// el agua de las jornadas abiertas: emite `cronometro.alerta` «por_vencer» una vez y «vencido» al
-// cumplirse y luego como máximo una vez por minuto; al vencer, notifica al jefe de playa y al
+// el agua de las jornadas abiertas: emite `cronometro.alerta` desde los minutos previos
+// configurados y la repite cada `alerta.repetir_minutos` hasta la llegada, además del instante en que vence; al vencer, notifica al jefe de playa y al
 // administrador, y por push a JP y PLA (T169). La memoria de la última alerta se reconstruye al arrancar
 // desde `notificacion` (tipo «vencido»). También avisa, una vez, de los dispositivos que llevan más de
 // 15 minutos con operaciones por enviar (RF-052, T162).
@@ -22,13 +22,14 @@ import { TiempoRealGateway } from '../tiempo-real/tiempo-real.gateway.js';
 import { alertaDe } from './alertas.js';
 
 export const INTERVALO_MS = 15_000;
-export const REPETICION_VENCIDO_MS = 60_000;
+/** En las jornadas abiertas antes de que existiera `alerta.repetir_minutos`. */
+const REPETIR_MINUTOS = 1;
 /** Clave fija para pg_try_advisory_xact_lock entre réplicas de la API (PERF-11). */
 const CANDADO_ALERTAS = 4_815_162_342;
 
 interface Memoria {
-  porVencer: boolean;
-  ultimoVencido: number | null;
+  ultima: number;
+  vencido: boolean;
 }
 
 export interface AlertaEmitida extends AlertaCronometro {
@@ -100,7 +101,7 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
       .groupBy(sql`n.datos->>'servicio_id'`)
       .execute();
     for (const f of filas) {
-      this.memoria.set(f.servicio_id, { porVencer: true, ultimoVencido: new Date(f.en).getTime() });
+      this.memoria.set(f.servicio_id, { ultima: new Date(f.en).getTime(), vencido: true });
     }
   }
 
@@ -119,6 +120,9 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
         sql<string | null>`j.parametros_snapshot->'parametros'->>'alerta.minutos_previos'`.as(
           'previos',
         ),
+        sql<string | null>`j.parametros_snapshot->'parametros'->>'alerta.repetir_minutos'`.as(
+          'repetir',
+        ),
       ])
       .where('s.estado', '=', 'en_agua')
       .where('j.estado', '<>', 'cerrada')
@@ -129,7 +133,7 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
 
     const emitidas: AlertaEmitida[] = [];
     for (const s of enAgua) {
-      if (!s.salida_en) continue;
+      if (!s.salida_en || !s.moto_id) continue;
       const alerta = alertaDe(
         {
           servicio_id: s.id,
@@ -145,17 +149,12 @@ export class AlertasPlanificador implements OnApplicationBootstrap, OnModuleDest
         this.memoria.delete(s.id);
         continue;
       }
-      const m = this.memoria.get(s.id) ?? { porVencer: false, ultimoVencido: null };
-      if (alerta.tipo === 'por_vencer') {
-        if (m.porVencer) continue;
-        m.porVencer = true;
-      } else {
-        if (m.ultimoVencido !== null && ahora - m.ultimoVencido < REPETICION_VENCIDO_MS) continue;
-        if (m.ultimoVencido === null) await this.notificarVencido(s.jornada_id, s.id, s.moto);
-        m.porVencer = true;
-        m.ultimoVencido = ahora;
-      }
-      this.memoria.set(s.id, m);
+      const m = this.memoria.get(s.id);
+      const acabaDeVencer = alerta.tipo === 'vencido' && !m?.vencido;
+      const cada = Number(s.repetir ?? REPETIR_MINUTOS) * 60_000;
+      if (m && !acabaDeVencer && ahora - m.ultima < cada) continue;
+      if (acabaDeVencer) await this.notificarVencido(s.jornada_id, s.id, s.moto);
+      this.memoria.set(s.id, { ultima: ahora, vencido: alerta.tipo === 'vencido' });
       this.tiempoReal.emitir('cronometro.alerta', alerta, { jornadaId: s.jornada_id });
       emitidas.push({ ...alerta, jornada_id: s.jornada_id });
     }

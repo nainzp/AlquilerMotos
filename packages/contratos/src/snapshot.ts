@@ -5,11 +5,13 @@ import { Monto, Pct, FechaLocal, Uuid } from './comunes.js';
 
 const MontoNoNegativo = Monto.refine((v) => !v.startsWith('-'), 'El monto no puede ser negativo');
 
+const RepetirMinutos = z.number().int().min(1).max(60);
+
 /** Bolsa común en partes iguales entre los motoristas del día, o a quien atendió cada servicio. */
 export const RepartoMotoristas = z.enum(['partes_iguales', 'por_servicio']);
 
 /**
- * Los 22 parámetros de SRS 6.5, con montos y porcentajes como texto decimal. `clientes.meses_anonimizacion`
+ * Los parámetros de SRS 6.5, con montos y porcentajes como texto decimal. `clientes.meses_anonimizacion`
  * (RNF-17, T175) es opcional porque las jornadas abiertas antes de crearlo no lo tienen en su snapshot.
  */
 export const ParametrosVigentes = z.strictObject({
@@ -31,6 +33,13 @@ export const ParametrosVigentes = z.strictObject({
   'liquidacion.base_negativa': z.literal('cargo_dueno'),
   'caja.tolerancia': MontoNoNegativo,
   'alerta.minutos_previos': z.number().int().min(0),
+  // Los tres faltan en las jornadas abiertas antes del 27-dic-2026, que terminan con las reglas de entonces.
+  /** Cada cuántos minutos se repite la alerta desde la primera hasta la llegada. */
+  'alerta.repetir_minutos': RepetirMinutos.optional(),
+  /** Almuerzo por motorista del día, repartido entre las motos que trabajaron; 0 = se anota como gasto. */
+  'almuerzo.valor_motorista': MontoNoNegativo.optional(),
+  /** Horómetro con foto de cada moto al abrir y al cerrar. */
+  'horometro.obligatorio': z.boolean().optional(),
   'salida.permite_sin_pago': z.boolean(),
   'dueno.ve_preliminar': z.boolean(),
   'reapertura.dias_maximos': z.number().int().min(0),
@@ -91,6 +100,9 @@ export const ParametrosEstadoJornada = z.strictObject({
   'liquidacion.base_negativa': z.literal('cargo_dueno').optional(),
   'caja.tolerancia': MontoNoNegativo.optional(),
   'alerta.minutos_previos': z.number().int().min(0),
+  'alerta.repetir_minutos': RepetirMinutos.optional(),
+  'almuerzo.valor_motorista': MontoNoNegativo.optional(),
+  'horometro.obligatorio': z.boolean().optional(),
   'salida.permite_sin_pago': z.boolean(),
   'dueno.ve_preliminar': z.boolean().optional(),
   'reapertura.dias_maximos': z.number().int().min(0).optional(),

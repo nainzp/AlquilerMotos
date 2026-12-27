@@ -115,8 +115,8 @@ Entra como `admin` en http://localhost:5173/admin.
 Entra como `jefe.playa` en la ventana de incógnito, con vista de celular. Entra directo a la playa.
 
 1. Toca **Abrir jornada**.
-2. Para cada moto elige su motorista y escribe la gasolina inicial. Pon a **`motorista.uno` solo en ESCORPION II** y a `motorista.dos` en las demás (así las cifras del paso 6.1 cuadran).
-3. Elige la planillera (`planillera`).
+2. Para cada moto escribe la gasolina inicial y el **horómetro** (por ejemplo `811,9`) y toma o elige la **foto** (cualquier imagen). Sin los dos no deja seguir.
+3. Marca los motoristas que trabajan hoy (`motorista.uno` y `motorista.dos`) y elige la planillera (`planillera`).
 4. Confirma. Comprueba que aparece **Playa hoy** con las cinco motos «Disponible».
 5. En la oficina del `admin`, **Tablero** y **Operación en vivo** ya muestran la jornada abierta.
 
@@ -132,12 +132,12 @@ Usa este ejemplo para poder comprobar las cifras al final. **Haz solo una venta 
 
 Entra como `vendedor` (Edge InPrivate, vista de celular).
 
-1. **Nuevo alquiler** → moto **ESCORPION II** → bloque **60 minutos**, sin minutos adicionales → **Continuar al contrato**. Llena los datos con información inventada, marca dron **No** e instrucciones **Sí**, y firma en el recuadro con el ratón (o el dedo). El aviso de privacidad muestra la razón social del paso 1.1.
-2. Toca **Guardar contrato y cobrar**. Si falta algo, el botón dice qué. El motorista es el que se le asignó a la moto al abrir el día. El total es **$400.000**.
+1. **Nuevo alquiler** (no pide moto) → bloque **60 minutos**, sin minutos adicionales → **Continuar al contrato**. Llena los datos con información inventada, marca dron **No** e instrucciones **Sí**, y firma en el recuadro con el ratón (o el dedo). El aviso de privacidad muestra la razón social del paso 1.1.
+2. Toca **Guardar y cobrar**. Si falta algo, el botón dice qué. El total es **$400.000**. Con **Dejar en la fila** queda como reserva, sin cobrar.
 3. Cobra en dos partes: **$250.000 en efectivo** y **$150.000 por Nequi**. El servicio pasa a «Pagado».
 4. Comprueba en la oficina del `admin` (Operación en vivo) que la tarjeta cambia en unos dos segundos, sin recargar.
 
-Haz una segunda venta en **MELISSA I**, plan **15 minutos** ($120.000), con un acompañante menor de edad en el contrato (puede ir sin firma). En el cobro elige **Datáfono** para ver el recargo: el total pasa a **$129.600**. Cámbialo a efectivo y cobra $120.000.
+Haz una segunda venta de **15 minutos** ($120.000), con un acompañante menor de edad en el contrato (puede ir sin firma). En el cobro elige **Datáfono** para ver el recargo: el total pasa a **$129.600**. Cámbialo a efectivo y cobra $120.000.
 
 El vendedor solo ve sus propias ventas (en **Mi día → Mis ventas**).
 
@@ -145,11 +145,20 @@ El vendedor solo ve sus propias ventas (en **Mi día → Mis ventas**).
 
 Entra como `planillera`.
 
-1. En **Playa hoy**, toca ESCORPION II → **Marcar salida**. Arranca el cronómetro.
-2. Haz lo mismo con MELISSA I.
+1. En **Playa hoy**, en la **Fila de espera**, toca **Dar salida** en la primera venta, elige **ESCORPION II** y confirma. Arranca el cronómetro.
+2. Haz lo mismo con la segunda en **MELISSA I**. Como va un menor, pide el motorista que lo acompaña.
 3. Para no esperar 15 minutos reales: entra como `jefe.playa`, abre el servicio de MELISSA I y usa **Corregir horas** para poner la salida 14 minutos antes. A los 3 minutos del final la tarjeta se pone ámbar (alerta), y al pasarse del tiempo, en rojo.
 4. Marca la **llegada** de MELISSA I con unos minutos de exceso. El sistema cobra el exceso a $8.000 el minuto y deja un **saldo pendiente**. Cóbralo (efectivo) desde el detalle del servicio.
 5. Marca la llegada de ESCORPION II sin exceso (corrige la hora de salida a 60 minutos antes si no quieres esperar).
+
+**Reserva y turno** (como `jefe.playa`):
+
+1. Con una moto en el agua, registra un alquiler y toca **Dejar en la fila**. Aparece con su turno y lo que debe.
+2. Marca la llegada de la moto: el sistema propone el turno 1 en esa moto. Si debe, primero cobra; al confirmar, empieza a correr el tiempo.
+3. Registra otra reserva, ábrela y usa **Retirar de la fila** con un motivo.
+4. Abre un alquiler en el agua y toca **Cambiar acompañantes**. Después de la llegada, el botón ya no aparece.
+5. En **Servicios** revisa la hora de salida y de llegada, el dron y el tiempo de uso de cada moto.
+6. En **Más → Probar el sonido de la alerta**, con el volumen al máximo. Los minutos de la primera alerta y de la repetición se cambian en **Configuración** y rigen desde la siguiente jornada.
 
 **Más tiempo y contrato cerrado** (como `jefe.playa`, con una venta de 15 minutos en CELI cobrada con **Datáfono** y en el agua):
 
@@ -163,7 +172,7 @@ Entra como `planillera`.
 Como `planillera`, toca **Registrar**:
 
 1. **Tanqueo**: ESCORPION II, **2 galones**, con foto del recibo (cualquier imagen). Queda «por aprobar».
-2. **Gasto**: ESCORPION II, «Almuerzo», **$15.000**.
+2. Los almuerzos ya no se anotan: se calculan solos ($15.000 por cada motorista del día, repartidos entre las motos que salieron).
 3. **Gasto**: ESCORPION II, «Otros gastos de playa», **$10.000**.
 4. **Novedad**: MELISSA I, «Daño», con una o dos fotos y una descripción corta.
 
@@ -217,7 +226,7 @@ Como `admin`:
 
 ## 5. Cierre del día
 
-Antes de cerrar, todas las motos deben estar en tierra y los servicios cobrados.
+Antes de cerrar, todas las motos deben estar en tierra, los servicios cobrados y la fila vacía. En **Playa hoy → Horómetros**, el jefe de playa anota el horómetro final de cada moto con su foto; el recorrido sale en **Cierre del día**.
 
 1. **Secretaria** → **Cierre del día** → **Iniciar cierre**. Revisa «Bloqueantes» y «Advertencias».
 2. **Secretaria** → **Caja**: escribe lo contado por cada medio de pago (efectivo, Nequi…). Si coincide con lo cobrado, la diferencia es $0.
@@ -234,7 +243,7 @@ Si alguien firma y después se cambia un dato del día, la firma deja de valer y
 
 ### 6.1 Comprobar las cifras de ESCORPION II
 
-En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 60 min, 2 galones, almuerzo $15.000 y playa $10.000):
+En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 60 min, 2 galones y playa $10.000). El almuerzo de la tabla es de $15.000: sale así si, por ejemplo, hay 2 motoristas en la lista y salieron 2 motos (2 × $15.000 ÷ 2). Con otras cantidades cambia, y con él la base:
 
 | Concepto | Valor |
 |---|---|
@@ -251,7 +260,7 @@ En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 
 | Pago neto del motorista | $40.500 |
 | Ingreso del dueño | $180.000 |
 
-Si `motorista.uno` solo trabajó en esa moto y ahorró $10.000, su transferencia es **$30.500**.
+La comisión de todas las motos se junta y se divide en partes iguales entre los motoristas de la lista. A cada uno se le descuenta su 10 % de mantenimiento y su ahorro.
 
 ### 6.2 Transferencias y PDF
 
@@ -342,7 +351,10 @@ Las métricas de Prometheus (`GET /api/v1/metricas`) solo responden si pones `ME
 - [ ] Contrato: texto, firma, acompañante, PDF en curso y cerrado
 - [ ] Ampliar tiempo y recargo del datáfono
 - [ ] Venta con cobro mixto y tiempo real en la oficina
-- [ ] Salida, alerta, exceso y saldo
+- [ ] Salida con elección de moto, alerta, exceso y saldo
+- [ ] Reserva en la fila, turno al llegar una moto y retiro
+- [ ] Cambiar acompañantes, menor con motorista y dron con el alquiler
+- [ ] Horómetro con foto al abrir y al cerrar
 - [ ] Tanqueo con foto y aprobación, gastos, novedad con fotos
 - [ ] Mi día del motorista: ahorro y firma
 - [ ] Bloqueo por inactividad y cambio de usuario

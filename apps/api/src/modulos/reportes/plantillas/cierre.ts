@@ -6,6 +6,7 @@ import type {
   FirmaCierre,
   LiquidacionJornada,
   LiquidacionMoto,
+  UsoMoto,
 } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
 import {
@@ -25,6 +26,10 @@ export interface ServicioPdf {
   salida_en: Date | null;
   llegada_en: Date | null;
   minutos: number;
+  /** Entre la salida y la llegada. */
+  minutos_reales: number | null;
+  /** Dron contratado con el alquiler. */
+  dron: string | null;
   valor: string;
   estado: string;
 }
@@ -53,6 +58,7 @@ export interface DatosCierrePdf {
   servicios: ServicioPdf[];
   novedades: NovedadPdf[];
   dron: DronPdf[];
+  uso: UsoMoto[];
   firmas: FirmaCierre[];
   hash: string;
   generado_en: Date;
@@ -145,10 +151,20 @@ export function plantillaCierre(d: DatosCierrePdf): string {
         .map(
           (s) => `<tr><td>${esc(s.moto)}</td><td>${esc(s.motorista ?? '—')}</td>
 <td class="n">${esc(hora(s.salida_en, d.zona))}</td><td class="n">${esc(hora(s.llegada_en, d.zona))}</td>
-<td class="n">${s.minutos}</td><td class="n">${cop(s.valor)}</td><td>${esc(s.estado)}</td></tr>`,
+<td class="n">${s.minutos_reales ?? '—'}</td><td class="n">${s.minutos}</td><td class="n">${cop(s.valor)}</td>
+<td class="n">${s.dron ? cop(s.dron) : '—'}</td><td>${esc(s.estado)}</td></tr>`,
         )
         .join('')
-    : '<tr><td colspan="7" class="vacio">Sin servicios</td></tr>';
+    : '<tr><td colspan="9" class="vacio">Sin servicios</td></tr>';
+
+  const filasUso = d.uso
+    .map(
+      (m) => `<tr><td>${esc(m.moto.nombre)}</td><td class="n">${m.servicios}</td>
+<td class="n">${esc(m.horometro_inicial ?? '—')}</td><td class="n">${esc(m.horometro_final ?? '—')}</td>
+<td class="n">${m.minutos_horometro ?? '—'}</td><td class="n">${m.minutos_uso}</td><td class="n">${m.minutos_cobrados}</td>
+<td class="n">${m.minutos_horometro === null ? '—' : m.minutos_horometro - m.minutos_cobrados}</td></tr>`,
+    )
+    .join('');
 
   const filasMotorista = l.motoristas.length
     ? l.motoristas
@@ -233,12 +249,19 @@ export function plantillaCierre(d: DatosCierrePdf): string {
     .join('')}</tr></thead><tbody>${filasMoto}</tbody><tfoot>${totalMoto}</tfoot></table></section>
 <section><h2>2 · Control de tiempo</h2>
 <table><thead><tr><th>Moto</th><th>Motorista</th><th class="n">Salida</th><th class="n">Llegada</th>
-<th class="n">Minutos</th><th class="n">Valor</th><th>Estado</th></tr></thead><tbody>${filasServicio}</tbody></table>
+<th class="n">En el agua</th><th class="n">Cobrados</th><th class="n">Valor</th><th class="n">Dron</th><th>Estado</th></tr></thead><tbody>${filasServicio}</tbody></table>
+<table><thead><tr><th>Uso por moto</th><th class="n">Servicios</th><th class="n">Horómetro inicial</th>
+<th class="n">Horómetro final</th><th class="n">Min. horómetro</th><th class="n">Min. en el agua</th>
+<th class="n">Min. cobrados</th><th class="n">Horómetro − cobrados</th></tr></thead><tbody>${filasUso}</tbody></table>
 <table><thead><tr><th>Funcionario</th><th class="n">Comisión</th><th class="n">Mant. ${esc(pctMant)} %</th>
 <th class="n">Pago neto</th><th class="n">Ahorro</th><th class="n">Transferencia</th><th>Firma</th></tr></thead>
 <tbody>${filasMotorista}</tbody></table>${
     l.bolsa
       ? `<p class="sub">Bolsa de comisiones del día: ${cop(l.bolsa.total)}, en partes iguales entre ${l.bolsa.motoristas} motorista(s).</p>`
+      : ''
+  }${
+    l.almuerzos
+      ? `<p class="sub">Almuerzos: ${l.almuerzos.motoristas} motorista(s) × ${cop(l.almuerzos.valor_motorista)}, repartidos entre las motos que trabajaron.</p>`
       : ''
   }</section>
 <section><h2>3 · Resumen y caja</h2><div class="rejilla"><div>

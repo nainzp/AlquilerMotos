@@ -16,6 +16,7 @@ import { GENERADOR_PDF, type GeneradorPdf } from '../../infra/pdf.js';
 import { CajaService } from '../caja/caja.service.js';
 import { clavePdf } from '../cierre/pdf-claves.js';
 import { ROL_ETAPA } from '../cierre/verificacion.service.js';
+import { usoDeMotos } from '../jornadas/uso-motos.js';
 import { LiquidacionService } from '../liquidacion/liquidacion.service.js';
 import { plantillaCierre } from './plantillas/cierre.js';
 import { plantillaDueno } from './plantillas/dueno.js';
@@ -126,20 +127,25 @@ export class PdfCierreService {
   private async datos(jornadaId: string, version: number) {
     const bd = this.unidad.bd;
     const liquidacion = await this.liquidacion.obtener(SISTEMA, undefined, jornadaId, version);
-    const [caja, servicios, novedades, dron, firmas, jornadaRow] = await Promise.all([
+    const [caja, servicios, novedades, dron, uso, firmas, jornadaRow] = await Promise.all([
       this.caja.obtener(jornadaId),
       bd
         .selectFrom('servicio as s')
         .innerJoin('moto as m', 'm.id', 's.moto_id')
         .innerJoin('plan_tarifa as pt', 'pt.id', 's.plan_tarifa_id')
         .leftJoin('empleado as e', 'e.id', 's.motorista_id')
+        .leftJoin('registro_dron as rd', (j) =>
+          j.onRef('rd.servicio_id', '=', 's.id').on('rd.anulado', '=', false),
+        )
         .select([
-          's.moto_id',
+          'm.id as moto_id',
           'pt.nombre as plan',
           'm.nombre as moto',
           'e.nombre_completo as motorista',
           's.salida_en',
           's.llegada_en',
+          's.minutos_reales',
+          'rd.valor_producido as dron',
           's.minutos_contratados',
           's.minutos_exceso',
           sql<string>`s.valor_total::text`.as('valor'),
@@ -175,6 +181,7 @@ export class PdfCierreService {
         .where('jornada_id', '=', jornadaId)
         .where('anulado', '=', false)
         .execute(),
+      usoDeMotos(bd, jornadaId),
       this.firmasDeVersion(jornadaId, version),
       bd
         .selectFrom('jornada')
@@ -207,6 +214,8 @@ export class PdfCierreService {
         salida_en: s.salida_en,
         llegada_en: s.llegada_en,
         minutos: s.minutos_contratados + s.minutos_exceso,
+        minutos_reales: s.minutos_reales,
+        dron: s.dron,
         valor: s.valor,
         estado: s.estado,
       })),
@@ -217,6 +226,7 @@ export class PdfCierreService {
         empresa: x.empresa,
         en_caja: x.recaudo_en_caja,
       })),
+      uso,
       firmas,
       hash: aprobacion?.hash_resumen ?? '',
       duenos,
@@ -271,6 +281,7 @@ export class PdfCierreService {
       servicios: d.servicios,
       novedades: d.novedades,
       dron: d.dron,
+      uso: d.uso,
       firmas: d.firmas,
       hash: d.hash,
       generado_en: new Date(),

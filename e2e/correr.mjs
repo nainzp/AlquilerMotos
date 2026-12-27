@@ -9,7 +9,7 @@
 //      pnpm carga:local --volumen antes siembra 30 motos, 60 usuarios y 5 años de historia (RNF-07)
 //      pnpm lighthouse:local      en lugar de las e2e, mide M-02 con Lighthouse CI (lighthouserc.json) en Docker
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,7 @@ const PRUEBAS = [
   'accesibilidad',
   'sin-conexion',
   'rotacion',
+  'fila',
   'reloj',
   'sincronizacion-volumen',
   'descuadre',
@@ -241,6 +242,21 @@ async function pedir(token, metodo, ruta, cuerpo) {
   return texto ? JSON.parse(texto) : null;
 }
 
+/** Sube la foto de un horómetro por el camino de la aplicación y devuelve su id. */
+async function subirFoto(token, numero) {
+  // Un JPEG mínimo; el número la hace distinta de las demás.
+  const foto = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, numero]);
+  const s = await pedir(token, 'POST', '/archivos/solicitud', {
+    tipo: 'foto_horometro',
+    mime: 'image/jpeg',
+    tamano_bytes: foto.length,
+    sha256: createHash('sha256').update(foto).digest('hex'),
+  });
+  const subida = await fetch(s.url_put, { method: 'PUT', headers: s.cabeceras, body: foto });
+  if (!subida.ok) throw new Error(`No se pudo subir la foto del horómetro: ${subida.status}`);
+  return (await pedir(token, 'POST', `/archivos/${s.archivo_id}/confirmar`)).id;
+}
+
 /** Abre la jornada de hoy con toda la flota y registra un tanqueo aprobado de 6 galones en CELI. */
 async function prepararJornada(c) {
   const sesion = async (usuario) =>
@@ -250,7 +266,14 @@ async function prepararJornada(c) {
   const motos = (await pedir(admin, 'GET', '/motos?tamano=50')).datos;
   const empleados = (await pedir(admin, 'GET', '/empleados?tamano=50')).datos;
   await pedir(jefe, 'POST', '/jornadas', {
-    motos: motos.map((m) => ({ moto_id: m.id, gasolina_inicial_pct: 100 })),
+    motos: await Promise.all(
+      motos.map(async (m, i) => ({
+        moto_id: m.id,
+        gasolina_inicial_pct: 100,
+        horometro: `${100 + i}.5`,
+        horometro_foto_id: await subirFoto(jefe, i),
+      })),
+    ),
     motoristas: empleados.filter((e) => e.cargo === 'motorista').map((e) => e.id),
     planillero_id: empleados.find((e) => e.cargo === 'planillero').id,
   });

@@ -88,7 +88,7 @@ function EnVivo({ t }: { t: DatosTablero }) {
           rotulo="Ventas del día"
           icono="sell"
           valor={formatearMonto(t.kpis.ventas)}
-          detalle={`Cobrado ${formatearMonto(t.kpis.cobrado)}`}
+          detalle={`${Number(t.kpis.dron) > 0 ? `Dron ${formatearMonto(t.kpis.dron)} · ` : ''}Cobrado ${formatearMonto(t.kpis.cobrado)}`}
         />
         <TarjetaKpi
           rotulo="Servicios"
@@ -285,7 +285,8 @@ function EnAgua({ t }: { t: DatosTablero }) {
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-slate-900">{s.moto.nombre}</p>
               <p className="truncate text-xs text-slate-500">
-                {s.motorista ?? 'Motorista por definir'} · {s.minutos_contratados} min
+                {s.motorista ? `${s.motorista} · ` : ''}
+                {s.minutos_contratados} min
               </p>
             </div>
             <Insignia

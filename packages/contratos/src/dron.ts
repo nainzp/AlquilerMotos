@@ -39,6 +39,11 @@ export const RegistroDronRespuesta = z.object({
   valor_empresa: Monto,
   valor_operador: Monto,
   recaudo_en_caja: z.boolean(),
+  /** Alquiler con el que se contrató; `null` si se registró aparte. */
+  servicio: z
+    .object({ id: Uuid, cliente: z.string().nullable(), moto: z.string().nullable() })
+    .nullable()
+    .default(null),
   pagos: z.array(PagoRespuesta),
   anulado: z.boolean(),
   anulado_motivo: z.string().nullable(),

@@ -1,6 +1,7 @@
 // Ayudas de los e2e. Las credenciales NO están en el repositorio: se leen de variables de entorno
 // (E2E_JP_USUARIO, E2E_JP_CLAVE, E2E_PLA_USUARIO, E2E_PLA_CLAVE, E2E_SEC_*, E2E_ADM_*, E2E_MOT_*, E2E_DUE_*), con usuarios
 // de la semilla de desarrollo. Sin ellas, las pruebas que las necesitan se saltan.
+import { createHash } from 'node:crypto';
 import {
   type APIRequestContext,
   type Browser,
@@ -120,42 +121,81 @@ export const contratoDePrueba = (plantillaId: number) => ({
   firmado_en: new Date().toISOString(),
 });
 
-/** Desde la venta: llena y firma el contrato con datos inventados, y queda en el cobro. */
-export async function llenarContrato(page: Page): Promise<void> {
+/** Desde la venta: llena y firma el contrato con datos inventados, y queda en el cobro o en la fila. */
+export async function llenarContrato(
+  page: Page,
+  cliente = 'Cliente de prueba',
+  boton: 'Guardar y cobrar' | 'Dejar en la fila' = 'Guardar y cobrar',
+): Promise<void> {
   await page.getByRole('button', { name: 'Continuar al contrato' }).click();
-  const cliente = page.getByRole('region', { name: 'Datos del cliente' });
-  await cliente.getByLabel('Nombre completo').fill('Cliente de prueba');
-  await cliente.getByLabel('Número').fill('10203040');
-  await cliente.getByLabel('Celular').fill('3001234567');
+  const datos = page.getByRole('region', { name: 'Datos del cliente' });
+  await datos.getByLabel('Nombre completo').fill(cliente);
+  await datos.getByLabel('Número').fill('10203040');
+  await datos.getByLabel('Celular').fill('3001234567');
   await page.getByRole('group', { name: '¿Se usará el dron?' }).getByText('No').click();
   await page.getByRole('group', { name: 'Instrucciones recibidas' }).getByText('Sí').click();
   await firmar(page, 'Firma del cliente');
-  await page.getByRole('button', { name: 'Guardar contrato y cobrar' }).click();
+  await page.getByRole('button', { name: boton }).click();
 }
 
-/** Vende desde M-02 un bloque en la moto indicada, con su contrato, y lo cobra en efectivo, con o sin señal. */
-export async function venderYCobrar(page: Page, moto: string, bloque: RegExp): Promise<void> {
+/** Abre la venta desde M-02 y elige el bloque. La moto se elige al marcar la salida. */
+export async function nuevoAlquiler(page: Page, bloque: RegExp): Promise<void> {
   await page.getByRole('navigation', { name: 'Playa' }).getByText('Playa').click();
   await page.getByRole('button', { name: 'Nuevo alquiler' }).click();
-  await page.getByRole('button', { name: new RegExp(`^${moto}`) }).click();
   await page.getByRole('button', { name: bloque }).first().click();
-  await llenarContrato(page);
+}
+
+/** Vende desde M-02 un bloque, con su contrato, y lo cobra en efectivo, con o sin señal. Queda en la fila. */
+export async function venderYCobrar(page: Page, cliente: string, bloque: RegExp): Promise<void> {
+  await nuevoAlquiler(page, bloque);
+  await llenarContrato(page, cliente);
   await page.getByRole('button', { name: 'Confirmar cobro' }).click();
   await expect(page).toHaveURL(/\/playa$/);
+}
+
+/** El cliente en la fila de espera de M-02. */
+export const enFila = (page: Page, cliente: string) =>
+  page
+    .getByRole('region', { name: 'Fila de espera' })
+    .getByRole('listitem')
+    .filter({ hasText: cliente });
+
+/** Da la salida al cliente de la fila en la moto indicada. */
+export async function darSalida(page: Page, cliente: string, moto: string): Promise<void> {
+  await page.getByRole('navigation', { name: 'Playa' }).getByText('Playa').click();
+  await enFila(page, cliente).getByRole('button', { name: 'Dar salida' }).click();
+  const ventana = page.getByRole('dialog');
+  await ventana.getByRole('button', { name: moto, exact: true }).click();
+  await ventana.getByRole('button', { name: 'Marcar salida' }).click();
+  await expect(ventana).toHaveCount(0);
+}
+
+/** Nombre de una moto disponible de la jornada abierta. */
+export async function nombreDisponible(page: Page): Promise<{ codigo: string; nombre: string }> {
+  const codigo = await motoDisponible(page);
+  const titulo = page.locator(`article[data-moto="${codigo}"] h2`);
+  return { codigo, nombre: (await titulo.textContent())!.trim() };
 }
 
 export interface ServicioE2E {
   id: string;
   version: number;
   estado: string;
-  moto: { id: string; nombre: string };
+  moto: { id: string; nombre: string } | null;
+  cliente_nombre: string | null;
   saldo: string;
   salida_en: string | null;
   salida_origen: string | null;
 }
 export interface EstadoE2E {
   jornada: { id: string };
-  motos: { moto_id: string; nombre: string; codigo: string; estado: string }[];
+  motos: {
+    moto_id: string;
+    nombre: string;
+    codigo: string;
+    estado: string;
+    horometro: { inicial: string; final: string | null } | null;
+  }[];
   servicios: ServicioE2E[];
   medios_pago: { id: number; es_efectivo: boolean }[];
   contrato_plantilla: { id: number };
@@ -174,6 +214,9 @@ export async function dejarLista(): Promise<void> {
   const adm = await apiComo('ADM');
   const e = await estadoJornada(jefe);
   const efectivo = e.medios_pago.find((m) => m.es_efectivo)!;
+  // Los de la fila salen y vuelven en una moto libre; primero llegan los que siguen en el agua.
+  const orden = (s: ServicioE2E) => (s.moto ? 0 : 1);
+  e.servicios.sort((a, b) => orden(a) - orden(b));
   for (const s of e.servicios) {
     let actual = s;
     const pagar = async () => {
@@ -200,7 +243,10 @@ export async function dejarLista(): Promise<void> {
       if (actual.estado !== desde) continue;
       actual = await json<ServicioE2E>(
         await jefe.post(`/api/v1/servicios/${s.id}/${marca}`, {
-          data: { version: actual.version },
+          data: {
+            version: actual.version,
+            ...(marca === 'salida' && !actual.moto ? { moto_id: await motoLibre(jefe) } : {}),
+          },
         }),
       );
     }
@@ -222,6 +268,49 @@ export async function dejarLista(): Promise<void> {
           data: { decision: 'aprobar', comentario: 'Revisada en la prueba sin conexión' },
         }),
       );
+  }
+}
+
+async function motoLibre(api: APIRequestContext): Promise<string> {
+  const { motos } = await estadoJornada(api);
+  const libre = motos.find((m) => m.estado === 'disponible' && m.codigo !== 'CEL');
+  expect(libre, 'Se necesita una moto disponible').toBeDefined();
+  return libre!.moto_id;
+}
+
+/** Anota el horómetro del cierre, con foto, de las motos que no lo tengan. */
+export async function anotarHorometros(): Promise<void> {
+  const jefe = await apiComo('JP');
+  const { jornada, motos } = await estadoJornada(jefe);
+  for (const [i, m] of motos.filter((x) => !x.horometro?.final).entries()) {
+    // Una foto distinta por moto: el final del archivo no afecta la imagen.
+    const foto = Buffer.concat([PNG_SOPORTE.buffer, Buffer.from([i])]);
+    const s = await json<{
+      archivo_id: string;
+      url_put: string;
+      cabeceras: Record<string, string>;
+    }>(
+      await jefe.post('/api/v1/archivos/solicitud', {
+        data: {
+          tipo: 'foto_horometro',
+          mime: 'image/png',
+          tamano_bytes: foto.length,
+          sha256: createHash('sha256').update(foto).digest('hex'),
+        },
+      }),
+    );
+    const subida = await fetch(s.url_put, { method: 'PUT', headers: s.cabeceras, body: foto });
+    expect(subida.ok).toBe(true);
+    await json(await jefe.post(`/api/v1/archivos/${s.archivo_id}/confirmar`));
+    await json(
+      await jefe.put(`/api/v1/jornadas/${jornada.id}/motos/${m.moto_id}/horometro`, {
+        data: {
+          momento: 'final',
+          lectura: String(Number(m.horometro!.inicial) + 2),
+          foto_id: s.archivo_id,
+        },
+      }),
+    );
   }
 }
 

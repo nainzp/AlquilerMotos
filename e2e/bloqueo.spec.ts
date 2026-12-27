@@ -86,6 +86,8 @@ test.describe('bloqueo de la playa con PIN', () => {
     await expect(pestanas(despues)).toBeVisible();
     await expect(bloqueo(despues)).toHaveCount(0);
     await despues.reload();
+    // Se deja terminar la carga: salir a mitad de la renovación de la sesión la cierra.
+    await expect(pestanas(despues)).toBeVisible();
     await despues.goto('/playa/mas');
     await expect(despues.getByText(motorista.nombre).first()).toBeVisible();
     await expect(bloqueo(despues)).toHaveCount(0);

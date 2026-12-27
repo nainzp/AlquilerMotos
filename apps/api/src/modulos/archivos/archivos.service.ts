@@ -27,6 +27,8 @@ type TipoArchivo = SolicitudArchivoEntrada['tipo'];
 /** Módulo de la matriz 3.3 al que pertenece el registro dueño de cada tipo de archivo. */
 export const MODULO_DE_TIPO: Record<TipoArchivo, Modulo> = {
   foto_novedad: 'M12',
+  // El horómetro lo anota quien abre la jornada (administrador o jefe de playa).
+  foto_horometro: 'M06',
   recibo_tanqueo: 'M10',
   comprobante_pago: 'M08',
   soporte_gasto: 'M11',
@@ -39,6 +41,7 @@ export const MODULO_DE_TIPO: Record<TipoArchivo, Modulo> = {
 /** Acción que permite subir cada tipo. Los PDF los genera solo el servidor. */
 const ACCION_CARGA: Partial<Record<TipoArchivo, Accion>> = {
   foto_novedad: 'C',
+  foto_horometro: 'C',
   recibo_tanqueo: 'C',
   comprobante_pago: 'C',
   soporte_gasto: 'C',

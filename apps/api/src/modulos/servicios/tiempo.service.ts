@@ -22,10 +22,11 @@ import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { exigirAbierta, jornadaPorId, type JornadaVigente } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from './eventos.service.js';
-import { armarServicio, restar, ServiciosLectura } from './lectura.service.js';
+import { armarServicio, restar, saldoAlquiler, ServiciosLectura } from './lectura.service.js';
 import {
   centavos,
   ESTADO_INVALIDO,
+  acompananteDelMenor,
   exigirMotoDisponible,
   exigirEnTurno,
   exigirVersion,
@@ -150,8 +151,15 @@ export class TiempoService {
         );
       }
     }
-    await exigirMotoDisponible(bd, j.id, f.moto_id);
+    const motoId = marca.moto_id ?? f.moto_id;
+    if (!motoId) {
+      throw new ErrorNegocio(422, 'MOTO_REQUERIDA', 'Elija la moto con la que sale', [
+        { campo: 'moto_id', mensaje: 'Elija una moto disponible' },
+      ]);
+    }
+    await exigirMotoDisponible(bd, j.id, motoId);
     const motoristaId = await quienAtiende(bd, usuario, f, marca.motorista_id);
+    const motoristaMenorId = await acompananteDelMenor(bd, f, marca.motorista_menor_id);
     const { hora, origen } = horaDeMarca(marca.hora_origen, marca.salida_en, Date.now(), reloj);
 
     const hecho = await bd
@@ -160,7 +168,9 @@ export class TiempoService {
         estado: 'en_agua',
         salida_en: hora,
         salida_origen: origen,
+        moto_id: motoId,
         motorista_id: motoristaId,
+        motorista_menor_id: motoristaMenorId,
         version: eb('version', '+', 1),
         actualizado_por: usuario.id,
       }))
@@ -172,11 +182,12 @@ export class TiempoService {
       .updateTable('jornada_moto')
       .set({ estado: 'en_agua' })
       .where('jornada_id', '=', j.id)
-      .where('moto_id', '=', f.moto_id)
+      .where('moto_id', '=', motoId)
       .execute();
     await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
-    await this.eventos.moto(j.id, f.moto_id);
+    await this.eventos.moto(j.id, motoId);
+    if (f.moto_id !== motoId) await this.eventos.moto(j.id, f.moto_id);
     return this.lectura.obtener(id);
   }
 
@@ -192,7 +203,7 @@ export class TiempoService {
     const f = await this.lectura.fila(id);
     exigirAlcance(usuario, alcance, await propiedadEnPlaya(bd, usuario, f));
     exigirVersion(f, marca.version);
-    if (f.estado !== 'en_agua' || !f.salida_en)
+    if (f.estado !== 'en_agua' || !f.salida_en || !f.moto_id)
       throw ESTADO_INVALIDO('El servicio no está en el agua');
     const j = await jornadaPorId(bd, f.jornada_id);
     exigirAbierta(j);
@@ -237,7 +248,7 @@ export class TiempoService {
   }
 
   /**
-   * Define o corrige quién atendió un alquiler. Con la bolsa común no cambia el pago de nadie: queda como
+   * Define o corrige quién atendió un alquiler o acompañó al menor. Con la bolsa común no cambia el pago de nadie: queda como
    * constancia de quién respondía por la moto, y el cambio queda en la auditoría.
    */
   async cambiarMotorista(
@@ -254,10 +265,12 @@ export class TiempoService {
     const j = await jornadaPorId(bd, f.jornada_id);
     exigirAbierta(j);
     if (c.motorista_id) await exigirEnTurno(bd, j.id, c.motorista_id);
+    const motoristaMenorId = await acompananteDelMenor(bd, f, c.motorista_menor_id);
     const hecho = await bd
       .updateTable('servicio')
       .set((eb) => ({
-        motorista_id: c.motorista_id,
+        motorista_id: c.motorista_id === undefined ? f.motorista_id : c.motorista_id,
+        motorista_menor_id: motoristaMenorId,
         version: eb('version', '+', 1),
         actualizado_por: usuario.id,
       }))
@@ -320,18 +333,20 @@ export class TiempoService {
       .where('version', '=', c.version)
       .executeTakeFirst();
     if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
-    const actualizado = await this.lectura.obtener(id);
-    if (centavos(actualizado.saldo) < 0n) {
+    const actualizado = await this.lectura.fila(id);
+    // El saldo a favor es solo del alquiler: el dron no cambia con las horas.
+    const saldo = saldoAlquiler(actualizado);
+    if (centavos(saldo) < 0n) {
       await novedadDevolucion(bd, {
         jornadaId: j.id,
         motoId: f.moto_id,
         servicioId: id,
         usuarioId: usuario.id,
-        descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', actualizado.saldo))} tras corrección de horas`,
+        descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', saldo))} tras corrección de horas`,
       });
     }
     await this.cambios.registrar(j.id);
     await this.eventos.servicio(id);
-    return actualizado;
+    return armarServicio(actualizado);
   }
 }

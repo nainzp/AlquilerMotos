@@ -8,6 +8,7 @@ import type {
   FirmaCierre,
   PuntoVerificacion,
   ResumenFinalLiquidacion,
+  UsoMoto,
   VerificacionCierre,
 } from '@malibu/contratos';
 import { Decimal, aTexto, huella } from '@malibu/dominio';
@@ -18,6 +19,7 @@ import type { UsuarioSesion } from '../../comun/sesion.js';
 import { arqueoCompleto, hayDescuadre, leerCaja, serviciosConSaldo } from '../caja/lectura-caja.js';
 import { toleranciaDe } from '../caja/caja.service.js';
 import { type JornadaVigente, jornadaPorId } from '../jornadas/jornada-actual.js';
+import { usoDeMotos } from '../jornadas/uso-motos.js';
 import {
   type Calculo,
   CargadorLiquidacion,
@@ -62,6 +64,7 @@ export interface Situacion {
   bloqueantes: PuntoVerificacion[];
   advertencias: PuntoVerificacion[];
   dispositivos: VerificacionCierre['dispositivos'];
+  uso: UsoMoto[];
 }
 
 const RESUMEN_VACIO: ResumenFinalLiquidacion = {
@@ -122,11 +125,17 @@ export class VerificacionService {
     // Servicios sin finalizar.
     const activos = await bd
       .selectFrom('servicio as s')
-      .innerJoin('moto as m', 'm.id', 's.moto_id')
-      .select(['m.nombre', 's.estado'])
+      .leftJoin('moto as m', 'm.id', 's.moto_id')
+      .select([
+        // Quien espera en la fila no tiene moto: se nombra por el cliente.
+        sql<string>`coalesce(m.nombre::text, 'En fila: ' || coalesce(s.cliente_nombre, 'sin nombre'))`.as(
+          'nombre',
+        ),
+        's.estado',
+      ])
       .where('s.jornada_id', '=', jornadaId)
       .where('s.estado', 'in', ['vendido', 'pagado', 'en_agua'])
-      .orderBy('m.nombre')
+      .orderBy('nombre')
       .execute();
     for (const estado of ['en_agua', 'pagado', 'vendido'] as const) {
       const motos = activos.filter((a) => a.estado === estado).map((a) => a.nombre);
@@ -202,6 +211,22 @@ export class VerificacionService {
         '/admin/gasolina',
         1,
       );
+    }
+    // Horómetro del cierre, con su foto, de cada moto que lo tiene de la apertura.
+    const uso = await usoDeMotos(bd, jornadaId);
+    if (base.snapshot.parametros['horometro.obligatorio']) {
+      const sinFinal = uso
+        .filter((m) => m.horometro_inicial !== null && m.horometro_final === null)
+        .map((m) => m.moto.nombre);
+      if (sinFinal.length > 0) {
+        punto(
+          bloqueantes,
+          'HOROMETRO_PENDIENTE',
+          `Falta el horómetro del cierre, con foto, de: ${sinFinal.join(', ')}`,
+          sinFinal,
+          '/admin/operacion',
+        );
+      }
     }
     // Dispositivos de la jornada con operaciones sin sincronizar (RF-063). Bloquean hasta que lleguen o el
     // jefe de playa los confirme (RF-042); la confirmación cubre el número de pendientes que aceptó.
@@ -326,7 +351,8 @@ export class VerificacionService {
         );
       }
     }
-    // Dron prometido en los contratos frente a lo registrado: el contrato solo lo anota, no lo cobra.
+    // Dron de los contratos frente a lo registrado: se registra solo al vender, salvo que el operador cobre por
+    // su cuenta o que alguien haya anulado el registro.
     const dron = await bd
       .selectNoFrom([
         sql<string>`(SELECT coalesce(sum(c.valor_dron), 0)::text FROM alquiler.contrato c
@@ -344,6 +370,25 @@ export class VerificacionService {
         [],
         '/admin/dron',
         1,
+      );
+    }
+    const sinAcompanante = await bd
+      .selectFrom('servicio as s')
+      .leftJoin('moto as m', 'm.id', 's.moto_id')
+      .select(sql<string>`coalesce(m.nombre::text, 'En fila')`.as('nombre'))
+      .where('s.jornada_id', '=', jornadaId)
+      .where('s.estado', '<>', 'anulado')
+      .where('s.con_menor', '=', true)
+      .where('s.motorista_menor_id', 'is', null)
+      .execute();
+    if (sinAcompanante.length > 0) {
+      const motos = sinAcompanante.map((s) => s.nombre);
+      punto(
+        advertencias,
+        'MENOR_SIN_MOTORISTA',
+        `Falta indicar qué motorista acompañó al menor de edad en: ${motos.join(', ')}`,
+        motos,
+        '/admin/servicios',
       );
     }
     const corregidas = await bd
@@ -389,6 +434,7 @@ export class VerificacionService {
       bloqueantes,
       advertencias,
       dispositivos,
+      uso,
     };
   }
 

@@ -27,6 +27,13 @@ export interface ParametrosJornada {
     'liquidacion.base_negativa': 'cargo_dueno';
     'caja.tolerancia': string;
     'alerta.minutos_previos': number;
+    'alerta.repetir_minutos'?: number;
+    /**
+     * Almuerzo por cada motorista del día, repartido entre las motos con servicios. Con 0, o en las jornadas
+     * abiertas antes del 27-dic-2026, el almuerzo es el que se anote como gasto de cada moto.
+     */
+    'almuerzo.valor_motorista'?: string;
+    'horometro.obligatorio'?: boolean;
     'salida.permite_sin_pago': boolean;
     'dueno.ve_preliminar': boolean;
     'reapertura.dias_maximos': number;

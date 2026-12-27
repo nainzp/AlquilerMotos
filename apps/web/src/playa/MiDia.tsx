@@ -157,7 +157,7 @@ function ListaServicios({ servicios, vacio }: { servicios: ServicioMiDia[]; vaci
       {servicios.map((s) => (
         <li key={s.id} className="flex items-center justify-between gap-2 p-3 text-sm">
           <span>
-            <span className="font-medium">{s.moto.nombre}</span>
+            <span className="font-medium">{s.moto?.nombre ?? 'En la fila'}</span>
             <span className="text-slate-500">
               {' '}
               · {s.minutos} min{s.salida_en ? ` · ${formatearHora(s.salida_en)}` : ''}

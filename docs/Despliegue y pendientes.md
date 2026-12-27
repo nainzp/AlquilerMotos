@@ -23,9 +23,13 @@ contratar.
 | C-11 | Contrato: ¿la numeración empieza en 1 o sigue la del papel (va por el 2471)? | Uso real del contrato |
 | C-12 | Datáfono: ¿el 8 % queda para pagar la comisión del banco? Hoy no entra en el reparto: ni empresa, ni dueño, ni motorista. ¿Se aplica también al dron? (hoy sí). | No |
 | C-13 | La foto muestra la moto CHLOE, que no está en la flota de la planilla. ¿Se agrega y de quién es? | Carga inicial |
-| C-14 | ¿Qué son «Acompañamiento» y «30 video», anotados a mano en el contrato? ¿Se cobran aparte? | No |
+| C-14 | ¿Qué son «Acompañamiento» y «30 video», anotados a mano en el contrato? ¿Se cobran aparte? El sistema ya anota el motorista que acompaña a un menor (27-dic-2026), sin cobrarlo. | No |
 | C-15 | Bolsa de comisiones: ¿quien trabaja medio día o llega tarde recibe la misma parte que los demás? Hoy sí: cuentan todos los de la lista del día. | No |
 | C-16 | ¿Se puede sacar de la lista del día a un motorista que ya atendió un alquiler (por ejemplo, si se va)? Hoy no: sigue contando en el reparto. | No |
+| C-17 | Almuerzos: ¿el valor por motorista es $15.000? ¿Se reparte por igual entre las motos que salieron (hoy sí) o según lo que vendió cada una? | Primera liquidación real |
+| C-18 | Reservas: si el que sigue no está listo, ¿pierde el turno o lo conserva? Hoy lo conserva, y quien atiende puede dar la salida a otro. | No |
+| C-19 | ¿El motorista que acompaña a un menor recibe algo adicional? Hoy no: solo queda anotado. | No |
+| C-20 | Horómetro: si el recorrido no coincide con los minutos cobrados, ¿qué diferencia se acepta y qué se hace? Hoy solo se muestra. | No |
 
 ### Para el desarrollador
 

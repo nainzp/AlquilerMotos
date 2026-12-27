@@ -59,7 +59,9 @@ export class EventosOperacion {
     });
   }
 
-  async moto(jornadaId: string, motoId: string): Promise<void> {
+  /** Sin moto (un alquiler en la fila) no hay nada que avisar. */
+  async moto(jornadaId: string, motoId: string | null): Promise<void> {
+    if (!motoId) return;
     const [m] = await motosDeJornada(this.unidad.bd, jornadaId, motoId);
     if (!m) return;
     const carga: Carga<EventoMotoEstado> = {
@@ -70,6 +72,7 @@ export class EventosOperacion {
       motorista: m.motorista,
       observacion: m.observacion,
       servicio_actual_id: m.servicio_actual_id,
+      horometro: m.horometro,
     };
     this.unidad.alConfirmar(() => this.tiempoReal.emitir('moto.estado', carga, { jornadaId }));
   }

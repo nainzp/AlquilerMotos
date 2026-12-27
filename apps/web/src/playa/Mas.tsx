@@ -21,6 +21,7 @@ import { ModalConfirmacion } from '../comun/componentes/ModalConfirmacion.js';
 import { altoContrasteGuardado, aplicarAltoContraste, useEnLinea } from '../comun/conexion.js';
 import { nombreEmpresa, useEmpresa } from '../comun/empresa.js';
 import { fijarSilencio, sonidoSilenciado, VERSION_APP } from '../comun/preferencias.js';
+import { avisar } from '../comun/sonido.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
 import { pinSinConexion } from '../offline/offline.js';
 import { useCola } from '../offline/SincronizacionPlaya.js';
@@ -237,6 +238,17 @@ export default function Mas() {
           fijarSilencio(v);
         }}
       />
+      <button
+        type="button"
+        onClick={() => avisar('vencido', true)}
+        className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700"
+      >
+        <Icono nombre="volume_up" />
+        Probar el sonido de la alerta
+      </button>
+      <p className="px-1 text-xs text-slate-500">
+        El volumen lo pone el celular: súbalo al máximo y quite el modo silencio o vibración.
+      </p>
       <AvisosPush />
       <Link
         to="/playa/sincronizacion"

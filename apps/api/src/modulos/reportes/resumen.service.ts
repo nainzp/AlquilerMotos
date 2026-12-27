@@ -12,6 +12,7 @@ import { CONFIG, type Configuracion } from '../../config.js';
 import { EmpresaService } from '../empresa/empresa.service.js';
 import { GENERADOR_PDF, type GeneradorPdf } from '../../infra/pdf.js';
 import { CajaService } from '../caja/caja.service.js';
+import { usoDeMotos } from '../jornadas/uso-motos.js';
 import { LiquidacionService } from '../liquidacion/liquidacion.service.js';
 import { ServiciosLectura } from '../servicios/lectura.service.js';
 import {
@@ -116,6 +117,7 @@ export class ResumenService {
       hojas: [
         this.hojaMotos(l),
         await this.hojaServicios(l.jornada.id),
+        await this.hojaUso(l.jornada.id),
         await this.hojaPagos(l.jornada.id),
         await this.hojaGastos(l.jornada.id),
         await this.hojaNovedades(l.jornada.id),
@@ -167,6 +169,7 @@ export class ResumenService {
         { titulo: 'Plan' },
         { titulo: 'Salida', tipo: 'instante', ancho: 17 },
         { titulo: 'Llegada', tipo: 'instante', ancho: 17 },
+        { titulo: 'En el agua (min)', tipo: 'numero', sumar: true },
         { titulo: 'Contratados', tipo: 'numero', sumar: true },
         { titulo: 'Exceso', tipo: 'numero', sumar: true },
         { titulo: 'Valor plan', tipo: 'monto', sumar: true },
@@ -174,15 +177,17 @@ export class ResumenService {
         { titulo: 'Valor exceso', tipo: 'monto', sumar: true },
         { titulo: 'Ajuste', tipo: 'monto', sumar: true },
         { titulo: 'Total', tipo: 'monto', sumar: true },
+        { titulo: 'Dron', tipo: 'monto', sumar: true },
         { titulo: 'Pagado', tipo: 'monto', sumar: true },
         { titulo: 'Estado' },
       ],
       filas: vigentes.map((s) => [
-        s.moto.nombre,
+        s.moto?.nombre ?? 'En fila',
         s.motorista?.nombre ?? '',
         s.plan.nombre,
         s.salida_en,
         s.llegada_en,
+        s.minutos_reales,
         s.minutos_contratados,
         s.minutos_exceso,
         s.valor_plan,
@@ -190,6 +195,7 @@ export class ResumenService {
         s.valor_exceso,
         s.valor_ajuste,
         s.valor_total,
+        s.dron?.valor ?? null,
         s.pagado,
         ESTADO_SERVICIO[s.estado] ?? s.estado,
       ]),
@@ -201,6 +207,32 @@ export class ResumenService {
                 : `No incluye ${anulados} servicios anulados.`,
           }
         : {}),
+    };
+  }
+
+  /** Tiempo de uso y horómetro de cada moto. */
+  private async hojaUso(jornadaId: string): Promise<Hoja> {
+    const uso = await usoDeMotos(this.unidad.bd, jornadaId);
+    return {
+      nombre: 'Uso por moto',
+      columnas: [
+        { titulo: 'Moto', ancho: 20 },
+        { titulo: 'Servicios', tipo: 'numero', sumar: true },
+        { titulo: 'En el agua (min)', tipo: 'numero', sumar: true },
+        { titulo: 'Cobrados (min)', tipo: 'numero', sumar: true },
+        { titulo: 'Horómetro inicial', tipo: 'decimal' },
+        { titulo: 'Horómetro final', tipo: 'decimal' },
+        { titulo: 'Horómetro (min)', tipo: 'numero', sumar: true },
+      ],
+      filas: uso.map((m) => [
+        m.moto.nombre,
+        m.servicios,
+        m.minutos_uso,
+        m.minutos_cobrados,
+        m.horometro_inicial,
+        m.horometro_final,
+        m.minutos_horometro,
+      ]),
     };
   }
 

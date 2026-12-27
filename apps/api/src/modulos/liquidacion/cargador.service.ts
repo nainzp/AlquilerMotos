@@ -32,7 +32,8 @@ export interface MotoLiquidada {
 
 export interface ServicioLeido {
   id: string;
-  motoId: string;
+  /** `null` mientras espera en la fila. */
+  motoId: string | null;
   motoristaId: string | null;
   vendedorId: string | null;
   minutos: number;
@@ -66,6 +67,8 @@ export interface DatosJornada {
   motoristas: Map<string, MotoristaRegistrado>;
   precio: { fijo: string; real: string; origen: OrigenPrecioReal };
   tanqueosPendientes: number;
+  /** Hay gastos de almuerzo anotados a mano. */
+  almuerzosAnotados: boolean;
   /** Entrada del motor con todos los ahorros registrados. */
   entrada: EntradaJornada;
 }
@@ -104,7 +107,7 @@ export class CargadorLiquidacion {
     if (!snapshot.success) throw SIN_SNAPSHOT();
     const parametros = snapshot.data as unknown as ParametrosJornada;
 
-    const [servicios, asignadas, tanqueos, gastos, drones, motoristas] = await Promise.all([
+    const [todos, asignadas, tanqueos, gastos, drones, motoristas] = await Promise.all([
       bd
         .selectFrom('servicio')
         .select([
@@ -166,6 +169,10 @@ export class CargadorLiquidacion {
         .execute(),
     ]);
 
+    // Los que esperan en la fila todavía no son de ninguna moto: entran al marcar la salida.
+    const servicios = todos.filter(
+      (s): s is (typeof todos)[number] & { moto_id: string } => s.moto_id !== null,
+    );
     const idsMotos = new Set<string>([
       ...asignadas.map((a) => a.moto_id),
       ...servicios.map((s) => s.moto_id),
@@ -185,7 +192,7 @@ export class CargadorLiquidacion {
 
     const idsEmpleados = new Set<string>(
       [
-        ...servicios.flatMap((s) => [s.motorista_id, s.vendedor_id]),
+        ...todos.flatMap((s) => [s.motorista_id, s.vendedor_id]),
         ...motoristas.map((m) => m.empleado_id),
         j.planillero_id,
       ].filter((id): id is string => !!id),
@@ -271,7 +278,7 @@ export class CargadorLiquidacion {
         duenoNombre: m.dueno_nombre,
       })),
       empleados: new Map(empleados.map((e) => [e.id, e.nombre_completo])),
-      servicios: servicios.map((s) => ({
+      servicios: todos.map((s) => ({
         id: s.id,
         motoId: s.moto_id,
         motoristaId: s.motorista_id,
@@ -284,6 +291,7 @@ export class CargadorLiquidacion {
       enBolsa: parametros.parametros['motorista.reparto'] === 'partes_iguales',
       motoristas: registrados,
       precio,
+      almuerzosAnotados: gastos.some((g) => g.columna_liquidacion === 'almuerzo'),
       tanqueosPendientes: tanqueos.reduce((t, x) => t + Number(x.pendientes), 0),
       entrada,
     };

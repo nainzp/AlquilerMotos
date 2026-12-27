@@ -1,6 +1,7 @@
 // T091 · Venta, consultas y cambios antes de la salida (RF-010, RF-011, RF-015, RF-016).
 import { Inject, Injectable } from '@nestjs/common';
 import { valorContratado } from '@malibu/dominio';
+import { llevaMenor } from '@malibu/contratos';
 import type {
   AmpliacionServicio,
   ServicioCambios,
@@ -22,7 +23,7 @@ import {
   type JornadaVigente,
 } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from './eventos.service.js';
-import { ServiciosLectura, restar } from './lectura.service.js';
+import { ServiciosLectura, restar, saldoDron } from './lectura.service.js';
 import {
   centavos,
   dispositivoRegistrado,
@@ -34,6 +35,7 @@ import {
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
 import { clienteDelContrato, crearContrato } from '../contrato/crear-contrato.js';
+import { registrarDronDelAlquiler } from '../dron/dron-alquiler.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Valores contratados con el plan y los parámetros congelados en el snapshot de la jornada (RN-01). */
@@ -67,7 +69,7 @@ export async function novedadDevolucion(
   bd: UnidadDeTrabajo['bd'],
   d: {
     jornadaId: string;
-    motoId: string;
+    motoId: string | null;
     servicioId: string;
     usuarioId: string;
     descripcion: string;
@@ -132,11 +134,13 @@ export class ServiciosService {
 
     const j = await jornadaActual(bd, fechaLocal(this.config.TZ_NEGOCIO));
     exigirAbierta(j);
-    const jm = await exigirMotoDisponible(bd, j.id, e.moto_id);
+    // La moto se elige al salir (27-dic-2026); la aceptan aún las ventas que ya estaban en cola en un celular.
+    if (e.moto_id) await exigirMotoDisponible(bd, j.id, e.moto_id);
     const c = calcularContratado(j, e.plan_tarifa_id, e.minutos_adicionales);
-    // Se define al salir la moto. El de `jornada_moto` solo existe en jornadas anteriores a la rotación.
-    const motoristaId = e.motorista_id ?? jm.motorista_id;
     if (e.motorista_id) await exigirEnTurno(bd, j.id, e.motorista_id);
+    const conMenor = !!e.contrato && llevaMenor(e.contrato.acompanantes);
+    const motoristaMenorId = conMenor ? (e.contrato?.motorista_menor_id ?? null) : null;
+    if (motoristaMenorId) await exigirEnTurno(bd, j.id, motoristaMenorId);
     let vendedorId: string | null = e.vendedor_id ?? null;
     if (usuario.rol === 'vendedor') vendedorId = usuario.empleadoId;
     else if (vendedorId) {
@@ -173,14 +177,17 @@ export class ServiciosService {
       .values({
         id: e.id,
         jornada_id: j.id,
-        moto_id: e.moto_id,
+        moto_id: e.moto_id ?? null,
+        es_reserva: e.es_reserva,
+        con_menor: conMenor,
+        motorista_menor_id: motoristaMenorId,
         plan_tarifa_id: c.plan.id,
         minutos_adicionales: e.minutos_adicionales,
         minutos_contratados: c.minutosContratados,
         valor_plan: c.valorPlan,
         valor_minuto: c.minuto,
         valor_adicional: c.valorAdicional,
-        motorista_id: motoristaId,
+        motorista_id: e.motorista_id ?? null,
         vendedor_id: vendedorId,
         ...cliente,
         dispositivo_id: dispositivo,
@@ -192,16 +199,23 @@ export class ServiciosService {
       await crearContrato(bd, e.contrato, {
         servicioId: e.id,
         jornadaId: j.id,
-        motoId: e.moto_id,
+        motoId: e.moto_id ?? null,
         minutos: c.minutosContratados,
         valor: c.valorContratado,
         usuarioId: usuario.id,
         dispositivoId: dispositivo,
       });
+      if (e.contrato.usa_dron) {
+        await registrarDronDelAlquiler(bd, j, {
+          servicioId: e.id,
+          valor: e.contrato.valor_dron,
+          usuarioId: usuario.id,
+        });
+      }
     }
     await this.cambios.registrar(j.id);
     await this.eventos.servicio(e.id, true);
-    await this.eventos.moto(j.id, e.moto_id);
+    await this.eventos.moto(j.id, e.moto_id ?? null);
     return { servicio: await this.lectura.obtener(e.id), creado: true };
   }
 
@@ -276,7 +290,7 @@ export class ServiciosService {
     const j = await jornadaPorId(bd, f.jornada_id);
     exigirAbierta(j);
     const motoId = c.moto_id ?? f.moto_id;
-    if (motoId !== f.moto_id) await exigirMotoDisponible(bd, j.id, motoId);
+    if (motoId && motoId !== f.moto_id) await exigirMotoDisponible(bd, j.id, motoId);
     const motoristaId = c.motorista_id ?? f.motorista_id;
     if (c.motorista_id) await exigirEnTurno(bd, j.id, c.motorista_id);
     const r = calcularContratado(
@@ -290,7 +304,8 @@ export class ServiciosService {
       restar('0.00', f.valor_ajuste),
     );
     const saldo = restar(total, f.pagado);
-    const estado = centavos(saldo) > 0n ? 'vendido' : 'pagado';
+    const estado =
+      centavos(saldo) > 0n || centavos(saldoDron(f)) > 0n ? ('vendido' as const) : 'pagado';
 
     const hecho = await bd
       .updateTable('servicio')

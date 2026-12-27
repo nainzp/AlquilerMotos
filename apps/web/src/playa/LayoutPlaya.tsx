@@ -10,6 +10,8 @@ import { useEnLinea } from '../comun/conexion.js';
 import { LogoEmpresa, nombreEmpresa, useEmpresa } from '../comun/empresa.js';
 import { cercaDelLimite } from '../offline/cola.js';
 import { useCola } from '../offline/SincronizacionPlaya.js';
+import { useAlertas } from './hooks/useAlertas.js';
+import { useJornada } from './hooks/useJornada.js';
 
 export const PESTANAS_PLAYA = [
   { etiqueta: 'Playa', icono: 'beach_access', ruta: '/playa', fin: true },
@@ -18,6 +20,12 @@ export const PESTANAS_PLAYA = [
   { etiqueta: 'Mi día', icono: 'today', ruta: '/playa/mi-dia', fin: false },
   { etiqueta: 'Más', icono: 'more_horiz', ruta: '/playa/mas', fin: false },
 ] as const;
+
+/** Los avisos del cronómetro suenan en cualquier pantalla de la playa, no solo en M-02. */
+function VigilarTiempos() {
+  useAlertas(useJornada().data);
+  return null;
+}
 
 export function LayoutPlaya({ children }: { children: ReactNode }) {
   const enLinea = useEnLinea();
@@ -37,6 +45,7 @@ export function LayoutPlaya({ children }: { children: ReactNode }) {
     'flex min-h-tactil flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium';
   return (
     <div className="flex min-h-dvh flex-col">
+      <VigilarTiempos />
       <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur">
         <LogoEmpresa empresa={empresa} tamano="sm" />
         <span className="flex-1 truncate text-sm font-semibold text-slate-900">

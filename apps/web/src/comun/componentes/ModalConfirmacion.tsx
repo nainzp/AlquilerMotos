@@ -15,6 +15,8 @@ export interface PropsModalConfirmacion {
   /** Rótulo del campo de texto («Motivo», «Comentario»). */
   etiquetaMotivo?: string;
   cargando?: boolean;
+  /** Falta algo en los campos propios de la acción. */
+  deshabilitado?: boolean;
   /** Campos propios de la acción, entre el resumen y los botones. */
   children?: ReactNode;
   alConfirmar: (motivo: string | null) => void;
@@ -33,6 +35,7 @@ export function ModalConfirmacion({
   motivoMinimo = MOTIVO_MINIMO,
   etiquetaMotivo = 'Motivo',
   cargando,
+  deshabilitado = false,
   children,
   alConfirmar,
   alCancelar,
@@ -87,7 +90,7 @@ export function ModalConfirmacion({
           </Boton>
           <Boton
             variante={variante}
-            disabled={!motivoValido}
+            disabled={!motivoValido || deshabilitado}
             cargando={cargando}
             onClick={() => alConfirmar(pedirMotivo ? motivo.trim() : null)}
           >

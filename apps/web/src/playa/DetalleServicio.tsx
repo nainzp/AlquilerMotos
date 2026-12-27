@@ -18,9 +18,12 @@ import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { ContratoServicio } from '../comun/contrato/ContratoServicio.js';
 import { AmpliarTiempo } from './componentes/AmpliarTiempo.js';
 import { ModalMarca } from './componentes/ModalMarca.js';
+import { EditarAcompanantes } from './componentes/EditarAcompanantes.js';
 import { QuienAtiende } from './componentes/QuienAtiende.js';
 import { useCronometro } from './hooks/useCronometro.js';
 import { AvisoPendiente, SoloConSenal } from './componentes/SinConexion.js';
+import { RetirarDeLaFila, retirable } from './componentes/RetirarDeLaFila.js';
+import { nombreServicio, totalDe } from './fila.js';
 import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
 import { useMarcas } from './hooks/useMarcas.js';
 import { useServicio } from './hooks/useServicio.js';
@@ -153,6 +156,8 @@ export default function DetalleServicio() {
   const marcas = useMarcas();
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [ampliando, setAmpliando] = useState(false);
+  const [acompanantes, setAcompanantes] = useState(false);
+  const [retirando, setRetirando] = useState(false);
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const crono = useCronometro(
     s?.estado === 'en_agua' ? s.salida_en : null,
@@ -163,6 +168,7 @@ export default function DetalleServicio() {
   if (cargando) return <EsqueletoTarjetas cantidad={2} />;
   if (!s) return <EstadoVacio icono="search_off" titulo="Servicio no encontrado" />;
   const accion = accionDe(s);
+  const enEspera = s.moto === null && s.estado !== 'anulado';
   const fecha = estado?.jornada.id === s.jornada_id ? estado.jornada.fecha : null;
 
   const ampliable =
@@ -171,8 +177,10 @@ export default function DetalleServicio() {
   return (
     <div className="space-y-4 pb-8">
       <header className="flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold">{s.moto.nombre}</h1>
-        <span className="text-sm text-slate-500">{ESTADO[s.estado]}</span>
+        <h1 className="text-lg font-semibold">{nombreServicio(s)}</h1>
+        <span className="text-sm text-slate-500">
+          {enEspera ? `En la fila · ${ESTADO[s.estado]}` : ESTADO[s.estado]}
+        </span>
       </header>
       {pendiente ? <AvisoPendiente /> : null}
 
@@ -214,7 +222,13 @@ export default function DetalleServicio() {
           rotulo="Exceso"
           valor={`${s.minutos_exceso} min · ${formatearMonto(s.valor_exceso)}`}
         />
-        <Dato rotulo="Valor total" valor={formatearMonto(s.valor_total)} />
+        {s.dron ? (
+          <>
+            <Dato rotulo="Alquiler" valor={formatearMonto(s.valor_total)} />
+            <Dato rotulo="Dron" valor={formatearMonto(s.dron.valor)} />
+          </>
+        ) : null}
+        <Dato rotulo="Valor total" valor={formatearMonto(totalDe(s))} />
         <Dato rotulo="Pagado" valor={formatearMonto(s.pagado)} />
         <Dato rotulo="Saldo" valor={formatearMonto(s.saldo)} />
       </dl>
@@ -228,7 +242,21 @@ export default function DetalleServicio() {
       {s.contrato_numero !== null && tienePermiso('M07', 'C') ? (
         <section className="superficie p-4" aria-label="Contrato">
           {enLinea ? (
-            <ContratoServicio servicioId={s.id} version={s.version} tactil />
+            <>
+              <ContratoServicio servicioId={s.id} version={s.version} tactil />
+              {ampliable ? (
+                <Boton
+                  tactil
+                  variante="secundario"
+                  icono="person_add"
+                  className="mt-2 w-full"
+                  disabled={pendiente}
+                  onClick={() => setAcompanantes(true)}
+                >
+                  Cambiar acompañantes
+                </Boton>
+              ) : null}
+            </>
           ) : (
             <p className="text-sm text-slate-600">
               Contrato N.º {s.contrato_numero}. Para verlo se necesita señal.
@@ -267,6 +295,20 @@ export default function DetalleServicio() {
             {TEXTO_ACCION.cobrar}
           </Boton>
         ) : null}
+        {retirable(s) && ampliable ? (
+          <>
+            <Boton
+              tactil
+              variante="secundario"
+              icono="close"
+              disabled={!enLinea || pendiente}
+              onClick={() => setRetirando(true)}
+            >
+              Retirar de la fila
+            </Boton>
+            <SoloConSenal accion="Retirar de la fila" />
+          </>
+        ) : null}
         {tienePermiso('M12', 'C') && s.estado !== 'anulado' ? (
           <Boton
             tactil
@@ -302,6 +344,16 @@ export default function DetalleServicio() {
           servicio={s}
           snapshot={estado.snapshot}
           alCerrar={() => setAmpliando(false)}
+        />
+      ) : null}
+      {acompanantes && ampliable ? (
+        <EditarAcompanantes servicio={s} alCerrar={() => setAcompanantes(false)} />
+      ) : null}
+      {retirando ? (
+        <RetirarDeLaFila
+          servicio={s}
+          alCerrar={() => setRetirando(false)}
+          alRetirar={() => navegar('/playa', { replace: true })}
         />
       ) : null}
       {corrigiendo && fecha ? (

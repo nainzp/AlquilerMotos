@@ -4,8 +4,10 @@ import type { MotoJornada, ServicioRespuesta } from '@malibu/contratos';
 import { Boton } from '../../comun/componentes/Boton.js';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { type EstadoInsignia, Insignia } from '../../comun/componentes/Insignia.js';
-import { formatearCronometro, formatearMonto } from '../../comun/formato.js';
+import { formatearCronometro, formatearHora, formatearMonto } from '../../comun/formato.js';
+import { duracion, type UsoDeMoto } from '../fila.js';
 import { useCronometro } from '../hooks/useCronometro.js';
+import { InsigniaDron, InsigniaMenor } from './Distintivos.js';
 import { IconoPendiente } from './SinConexion.js';
 import { type AccionTarjeta, accionDe, TEXTO_ACCION, type TonoCronometro } from '../logica.js';
 
@@ -34,6 +36,7 @@ export function TarjetaMoto({
   alAbrir,
   acciones = () => true,
   pendiente = false,
+  uso,
 }: {
   moto: MotoJornada;
   servicio: ServicioRespuesta | null;
@@ -44,6 +47,8 @@ export function TarjetaMoto({
   acciones?: (accion: Exclude<AccionTarjeta, null>) => boolean;
   /** Su servicio tiene operaciones sin sincronizar (T152). */
   pendiente?: boolean;
+  /** Lo que lleva hoy la moto en el agua. */
+  uso?: UsoDeMoto;
 }) {
   const enAgua = servicio?.estado === 'en_agua' ? servicio : null;
   const crono = useCronometro(
@@ -52,10 +57,9 @@ export function TarjetaMoto({
     minutosPrevios,
   );
   const accion = accionDe(servicio);
-  // Las motos no tienen motorista fijo: solo se muestra quién atiende el alquiler en curso. El motorista no
-  // recibe los alquileres de los demás, pero sí quién ocupa la moto.
-  const ocupada = servicio !== null || moto.servicio_actual_id !== null;
+  // Las motos no tienen motorista fijo: solo se muestra si alguien tomó el alquiler en curso.
   const atiende = servicio ? servicio.motorista : moto.motorista;
+  const salida = servicio?.salida_en ?? null;
   const insignia = insigniaDe(moto, crono?.tono ?? null);
   const tonoTexto =
     crono?.tono === 'vencido'
@@ -79,6 +83,12 @@ export function TarjetaMoto({
         </div>
         <Insignia {...insignia} />
       </header>
+      {servicio && (servicio.dron || servicio.con_menor) ? (
+        <p className="flex flex-wrap gap-1">
+          <InsigniaDron servicio={servicio} />
+          <InsigniaMenor servicio={servicio} />
+        </p>
+      ) : null}
 
       {crono && enAgua ? (
         <button type="button" className="text-left" onClick={() => alAbrir(enAgua)}>
@@ -127,11 +137,27 @@ export function TarjetaMoto({
           <dt className="sr-only">Gasolina inicial</dt>
           <dd className="cifra">{moto.gasolina_inicial_pct} %</dd>
         </div>
-        {ocupada ? (
+        {salida ? (
+          <div className="flex items-center gap-1">
+            <Icono nombre="directions_boat" className="!text-base" />
+            <dt>Salió</dt>
+            <dd className="cifra font-semibold">{formatearHora(salida)}</dd>
+          </div>
+        ) : null}
+        {uso && uso.salidas > 0 ? (
+          <div className="flex items-center gap-1">
+            <Icono nombre="timer" className="!text-base" />
+            <dt>Uso de hoy</dt>
+            <dd className="cifra">
+              {duracion(uso.minutos)} · {uso.salidas} {uso.salidas === 1 ? 'salida' : 'salidas'}
+            </dd>
+          </div>
+        ) : null}
+        {atiende ? (
           <div className="flex min-w-0 items-center gap-1">
             <Icono nombre="person" className="!text-base" />
             <dt className="sr-only">Motorista</dt>
-            <dd className="truncate">{atiende?.nombre ?? 'Por definir'}</dd>
+            <dd className="truncate">{atiende.nombre}</dd>
           </div>
         ) : null}
       </dl>

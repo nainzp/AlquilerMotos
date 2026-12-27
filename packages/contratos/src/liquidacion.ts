@@ -197,6 +197,11 @@ export const LiquidacionJornada = z.object({
   por_moto: z.array(LiquidacionMoto),
   motoristas: z.array(LiquidacionMotorista),
   bolsa: BolsaComisiones.nullable().default(null),
+  /** Almuerzos calculados por motorista; `null` si se anotan como gasto de cada moto. */
+  almuerzos: z
+    .object({ valor_motorista: Monto, motoristas: z.number().int(), total: Monto })
+    .nullable()
+    .default(null),
   fondos: FondosLiquidacion.nullable(),
   beneficiarios: z.array(LineaBeneficiario),
   resumen_final: ResumenFinalLiquidacion.nullable(),
@@ -210,7 +215,8 @@ export type LiquidacionJornada = z.infer<typeof LiquidacionJornada>;
 
 export const ServicioMiDia = z.object({
   id: Uuid,
-  moto: Referencia,
+  /** `null` mientras espera en la fila. */
+  moto: Referencia.nullable(),
   minutos: z.number().int(),
   valor_total: Monto,
   estado: z.string(),

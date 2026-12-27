@@ -51,33 +51,27 @@ export function estadoCronometro(
   };
 }
 
-/** Avisos ya dados a un servicio en este dispositivo. */
+/** Último aviso dado a un servicio en este dispositivo. */
 export interface MemoriaAviso {
-  porVencer: boolean;
-  ultimoVencido: number | null;
+  tono: 'por_vencer' | 'vencido';
+  en: number;
 }
 
-export const REPETIR_VENCIDO_MS = 60_000;
-
 /**
- * Qué aviso dar ahora: ámbar una sola vez (vibración y sonido corto); carmesí al vencer y luego cada
- * 60 s mientras siga en el agua.
+ * Qué aviso dar ahora: el primero cuando faltan `alerta.minutos_previos`, otro al vencer y, entre ellos y
+ * después, uno cada `alerta.repetir_minutos` mientras siga en el agua (igual que el servidor).
  */
 export function siguienteAviso(
-  memoria: MemoriaAviso,
+  memoria: MemoriaAviso | null,
   tono: TonoCronometro,
   ahoraMs: number,
-): { aviso: 'por_vencer' | 'vencido' | null; memoria: MemoriaAviso } {
-  if (tono === 'por_vencer' && !memoria.porVencer) {
-    return { aviso: 'por_vencer', memoria: { ...memoria, porVencer: true } };
-  }
-  if (
-    tono === 'vencido' &&
-    (memoria.ultimoVencido === null || ahoraMs - memoria.ultimoVencido >= REPETIR_VENCIDO_MS)
-  ) {
-    return { aviso: 'vencido', memoria: { porVencer: true, ultimoVencido: ahoraMs } };
-  }
-  return { aviso: null, memoria };
+  repetirMinutos: number,
+): { aviso: 'por_vencer' | 'vencido' | null; memoria: MemoriaAviso | null } {
+  // Con una ampliación el tiempo vuelve a correr y los avisos empiezan de nuevo.
+  if (tono === 'normal') return { aviso: null, memoria: null };
+  if (memoria?.tono === tono && ahoraMs - memoria.en < repetirMinutos * 60_000)
+    return { aviso: null, memoria };
+  return { aviso: tono, memoria: { tono, en: ahoraMs } };
 }
 
 // Tarjetas de M-02 ---------------------------------------------------------------------------
@@ -114,7 +108,7 @@ export function servicioDeTarjeta(
     return servicios.find((s) => s.id === moto.servicio_actual_id) ?? null;
   }
   const pendientes = servicios
-    .filter((s) => s.moto.id === moto.moto_id && s.estado === 'finalizado' && esPositivo(s.saldo))
+    .filter((s) => s.moto?.id === moto.moto_id && s.estado === 'finalizado' && esPositivo(s.saldo))
     .sort((a, b) => b.creado_en.localeCompare(a.creado_en));
   return pendientes[0] ?? null;
 }
@@ -199,16 +193,6 @@ export function rotacion(
         a.nombre.localeCompare(b.nombre, 'es'),
     )
     .map(({ ultima: _, ...t }) => t);
-}
-
-/** A quién se propone para la salida: el que ya tenga el alquiler o el primero libre. */
-export function motoristaSugerido(
-  servicio: ServicioRespuesta,
-  turnos: readonly Turno[],
-): string | null {
-  if (servicio.motorista && turnos.some((t) => t.id === servicio.motorista!.id))
-    return servicio.motorista.id;
-  return turnos.find((t) => !t.enAgua)?.id ?? null;
 }
 
 // Venta de M-04 ------------------------------------------------------------------------------

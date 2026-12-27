@@ -23,7 +23,7 @@ export default function Registrar() {
       ruta: 'gasto',
       icono: 'receipt',
       titulo: 'Gasto',
-      detalle: 'Almuerzo, otros gastos de playa e insumos',
+      detalle: 'Otros gastos de playa e insumos',
       visible: tienePermiso('M11', 'C'),
     },
     {

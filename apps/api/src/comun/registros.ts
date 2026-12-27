@@ -31,6 +31,7 @@ export async function exigirMedio(bd: Bd, id: number): Promise<MedioActivo> {
 
 type TipoAdjunto =
   | 'foto_novedad'
+  | 'foto_horometro'
   | 'recibo_tanqueo'
   | 'soporte_gasto'
   | 'comprobante_pago'

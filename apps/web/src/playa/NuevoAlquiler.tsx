@@ -1,10 +1,12 @@
-// T099 · M-04 Nuevo alquiler (RF-010): solo motos disponibles; los bloques salen del snapshot de la
+// T099 · M-04 Nuevo alquiler (RF-010): la moto se elige al marcar la salida, así que se puede vender y firmar
+// aunque todas estén ocupadas y dejar al cliente en la fila de espera; los bloques salen del snapshot de la
 // jornada (nada de tarifas en el código, principio II); minutos adicionales con +5, +15 y campo
 // numérico; total en vivo con `valorContratado` de @malibu/dominio; sugerencia del bloque de 60. Luego, el
 // contrato con los datos y las firmas: la venta y el contrato se guardan juntos.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { Decimal } from '@malibu/dominio';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -28,7 +30,8 @@ import {
   tieneFirmas,
 } from './contrato.js';
 import { useJornada } from './hooks/useJornada.js';
-import { planesDeVenta, totalVenta } from './logica.js';
+import { fila, motosLibres } from './fila.js';
+import { montoDigitado, planesDeVenta, totalVenta } from './logica.js';
 
 export default function NuevoAlquiler() {
   const { data: estado, isLoading } = useJornada();
@@ -38,7 +41,6 @@ export default function NuevoAlquiler() {
   // Mismo id en los reintentos: la API responde 200 con el servicio ya creado (idempotencia).
   const idVenta = useRef(nuevoId());
   const operar = useOperacion();
-  const [motoId, setMotoId] = useState<string | null>(null);
   const [planId, setPlanId] = useState<number | null>(null);
   const [adicionales, setAdicionales] = useState(0);
   const [cliente, setCliente] = useState({ nombre: '', telefono: '', personas: 1 });
@@ -46,13 +48,14 @@ export default function NuevoAlquiler() {
   const [paso, setPaso] = useState<'venta' | 'contrato'>('venta');
   const [intento, setIntento] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Lo que se firma es esta moto, este tiempo y este valor: si cambian, se firma otra vez.
+  // Lo que se firma es este tiempo y este valor: si cambian, se firma otra vez.
   const alCambiarVenta = () => setContrato((c) => (tieneFirmas(c) ? sinFirmas(c) : c));
 
   const planes = useMemo(() => (estado ? planesDeVenta(estado.snapshot) : []), [estado]);
   const total = estado ? totalVenta(estado.snapshot, planId, adicionales) : null;
-  const disponibles = estado?.motos.filter((m) => m.estado === 'disponible') ?? [];
-  const moto = disponibles.find((m) => m.moto_id === motoId);
+  const espera = fila(estado?.servicios ?? []);
+  // Cada turno de la fila ocupa una de las motos libres.
+  const disponibles = Math.max(0, motosLibres(estado?.motos ?? []).length - espera.length);
   const bloque60 = planes.find((p) => p.minutos === 60);
   const plantilla = estado?.contrato_plantilla ?? null;
   const conContrato = estado ? pideContrato(estado.snapshot, plantilla) : false;
@@ -67,13 +70,13 @@ export default function NuevoAlquiler() {
   };
 
   const vender = useMutation({
-    mutationFn: () =>
+    mutationFn: (reservar: boolean) =>
       operar({
         tipo: 'servicio.crear',
         entidadId: idVenta.current,
         carga: {
           id: idVenta.current,
-          moto_id: motoId,
+          es_reserva: reservar || disponibles === 0,
           plan_tarifa_id: planId,
           minutos_adicionales: adicionales,
           ...(conContrato && plantilla
@@ -85,14 +88,17 @@ export default function NuevoAlquiler() {
               }),
         },
       }),
-    onSuccess: async (r) => {
+    onSuccess: async (r, reservar) => {
+      const que = reservar
+        ? `En la fila de espera: turno ${espera.length + 1}`
+        : 'Venta registrada';
       toast(
         r.encolada ? 'info' : 'exito',
-        `Venta registrada: ${moto?.nombre ?? ''}${r.encolada ? ' (pendiente de sincronizar)' : ''}`,
+        `${que}${r.encolada ? ' (pendiente de sincronizar)' : ''}`,
       );
       // El cobro toma el servicio del estado de la jornada: se espera a que ya lo traiga.
       if (!r.encolada) await consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
-      navegar(`/playa/servicios/${idVenta.current}/cobro`, { replace: true });
+      navegar(reservar ? '/playa' : `/playa/servicios/${idVenta.current}/cobro`, { replace: true });
     },
     onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo registrar la venta'),
   });
@@ -106,7 +112,35 @@ export default function NuevoAlquiler() {
     alCambiarVenta();
     setAdicionales((a) => Math.min(480, Math.max(0, a + n)));
   };
-  if (paso === 'contrato' && plantilla && moto && total) {
+  const valorDron = contrato.usaDron ? montoDigitado(contrato.valorDron) : null;
+  const guardar = (reservar: boolean) => {
+    setIntento(true);
+    setError(null);
+    if (!problema) vender.mutate(reservar);
+  };
+  const botones = (textoCobrar: string, deshabilitado = false) => (
+    <div className="grid grid-cols-2 gap-2">
+      <Boton
+        tactil
+        variante="secundario"
+        icono="hourglass_top"
+        disabled={deshabilitado}
+        cargando={vender.isPending && vender.variables}
+        onClick={() => guardar(true)}
+      >
+        Dejar en la fila
+      </Boton>
+      <Boton
+        tactil
+        disabled={deshabilitado}
+        cargando={vender.isPending && !vender.variables}
+        onClick={() => guardar(false)}
+      >
+        {textoCobrar}
+      </Boton>
+    </div>
+  );
+  if (paso === 'contrato' && plantilla && total) {
     return (
       <div className="space-y-5 pb-36">
         <header className="flex items-center gap-2">
@@ -124,13 +158,10 @@ export default function NuevoAlquiler() {
           valor={contrato}
           plantilla={plantilla}
           alCambiar={setContrato}
+          motoristas={estado.motoristas}
           resumen={
             <section className="superficie p-4" aria-label="Resumen de la venta">
-              <dl className="grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-slate-500">Moto</dt>
-                  <dd className="font-semibold">{moto.nombre}</dd>
-                </div>
+              <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <dt className="text-xs text-slate-500">Tiempo</dt>
                   <dd className="cifra font-semibold">{total.minutosContratados} min</dd>
@@ -141,7 +172,8 @@ export default function NuevoAlquiler() {
                 </div>
               </dl>
               <p className="mt-3 text-xs text-slate-500">
-                El tiempo total queda en el contrato al devolver la moto.
+                La moto se elige al marcar la salida, y el tiempo total queda en el contrato al
+                devolverla.
               </p>
             </section>
           }
@@ -162,18 +194,15 @@ export default function NuevoAlquiler() {
               {error ?? problema}
             </p>
           ) : null}
-          <Boton
-            tactil
-            className="w-full"
-            cargando={vender.isPending}
-            onClick={() => {
-              setIntento(true);
-              setError(null);
-              if (!problema) vender.mutate();
-            }}
-          >
-            Guardar contrato y cobrar
-          </Boton>
+          {valorDron ? (
+            <p className="mb-2 flex items-baseline justify-between text-sm text-slate-600">
+              Total con el dron
+              <span className="cifra text-xl font-semibold text-slate-900">
+                {formatearMonto(new Decimal(total.valorContratado).plus(valorDron).toFixed(2))}
+              </span>
+            </p>
+          ) : null}
+          {botones('Guardar y cobrar')}
         </footer>
       </div>
     );
@@ -182,33 +211,16 @@ export default function NuevoAlquiler() {
     <div className="space-y-5 pb-36">
       <h1 className="text-lg font-semibold">Nuevo alquiler</h1>
 
-      <section>
-        <h2 className="text-sm font-medium text-slate-700">Moto</h2>
-        {disponibles.length === 0 ? (
-          <p className="mt-2 text-sm text-amber-700">No hay motos disponibles en este momento.</p>
-        ) : (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {disponibles.map((m) => (
-              <button
-                key={m.moto_id}
-                type="button"
-                aria-pressed={motoId === m.moto_id}
-                onClick={() => {
-                  if (motoId !== m.moto_id) alCambiarVenta();
-                  setMotoId(m.moto_id);
-                }}
-                className={`min-h-tactil rounded-xl border p-3 text-left ${motoId === m.moto_id ? 'border-primario bg-sky-50 ring-1 ring-primario' : 'border-slate-200 bg-white'}`}
-              >
-                <span className="block font-medium">{m.nombre}</span>
-                <span className="flex items-center gap-1 text-xs text-slate-500">
-                  <Icono nombre="local_gas_station" className="!text-sm" />
-                  <span className="cifra">{m.gasolina_inicial_pct} %</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+      <p
+        className={`flex items-start gap-2 rounded-lg p-3 text-sm ${disponibles > 0 ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800'}`}
+      >
+        <Icono nombre={disponibles > 0 ? 'info' : 'hourglass_top'} className="!text-lg" />
+        <span>
+          {disponibles > 0
+            ? `${disponibles === 1 ? 'Hay 1 moto disponible' : `Hay ${disponibles} motos disponibles`}. La moto se elige al marcar la salida.`
+            : `No hay motos disponibles: el cliente queda en la fila de espera, en el turno ${espera.length + 1}.`}
+        </span>
+      </p>
 
       <section>
         <h2 className="text-sm font-medium text-slate-700">Bloque</h2>
@@ -342,20 +354,22 @@ export default function NuevoAlquiler() {
             Falta el texto del contrato en este celular: conéctese un momento para cargarlo.
           </p>
         ) : null}
-        <Boton
-          tactil
-          className="w-full"
-          disabled={!moto || !planId || !total || (conContrato && !plantilla)}
-          cargando={vender.isPending}
-          onClick={() => {
-            setError(null);
-            if (!conContrato) return vender.mutate();
-            setPaso('contrato');
-            window.scrollTo(0, 0);
-          }}
-        >
-          {conContrato ? 'Continuar al contrato' : 'Continuar al cobro'}
-        </Boton>
+        {conContrato ? (
+          <Boton
+            tactil
+            className="w-full"
+            disabled={!total || !plantilla}
+            onClick={() => {
+              setError(null);
+              setPaso('contrato');
+              window.scrollTo(0, 0);
+            }}
+          >
+            Continuar al contrato
+          </Boton>
+        ) : (
+          botones('Continuar al cobro', !total)
+        )}
       </footer>
     </div>
   );

@@ -187,7 +187,7 @@ export class DuenoService {
         .innerJoin('plan_tarifa as pt', 'pt.id', 's.plan_tarifa_id')
         .select([
           's.id',
-          's.moto_id',
+          'm.id as moto_id',
           sql<string>`m.nombre::text`.as('moto'),
           'pt.nombre as plan',
           sql<number>`s.minutos_contratados + s.minutos_exceso`.as('minutos'),

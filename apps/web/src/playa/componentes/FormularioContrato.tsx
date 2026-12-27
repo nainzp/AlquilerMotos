@@ -1,4 +1,5 @@
-// Contrato en la venta (M-04): los datos del cliente y de quienes usan la moto, el dron, el texto para leerlo y
+// Contrato en la venta (M-04): los datos del cliente y de quienes usan la moto (con un
+// menor de edad, el motorista que lo acompaña), el dron, el texto para leerlo y
 // las firmas. Reemplaza el talonario de papel; el tiempo total lo pone el sistema al registrar la llegada.
 import type { ReactNode } from 'react';
 import type { PlantillaContrato, TipoDocumentoContrato } from '@malibu/contratos';
@@ -130,6 +131,102 @@ function Identidad({
   );
 }
 
+/** Datos de los acompañantes, sin las firmas: en la venta y al corregirlos después. */
+export function CamposAcompanantes({
+  valor: lista,
+  alCambiar,
+}: {
+  valor: AcompananteForm[];
+  alCambiar: (lista: AcompananteForm[]) => void;
+}) {
+  const cambiar = (clave: string, c: Partial<AcompananteForm>) =>
+    alCambiar(lista.map((a) => (a.clave === clave ? { ...a, ...c } : a)));
+  return (
+    <>
+      {lista.map((a, i) => (
+        <section
+          key={a.clave}
+          className="superficie space-y-3 p-4"
+          aria-label={`Acompañante ${i + 1}`}
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Acompañante {i + 1}</h2>
+            <button
+              type="button"
+              aria-label={`Quitar acompañante ${i + 1}`}
+              className="flex min-h-tactil min-w-12 items-center justify-center text-slate-500"
+              onClick={() => alCambiar(lista.filter((x) => x.clave !== a.clave))}
+            >
+              <Icono nombre="close" />
+            </button>
+          </div>
+          <Identidad p={a} menores alCambiar={(c) => cambiar(a.clave, c)}>
+            <Entrada
+              etiqueta="Edad"
+              inputMode="numeric"
+              maxLength={3}
+              value={a.edad}
+              onChange={(e) => {
+                const edad = e.target.value.replace(/\D/g, '');
+                const menor = edad.trim() !== '' && Number(edad) < 18;
+                cambiar(a.clave, {
+                  edad,
+                  ...(menor && a.tipo_documento === 'CC' ? { tipo_documento: 'TI' } : {}),
+                  ...(!menor && a.tipo_documento === 'TI' ? { tipo_documento: 'CC' } : {}),
+                });
+              }}
+            />
+          </Identidad>
+        </section>
+      ))}
+      {lista.length < 2 ? (
+        <Boton
+          tactil
+          type="button"
+          variante="secundario"
+          icono="person_add"
+          className="w-full"
+          onClick={() => alCambiar([...lista, acompananteNuevo(nuevoId())])}
+        >
+          Agregar acompañante
+        </Boton>
+      ) : null}
+    </>
+  );
+}
+
+/** Con un menor de edad a bordo se registra qué motorista lo acompaña. */
+export function MotoristaDelMenor({
+  motoristas,
+  valor,
+  alCambiar,
+}: {
+  motoristas: readonly { id: string; nombre: string }[];
+  valor: string;
+  alCambiar: (id: string) => void;
+}) {
+  return (
+    <section className="superficie space-y-2 p-4" aria-label="Menor de edad">
+      <label className="block text-sm font-semibold">
+        Motorista que acompaña al menor
+        <select
+          className="mt-1 block min-h-tactil w-full rounded-lg border-campo font-normal"
+          value={valor}
+          onChange={(e) => alCambiar(e.target.value)}
+        >
+          <option value="">Se elige al marcar la salida</option>
+          {motoristas.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.nombre}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-xs text-slate-500">Un menor de edad no va solo: lo lleva un motorista.</p>
+    </section>
+  );
+}
+
 const Parrafos = ({ texto }: { texto: string }) => (
   <>
     {texto
@@ -146,13 +243,16 @@ export function FormularioContrato({
   plantilla,
   resumen,
   aviso,
+  motoristas,
   alCambiar,
 }: {
   valor: ContratoForm;
   plantilla: PlantillaContrato;
-  /** Moto, tiempo y valor de la venta. */
+  /** Tiempo y valor de la venta. */
   resumen: ReactNode;
   aviso: ReactNode;
+  /** Los del día: uno acompaña al menor de edad. */
+  motoristas: readonly { id: string; nombre: string }[];
   alCambiar: (f: ContratoForm) => void;
 }) {
   const cambiarAcompanante = (clave: string, c: Partial<AcompananteForm>) =>
@@ -193,60 +293,16 @@ export function FormularioContrato({
         </div>
       </section>
 
-      {f.acompanantes.map((a, i) => (
-        <section
-          key={a.clave}
-          className="superficie space-y-3 p-4"
-          aria-label={`Acompañante ${i + 1}`}
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Acompañante {i + 1}</h2>
-            <button
-              type="button"
-              aria-label={`Quitar acompañante ${i + 1}`}
-              className="flex min-h-tactil min-w-12 items-center justify-center text-slate-500"
-              onClick={() =>
-                alCambiar({
-                  ...f,
-                  acompanantes: f.acompanantes.filter((x) => x.clave !== a.clave),
-                })
-              }
-            >
-              <Icono nombre="close" />
-            </button>
-          </div>
-          <Identidad p={a} menores alCambiar={(c) => cambiarAcompanante(a.clave, c)}>
-            <Entrada
-              etiqueta="Edad"
-              inputMode="numeric"
-              maxLength={3}
-              value={a.edad}
-              onChange={(e) => {
-                const edad = e.target.value.replace(/\D/g, '');
-                const menor = edad.trim() !== '' && Number(edad) < 18;
-                cambiarAcompanante(a.clave, {
-                  edad,
-                  ...(menor && a.tipo_documento === 'CC' ? { tipo_documento: 'TI' } : {}),
-                  ...(!menor && a.tipo_documento === 'TI' ? { tipo_documento: 'CC' } : {}),
-                });
-              }}
-            />
-          </Identidad>
-        </section>
-      ))}
-      {f.acompanantes.length < 2 ? (
-        <Boton
-          tactil
-          type="button"
-          variante="secundario"
-          icono="person_add"
-          className="w-full"
-          onClick={() =>
-            alCambiar({ ...f, acompanantes: [...f.acompanantes, acompananteNuevo(nuevoId())] })
-          }
-        >
-          Agregar acompañante
-        </Boton>
+      <CamposAcompanantes
+        valor={f.acompanantes}
+        alCambiar={(acompanantes) => alCambiar({ ...f, acompanantes })}
+      />
+      {f.acompanantes.some(esMenor) ? (
+        <MotoristaDelMenor
+          motoristas={motoristas}
+          valor={f.motoristaMenorId}
+          alCambiar={(motoristaMenorId) => alCambiar({ ...f, motoristaMenorId })}
+        />
       ) : null}
 
       <section className="superficie space-y-3 p-4" aria-label="Dron">
@@ -266,9 +322,7 @@ export function FormularioContrato({
                 alCambiar({ ...sinFirmas(f), valorDron: e.target.value.replace(/[^\d]/g, '') })
               }
             />
-            <p className="text-xs text-slate-500">
-              Queda anotado en el contrato. Se cobra aparte, con el registro del dron.
-            </p>
+            <p className="text-xs text-slate-500">Se cobra junto con el alquiler.</p>
           </>
         ) : null}
       </section>

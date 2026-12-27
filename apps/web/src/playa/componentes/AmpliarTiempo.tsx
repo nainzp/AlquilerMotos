@@ -9,6 +9,7 @@ import { useToast } from '../../comun/componentes/Toast.js';
 import { formatearMonto } from '../../comun/formato.js';
 import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
 import { useOperacion } from '../../offline/useOperacion.js';
+import { nombreServicio } from '../fila.js';
 import { ampliacionDe } from '../logica.js';
 
 const OPCIONES = [15, 30, 60];
@@ -74,8 +75,8 @@ export function AmpliarTiempo({
           </p>
         ) : null}
         <p className="text-sm text-slate-600">
-          {servicio.moto.nombre} tiene contratados {servicio.minutos_contratados} min. Los minutos
-          nuevos se suman al mismo contrato.
+          {nombreServicio(servicio)} tiene contratados {servicio.minutos_contratados} min. Los
+          minutos nuevos se suman al mismo contrato.
         </p>
         <div role="group" aria-label="Minutos que se suman" className="grid grid-cols-3 gap-2">
           {OPCIONES.map((n) => (

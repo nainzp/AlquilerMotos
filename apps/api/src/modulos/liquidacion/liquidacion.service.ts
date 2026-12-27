@@ -16,7 +16,7 @@ import type {
   ServicioMiDia,
   TransferenciaMiDia,
 } from '@malibu/contratos';
-import { Decimal, aTexto } from '@malibu/dominio';
+import { Decimal, almuerzoAutomatico, aTexto } from '@malibu/dominio';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { SIN_VINCULO } from '../../comun/alcance.js';
 import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
@@ -151,6 +151,7 @@ export class LiquidacionService {
       por_moto: porMoto,
       motoristas,
       bolsa: propio && usuario.rol !== 'motorista' ? null : bolsa,
+      almuerzos: propio ? null : this.almuerzos(calculo, v),
       fondos: propio ? null : await this.fondos(calculo, v),
       beneficiarios: await armarLineas(this.unidad.bd, usuario.rol, lineas),
       resumen_final: propio ? null : (v.instantanea?.resumenFinal ?? this.resumen(calculo)),
@@ -308,6 +309,17 @@ export class LiquidacionService {
     };
   }
 
+  /** Almuerzos por motorista (27-dic-2026); `null` si la jornada los anota como gasto. */
+  private almuerzos(c: Calculo, v: Version): LiquidacionJornada['almuerzos'] {
+    const p = c.datos.jornada.snapshot.parametros;
+    if (!almuerzoAutomatico(p)) return null;
+    return {
+      valor_motorista: monto(p['almuerzo.valor_motorista']),
+      motoristas: v.instantanea?.motoristas.length ?? c.datos.motoristas.size,
+      total: aTexto(this.porMoto(c, v).reduce((t, m) => t.plus(m.almuerzo), new Decimal(0))),
+    };
+  }
+
   private async saldosAhorro(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
     const filas = await this.unidad.bd
@@ -414,6 +426,13 @@ export class LiquidacionService {
         mensaje: `${datos.tanqueosPendientes} tanqueo(s) por aprobar no entran en la gasolina`,
       });
     }
+    if (datos.almuerzosAnotados && this.almuerzos(c, v)) {
+      lista.push({
+        codigo: 'ALMUERZO_ANOTADO',
+        mensaje:
+          'Los almuerzos ya se descuentan por motorista: los anotados como gasto salen de la caja, pero no se restan otra vez',
+      });
+    }
     if (sinRepartir(c)) {
       lista.push({ codigo: 'COMISION_SIN_REPARTIR', mensaje: MENSAJE_SIN_REPARTIR(c) });
     }
@@ -463,10 +482,9 @@ export class LiquidacionService {
     const pago = definitiva ? await this.pagoPropio(j.id, empleadoId) : null;
     const servicio = (s: Calculo['datos']['servicios'][number]): ServicioMiDia => ({
       id: s.id,
-      moto: {
-        id: s.motoId,
-        nombre: c.datos.motos.find((m) => m.id === s.motoId)?.nombre ?? '',
-      },
+      moto: s.motoId
+        ? { id: s.motoId, nombre: c.datos.motos.find((m) => m.id === s.motoId)?.nombre ?? '' }
+        : null,
       minutos: s.minutos,
       valor_total: s.valorTotal,
       estado: s.estado,

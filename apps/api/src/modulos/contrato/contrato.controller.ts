@@ -4,6 +4,7 @@
 import { Body, Controller, Get, Param, Put, Req, StreamableFile } from '@nestjs/common';
 import {
   ArchivoPdf,
+  CambioAcompanantes,
   ContratoRespuesta,
   PlantillaContrato,
   PlantillaEntrada,
@@ -27,6 +28,18 @@ export class ContratoController {
   @Respuesta(ContratoRespuesta)
   obtener(@Param('id', new ValidacionZod(Uuid)) id: string, @Req() req: PeticionConSesion) {
     return this.contratos.obtener(yo(req), req.alcance, id);
+  }
+
+  /** Agregar o corregir acompañantes antes de registrar la llegada. */
+  @Put('servicios/:id/contrato/acompanantes')
+  @Permiso('M07', 'C')
+  @Respuesta(ContratoRespuesta)
+  cambiarAcompanantes(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(CambioAcompanantes)) c: CambioAcompanantes,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.contratos.cambiarAcompanantes(yo(req), req.alcance, id, c);
   }
 
   @Get('servicios/:id/contrato.pdf')

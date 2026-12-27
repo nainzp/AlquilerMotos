@@ -55,6 +55,7 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export type TipoArchivo =
   | 'comprobante_pago'
+  | 'foto_horometro'
   | 'foto_novedad'
   | 'pdf_cierre'
   | 'pdf_dueno'
@@ -152,7 +153,7 @@ export interface Contrato {
   instrucciones_recibidas: boolean;
   jornada_id: string;
   minutos_iniciales: number;
-  moto_id: string;
+  moto_id: string | null;
   numero: Generated<Int8>;
   plantilla_id: number;
   servicio_id: string;
@@ -174,6 +175,7 @@ export interface ContratoPersona {
   nombre: string | null;
   numero_documento: string | null;
   orden: number;
+  revision: Generated<number>;
   tipo_documento: string | null;
 }
 
@@ -185,6 +187,15 @@ export interface ContratoPlantilla {
   id: Generated<number>;
   instrucciones: string;
   titulo: string;
+}
+
+export interface ContratoRevision {
+  contrato_id: string;
+  creado_en: Generated<Timestamp>;
+  creado_por: string;
+  hash_contenido: string;
+  jornada_id: string;
+  revision: number;
 }
 
 export interface CompraGasolina {
@@ -339,6 +350,10 @@ export interface JornadaMoto {
   actualizado_en: Generated<Timestamp>;
   estado: Generated<EstadoMotoJornada>;
   gasolina_inicial_pct: number;
+  horometro_final: Numeric | null;
+  horometro_final_foto_id: string | null;
+  horometro_inicial: Numeric | null;
+  horometro_inicial_foto_id: string | null;
   id: Generated<string>;
   jornada_id: string;
   moto_id: string;
@@ -524,6 +539,7 @@ export interface Pago {
   id: string;
   jornada_id: string;
   medio_pago_id: number;
+  pago_principal_id: string | null;
   recargo: Generated<Numeric>;
   recargo_pct: Generated<Numeric>;
   referencia: string | null;
@@ -570,6 +586,7 @@ export interface RegistroDron {
   operador_nombre: string;
   pct_empresa: Numeric;
   recaudo_en_caja: boolean;
+  servicio_id: string | null;
   valor_empresa: Generated<Numeric | null>;
   valor_operador: Generated<Numeric | null>;
   valor_producido: Numeric;
@@ -584,9 +601,11 @@ export interface Servicio {
   autorizado_por: string | null;
   cliente_nombre: string | null;
   cliente_telefono: string | null;
+  con_menor: Generated<boolean>;
   creado_en: Generated<Timestamp>;
   creado_por: string | null;
   dispositivo_id: string | null;
+  es_reserva: Generated<boolean>;
   estado: Generated<EstadoServicio>;
   id: string;
   jornada_id: string;
@@ -596,8 +615,9 @@ export interface Servicio {
   minutos_contratados: number;
   minutos_exceso: Generated<number>;
   minutos_reales: number | null;
-  moto_id: string;
+  moto_id: string | null;
   motorista_id: string | null;
+  motorista_menor_id: string | null;
   personas: Generated<number>;
   plan_tarifa_id: number;
   salida_en: Timestamp | null;
@@ -765,6 +785,7 @@ export interface DB {
   contrato: Contrato;
   contrato_persona: ContratoPersona;
   contrato_plantilla: ContratoPlantilla;
+  contrato_revision: ContratoRevision;
   dispositivo: Dispositivo;
   dispositivo_confirmacion: DispositivoConfirmacion;
   dueno: Dueno;

@@ -2,11 +2,12 @@
 // con las mismas fórmulas del motor (@malibu/dominio) y los parámetros congelados de la jornada. Es pura
 // e idempotente: si el servidor ya tiene la operación (la venta existe o la versión avanzó), no la repite.
 // Lo que quedó en conflicto, rechazado o en espera no se aplica (la vista se revierte sola).
-import type {
-  ContratoEntrada,
-  EstadoJornadaActual,
-  MiDia,
-  ServicioRespuesta,
+import {
+  type ContratoEntrada,
+  type EstadoJornadaActual,
+  llevaMenor,
+  type MiDia,
+  type ServicioRespuesta,
 } from '@malibu/contratos';
 import { Decimal, aTexto, calcularExceso, valorContratado, valorTotal } from '@malibu/dominio';
 import type { OperacionLocal } from './cola.js';
@@ -51,7 +52,9 @@ function conTotales(s: ServicioRespuesta): ServicioRespuesta {
     valorExceso: s.valor_exceso,
     valorAjuste: s.valor_ajuste,
   });
-  return { ...s, valor_total: total, saldo: aTexto(new Decimal(total).minus(s.pagado)) };
+  // El dron se cobra junto con el alquiler.
+  const conDron = new Decimal(total).plus(s.dron?.valor ?? 0);
+  return { ...s, valor_total: total, saldo: aTexto(conDron.minus(s.pagado)) };
 }
 
 function servicioNuevo(e: EstadoJornadaActual, op: Operacion): ServicioRespuesta | null {
@@ -60,13 +63,25 @@ function servicioNuevo(e: EstadoJornadaActual, op: Operacion): ServicioRespuesta
   const adicionales = Number(c.minutos_adicionales ?? 0);
   const contrato = c.contrato as ContratoEntrada | undefined;
   const valor = contratado(e, Number(c.plan_tarifa_id), adicionales);
-  if (!moto || !valor) return null;
+  if (!valor) return null;
+  const motoristaMenor = contrato?.motorista_menor_id;
   return conTotales({
     id: op.entidad_id,
     jornada_id: e.jornada.id,
     version: 1,
     estado: 'vendido',
-    moto: { id: moto.moto_id, nombre: moto.nombre },
+    // La moto se elige al marcar la salida.
+    moto: moto ? { id: moto.moto_id, nombre: moto.nombre } : null,
+    es_reserva: c.es_reserva === true,
+    dron: contrato?.usa_dron
+      ? {
+          registro_id: op.entidad_id,
+          valor: aTexto(new Decimal(contrato.valor_dron)),
+          pagado: '0.00',
+        }
+      : null,
+    con_menor: llevaMenor(contrato?.acompanantes ?? []),
+    motorista_menor: (e.motoristas ?? []).find((m) => m.id === motoristaMenor) ?? null,
     plan: { id: valor.plan.id, nombre: valor.plan.nombre, minutos: valor.plan.minutos },
     minutos_adicionales: adicionales,
     minutos_contratados: valor.r.minutosContratados,
@@ -112,7 +127,9 @@ export function aplicarAServicio(
     case 'pago.crear': {
       if (!vigente) return s;
       const pagado = new Decimal(s.pagado).plus(String(op.carga.valor));
-      const saldado = pagado.greaterThanOrEqualTo(s.valor_total);
+      const saldado = pagado.greaterThanOrEqualTo(
+        new Decimal(s.valor_total).plus(s.dron?.valor ?? 0),
+      );
       return conTotales({
         ...s,
         version,
@@ -123,12 +140,18 @@ export function aplicarAServicio(
     case 'servicio.salida': {
       if (!vigente || s.salida_en) return s;
       const elegido = op.carga.motorista_id;
+      const moto = e.motos.find((m) => m.moto_id === op.carga.moto_id);
+      const menor = op.carga.motorista_menor_id;
       return {
         ...s,
         version,
         ...(elegido === undefined
           ? {}
           : { motorista: (e.motoristas ?? []).find((m) => m.id === elegido) ?? null }),
+        ...(moto ? { moto: { id: moto.moto_id, nombre: moto.nombre } } : {}),
+        ...(menor === undefined
+          ? {}
+          : { motorista_menor: (e.motoristas ?? []).find((m) => m.id === menor) ?? null }),
         estado: 'en_agua',
         salida_en: op.creada_en_disp,
         salida_origen: origen,
@@ -207,7 +230,7 @@ function conMotos(e: EstadoJornadaActual, tocadas: ReadonlySet<string>): EstadoJ
     ...e,
     motos: e.motos.map((m) => {
       if (!tocadas.has(m.moto_id)) return m;
-      const suyos = e.servicios.filter((s) => s.moto.id === m.moto_id);
+      const suyos = e.servicios.filter((s) => s.moto?.id === m.moto_id);
       const enAgua = suyos.find((s) => s.estado === 'en_agua');
       const espera = suyos
         .filter((s) => s.estado === 'vendido' || s.estado === 'pagado')
@@ -232,6 +255,7 @@ export function aplicarOperaciones(
   if (ops.length === 0) return base;
   const servicios = new Map(base.servicios.map((s) => [s.id, s]));
   const tocadas = new Set<string>();
+  let cambio = false;
   for (const op of ops) {
     const id = servicioDe(op);
     if (!id) continue;
@@ -240,7 +264,8 @@ export function aplicarOperaciones(
       const nuevo = servicioNuevo(base, op);
       if (!nuevo) continue;
       servicios.set(id, nuevo);
-      tocadas.add(nuevo.moto.id);
+      cambio = true;
+      if (nuevo.moto) tocadas.add(nuevo.moto.id);
       continue;
     }
     const antes = servicios.get(id);
@@ -248,9 +273,10 @@ export function aplicarOperaciones(
     const despues = aplicarAServicio(base, antes, op);
     if (despues === antes) continue;
     servicios.set(id, despues);
-    tocadas.add(antes.moto.id).add(despues.moto.id);
+    cambio = true;
+    for (const s of [antes, despues]) if (s.moto) tocadas.add(s.moto.id);
   }
-  if (tocadas.size === 0) return base;
+  if (!cambio) return base;
   return conMotos({ ...base, servicios: [...servicios.values()] }, tocadas);
 }
 

@@ -273,7 +273,7 @@ describe('conflictos', () => {
     const resuelta = { ...vb, carga: { ...(vb.carga as object), moto_id: f.motos[3]!.id } };
     const final = await enviar(b, resuelta, pago);
     expect(final.map((x) => x.resultado)).toEqual(['aplicada', 'aplicada']);
-    expect((await ver(vb.id)).moto.id).toBe(f.motos[3]!.id);
+    expect((await ver(vb.id)).moto?.id).toBe(f.motos[3]!.id);
     expect((await guardada(vb.id))?.resultado).toBe('aplicada');
     for (const m of [1, 2, 3]) await liberar(m);
   });

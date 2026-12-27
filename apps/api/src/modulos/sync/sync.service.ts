@@ -105,7 +105,10 @@ export function archivosDe(op: OperacionSync): string[] {
 
 /** Opciones que se ofrecen en M-10 para resolver un conflicto. */
 export function opcionesDe(tipo: string, codigo: string): OpcionResolucion[] {
-  if (tipo === 'servicio.crear' && codigo === 'MOTO_NO_DISPONIBLE') {
+  if (
+    (tipo === 'servicio.crear' || tipo === 'servicio.salida') &&
+    codigo === 'MOTO_NO_DISPONIBLE'
+  ) {
     return ['cambiar_moto', 'anular'];
   }
   return ['reintentar', 'anular'];
@@ -334,7 +337,10 @@ export class SyncService {
     const reloj = { desfaseMs: op.desfase_ms };
     switch (carga.tipo) {
       case 'servicio.crear': {
-        await this.exigirSinDobleVenta(op, carga.datos.moto_id, dispositivoId);
+        // Las ventas nuevas no traen moto; las que ya estaban en cola, sí.
+        if (carga.datos.moto_id) {
+          await this.exigirSinDobleVenta(op, carga.datos.moto_id, dispositivoId);
+        }
         const r = await this.servicios.crear(usuario, carga.datos, dispositivoId);
         return { entidad: r.servicio, duplicada: !r.creado };
       }
@@ -571,7 +577,7 @@ export class SyncService {
   ): Promise<Hecho> {
     const s = await this.lectura.obtener(op.entidad_id);
     const igual =
-      (cambios.moto_id ?? s.moto.id) === s.moto.id &&
+      (cambios.moto_id ?? s.moto?.id) === s.moto?.id &&
       (cambios.plan_tarifa_id ?? s.plan.id) === s.plan.id &&
       (cambios.minutos_adicionales ?? s.minutos_adicionales) === s.minutos_adicionales &&
       (cambios.motorista_id ?? s.motorista?.id) === s.motorista?.id;

@@ -10,9 +10,11 @@ import {
   apiComo,
   credenciales,
   dejarLista,
+  enFila,
   estadoJornada,
   exigirCredenciales,
   json,
+  PNG_SOPORTE,
   type RolE2E,
   contratoDePrueba,
 } from './apoyo.js';
@@ -126,7 +128,7 @@ test.describe('accesibilidad', () => {
       await jefe.post('/api/v1/servicios', {
         data: {
           id: randomUUID(),
-          moto_id: moto!.moto_id,
+          es_reserva: true,
           plan_tarifa_id: planes[0]!.id,
           contrato: contratoDePrueba(estado.contrato_plantilla.id),
         },
@@ -163,7 +165,6 @@ test.describe('accesibilidad', () => {
 
     // El contrato es el segundo paso de M-04: con un acompañante, el dron y las firmas a la vista.
     await abrir(page, '/playa/nuevo');
-    await page.locator('main button[aria-pressed]').first().click();
     await page
       .getByRole('button', { name: /15 min/ })
       .first()
@@ -187,9 +188,37 @@ test.describe('accesibilidad', () => {
     await expect(page.getByRole('dialog').getByRole('switch').first()).toBeVisible();
     axe.push(...(await violaciones(page, 'Editar motoristas', vistas)));
 
+    // La ventana de la salida y la hoja de los horómetros.
+    await abrir(page, '/playa');
+    await enFila(page, 'Cliente de prueba')
+      .first()
+      .getByRole('button', { name: /salida/ })
+      .click();
+    await expect(page.getByRole('dialog').getByText('¿En cuál moto sale?')).toBeVisible();
+    axe.push(...(await violaciones(page, 'Marcar salida', vistas)));
+    await abrir(page, '/playa');
+    await page.getByRole('button', { name: /^Horómetros/ }).click();
+    await expect(page.getByLabel(/^Horómetro de /).first()).toBeVisible();
+    axe.push(...(await violaciones(page, 'Horómetros', vistas)));
+    await page.screenshot({ path: '.tmp/horometros.png' });
+
     // Abrir jornada, paso 3: motoristas del día y planillera (sin enviar).
     await abrir(page, '/playa/abrir');
     await page.getByRole('button', { name: 'Siguiente' }).click();
+    // Paso 2: sin el horómetro de cada moto, con su foto, no se avanza.
+    await expect(page.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+    axe.push(...(await violaciones(page, 'Abrir jornada 2', vistas)));
+    toque.push(...((await page.evaluate(MEDIR_TOQUE)) as string[]).map((f) => `Abrir 2: ${f}`));
+    const lecturas = page.getByLabel(/^Horómetro de /);
+    for (let i = 0; i < (await lecturas.count()); i++) {
+      await lecturas.nth(i).fill('900,5');
+      // Al subirse, el campo de la foto se cambia por la miniatura.
+      const fotos = page.locator('main input[type="file"]');
+      const antes = await fotos.count();
+      await fotos.first().setInputFiles(PNG_SOPORTE);
+      await expect(fotos).toHaveCount(antes - 1);
+    }
+    await page.screenshot({ path: '.tmp/abrir-jornada-2.png', fullPage: true });
     await page.getByRole('button', { name: 'Siguiente' }).click();
     await page.getByRole('switch').first().click();
     axe.push(...(await violaciones(page, 'Abrir jornada 3', vistas)));

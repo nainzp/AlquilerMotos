@@ -19,6 +19,10 @@ import { TarjetaKpi } from '../../comun/componentes/TarjetaKpi.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
+import { UsoDeMotos } from '../../playa/componentes/UsoDeMotos.js';
+import { duracion } from '../../playa/fila.js';
+import { useAhora } from '../../playa/hooks/useCronometro.js';
+import { useJornada } from '../../playa/hooks/useJornada.js';
 import { fechaNegocio } from '../../playa/logica.js';
 import { Encabezado } from '../comun/Encabezado.js';
 import { consulta } from '../comun/formularios.js';
@@ -89,6 +93,9 @@ export default function Servicios() {
     queryFn: () => api.get('/motos?tamano=50', { esquema: Paginado(MotoRespuesta) }),
   });
   const problema = problemaRango(filtros);
+  const { data: estado } = useJornada();
+  const soloHoy = filtros.desde === filtros.hasta && filtros.desde === estado?.jornada.fecha;
+  const ahora = useAhora(estado?.servicios.some((s) => s.estado === 'en_agua') ?? false);
   const parametros = Object.fromEntries(Object.entries(filtros).map(([k, v]) => [k, v || null]));
   const qs = consulta({ ...parametros, pagina, tamano });
   const listado = useQuery({
@@ -108,11 +115,14 @@ export default function Servicios() {
         </span>
       ),
     },
-    { clave: 'moto', titulo: 'Moto', celda: (s) => s.moto.nombre },
+    {
+      clave: 'moto',
+      titulo: 'Moto',
+      celda: (s) => s.moto?.nombre ?? <span className="text-slate-500">En la fila</span>,
+    },
+    { clave: 'cliente', titulo: 'Cliente', celda: (s) => s.cliente_nombre ?? '—' },
     { clave: 'plan', titulo: 'Plan', celda: (s) => s.plan.nombre },
     { clave: 'contratados', titulo: 'Min.', numerica: true, celda: (s) => s.minutos_contratados },
-    { clave: 'motorista', titulo: 'Motorista', celda: (s) => s.motorista?.nombre ?? '—' },
-    { clave: 'vendedor', titulo: 'Vendedor', celda: (s) => s.vendedor?.nombre ?? '—' },
     {
       clave: 'salida',
       titulo: 'Salida',
@@ -123,13 +133,24 @@ export default function Servicios() {
       titulo: 'Llegada',
       celda: (s) => (s.llegada_en ? formatearHora(s.llegada_en) : '—'),
     },
-    { clave: 'reales', titulo: 'Reales', numerica: true, celda: (s) => s.minutos_reales ?? '—' },
+    {
+      clave: 'reales',
+      titulo: 'Tiempo de uso',
+      numerica: true,
+      celda: (s) => (s.minutos_reales === null ? '—' : duracion(s.minutos_reales)),
+    },
     { clave: 'exceso', titulo: 'Exceso', numerica: true, celda: (s) => s.minutos_exceso },
     {
-      clave: 'total',
-      titulo: 'Total',
+      clave: 'alquiler',
+      titulo: 'Alquiler',
       numerica: true,
       celda: (s) => formatearMonto(s.valor_total),
+    },
+    {
+      clave: 'dron',
+      titulo: 'Dron',
+      numerica: true,
+      celda: (s) => (s.dron ? formatearMonto(s.dron.valor) : '—'),
     },
     { clave: 'pagado', titulo: 'Pagado', numerica: true, celda: (s) => formatearMonto(s.pagado) },
     {
@@ -149,9 +170,12 @@ export default function Servicios() {
         <span className={s.estado === 'anulado' ? 'text-slate-500 line-through' : ''}>
           {TEXTO_ESTADO[s.estado]}
           {s.con_novedad ? ' · novedad' : ''}
+          {s.con_menor ? ' · menor' : ''}
         </span>
       ),
     },
+    { clave: 'motorista', titulo: 'Motorista', celda: (s) => s.motorista?.nombre ?? '—' },
+    { clave: 'vendedor', titulo: 'Vendedor', celda: (s) => s.vendedor?.nombre ?? '—' },
     {
       clave: 'ver',
       titulo: '',
@@ -285,10 +309,11 @@ export default function Servicios() {
           {problema}
         </p>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <TarjetaKpi rotulo="Servicios" icono="receipt_long" valor={String(kpis?.servicios ?? 0)} />
         <TarjetaKpi rotulo="En el agua" icono="kayaking" valor={String(kpis?.en_agua ?? 0)} />
         <TarjetaKpi rotulo="Vendido" icono="sell" valor={formatearMonto(kpis?.valor_total ?? 0)} />
+        <TarjetaKpi rotulo="Dron" icono="toys_fan" valor={formatearMonto(kpis?.dron ?? 0)} />
         <TarjetaKpi
           rotulo="Recaudado"
           icono="payments"
@@ -303,6 +328,8 @@ export default function Servicios() {
         />
       </div>
 
+      {/* El uso por moto sale de la jornada en curso, completa: la tabla va por páginas. */}
+      {soloHoy && estado ? <UsoDeMotos servicios={estado.servicios} ahora={ahora} /> : null}
       {listado.isPending && !problema ? (
         <EsqueletoFilas />
       ) : (

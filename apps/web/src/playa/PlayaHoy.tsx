@@ -1,7 +1,7 @@
 // T097 · M-02 Playa hoy (SRS 7.3): tarjetas de las motos de la jornada con cronómetro y acción
 // contextual, filtros por estado, botón flotante «Nuevo alquiler» y estado vacío con «Abrir jornada».
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -10,13 +10,15 @@ import { formatearFecha } from '../comun/formato.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
 import { BotonAbrirJornada } from './componentes/BotonAbrirJornada.js';
 import { FiltroDeMotos } from './componentes/FiltroDeMotos.js';
+import { HorometrosDelDia } from './componentes/Horometro.js';
 import { ModalMarca } from './componentes/ModalMarca.js';
 import { MotoristasDelDia } from './componentes/MotoristasDelDia.js';
+import { FilaEspera } from './componentes/FilaEspera.js';
 import { TarjetaMoto } from './componentes/TarjetaMoto.js';
 import { useAhora } from './hooks/useCronometro.js';
-import { useAlertas } from './hooks/useAlertas.js';
 import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
 import { useMarcas } from './hooks/useMarcas.js';
+import { fila, motosLibres, usoPorMoto } from './fila.js';
 import { type FiltroMotos, pasaFiltro, tarjetasDe } from './logica.js';
 
 export default function PlayaHoy() {
@@ -29,8 +31,22 @@ export default function PlayaHoy() {
   const pendientes = useServiciosPendientes();
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const servicios = estado?.servicios ?? [];
-  useAlertas(servicios, previos);
   const ahora = useAhora(servicios.some((s) => s.estado === 'en_agua'));
+
+  // Al volver del cobro (M-05): sigue la salida del que esperaba, o el turno para la moto que quedó libre.
+  const [parametros, setParametros] = useSearchParams();
+  const salir = parametros.get('salir');
+  const motoParametro = parametros.get('moto');
+  useEffect(() => {
+    if (!estado || (!salir && !motoParametro)) return;
+    setParametros({}, { replace: true });
+    if (!tienePermiso('M09', 'C')) return;
+    const moto = motosLibres(estado.motos).find((m) => m.moto_id === motoParametro);
+    const sale = fila(estado.servicios).find((s) => s.id === salir);
+    if (sale) marcas.pedir('salida', sale, moto?.moto_id);
+    else if (!salir && moto) marcas.proponerTurno({ id: moto.moto_id, nombre: moto.nombre });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado, salir, motoParametro]);
 
   if (isLoading) return <EsqueletoTarjetas />;
   if (isError) {
@@ -63,6 +79,8 @@ export default function PlayaHoy() {
   const puedeCobrar = tienePermiso('M08', 'C');
   // El motorista solo ve sus alquileres: no tiene con qué ordenar la rotación de los demás.
   const veRotacion = puedeMarcar && yo.rol !== 'motorista';
+  const usos = new Map(usoPorMoto(servicios, ahora).map((u) => [u.id, u]));
+  const cobrar = (id: string) => navegar(`/playa/servicios/${id}/cobro`);
 
   return (
     <div className="space-y-3">
@@ -70,7 +88,22 @@ export default function PlayaHoy() {
         <h1 className="text-lg font-semibold">Playa hoy</h1>
         <span className="text-sm text-slate-500">{formatearFecha(estado.jornada.fecha)}</span>
       </div>
-      {veRotacion ? <MotoristasDelDia estado={estado} /> : null}
+      {veRotacion ? (
+        <div className="flex flex-wrap gap-2">
+          <MotoristasDelDia estado={estado} />
+          <HorometrosDelDia estado={estado} />
+        </div>
+      ) : null}
+      <FilaEspera
+        estado={estado}
+        ahora={ahora}
+        pendientes={pendientes}
+        puedeSalir={puedeMarcar}
+        puedeCobrar={puedeCobrar}
+        alAbrir={(s) => navegar(`/playa/servicios/${s.id}`)}
+        alSalir={(s) => marcas.pedir('salida', s)}
+        alCobrar={(s) => cobrar(s.id)}
+      />
       <FiltroDeMotos tarjetas={tarjetas} valor={filtro} alCambiar={setFiltro} />
 
       {visibles.length === 0 ? (
@@ -84,10 +117,11 @@ export default function PlayaHoy() {
               servicio={servicio}
               pendiente={servicio !== null && pendientes.has(servicio.id)}
               minutosPrevios={previos}
+              uso={usos.get(moto.moto_id)}
               acciones={(accion) => (accion === 'cobrar' ? puedeCobrar : puedeMarcar)}
               alAbrir={(s) => navegar(`/playa/servicios/${s.id}`)}
               alAccion={(accion, s) => {
-                if (accion === 'cobrar') navegar(`/playa/servicios/${s.id}/cobro`);
+                if (accion === 'cobrar') cobrar(s.id);
                 else marcas.pedir(accion, s);
               }}
             />

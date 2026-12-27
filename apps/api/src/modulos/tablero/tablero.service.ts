@@ -26,6 +26,7 @@ const VACIO: Omit<Tablero, 'calculado_en'> = {
   kpis: {
     ventas: CERO,
     cobrado: CERO,
+    dron: CERO,
     servicios: 0,
     minutos_agua_terminados: 0,
     caja: 'sin_arqueo',
@@ -59,7 +60,7 @@ export class TableroService {
       throw error;
     }
 
-    const [servicios, ventas, medios, enAgua, caja, actividad] = await Promise.all([
+    const [servicios, ventas, medios, enAgua, caja, dron, actividad] = await Promise.all([
       bd
         .selectFrom('servicio')
         .select([
@@ -108,7 +109,7 @@ export class TableroService {
         .leftJoin('empleado as e', 'e.id', 's.motorista_id')
         .select([
           's.id',
-          's.moto_id',
+          'm.id as moto_id',
           sql<string>`m.nombre::text`.as('moto'),
           'e.nombre_completo as motorista',
           's.salida_en',
@@ -119,6 +120,12 @@ export class TableroService {
         .orderBy(sql`s.salida_en + make_interval(mins => s.minutos_contratados)`)
         .execute(),
       leerCaja(bd, j.id),
+      bd
+        .selectFrom('registro_dron')
+        .select(sql<string>`coalesce(sum(valor_producido), 0)::numeric(14,2)::text`.as('total'))
+        .where('jornada_id', '=', j.id)
+        .where('anulado', '=', false)
+        .executeTakeFirstOrThrow(),
       this.actividad(j.id),
     ]);
 
@@ -142,6 +149,7 @@ export class TableroService {
       kpis: {
         ventas: servicios.ventas,
         cobrado: aTexto(medios.reduce((t, m) => t.plus(m.motos), new Decimal(0))),
+        dron: dron.total,
         servicios: servicios.servicios,
         minutos_agua_terminados: servicios.minutos,
         caja:
@@ -320,9 +328,9 @@ export class TableroService {
       valor: string | null;
     }>`
       WITH s AS (
-        SELECT s.*, m.nombre::text AS moto, pt.nombre AS plan
+        SELECT s.*, coalesce(m.nombre::text, 'En fila') AS moto, pt.nombre AS plan
           FROM alquiler.servicio s
-          JOIN alquiler.moto m ON m.id = s.moto_id
+          LEFT JOIN alquiler.moto m ON m.id = s.moto_id
           JOIN alquiler.plan_tarifa pt ON pt.id = s.plan_tarifa_id
          WHERE s.jornada_id = ${jornadaId}
       )

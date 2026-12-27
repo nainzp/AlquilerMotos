@@ -34,6 +34,7 @@ import {
   medio,
   planes,
   prepararFlota,
+  subirArchivo,
 } from '../apoyo/operacion.js';
 
 function rutasRegistradas(entorno: Entorno): Ruta[] {
@@ -475,6 +476,26 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
       .set(fl.jefe.auth)
       .send({ estado: 'disponible' });
   },
+  'GET /jornadas/horometros': async () => {
+    await laJornada();
+    return e
+      .http()
+      .get('/api/v1/jornadas/horometros')
+      .set(await como('jefe_playa'));
+  },
+  'PUT /jornadas/:id/motos/:moto_id/horometro': async () => {
+    const fl = await laFlota();
+    const id = await jornadaId();
+    return e
+      .http()
+      .put(`/api/v1/jornadas/${id}/motos/${fl.motos[5]!.id}/horometro`)
+      .set(fl.jefe.auth)
+      .send({
+        momento: 'inicial',
+        lectura: '120.5',
+        foto_id: await subirArchivo(e, fl.jefe, 'foto_horometro'),
+      });
+  },
   'PUT /jornadas/:id/motoristas': async () => {
     const fl = await laFlota();
     const id = await jornadaId();
@@ -543,6 +564,31 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
       .http()
       .get(`/api/v1/servicios/${await conContrato()}/contrato`)
       .set(await como('secretaria')),
+  'PUT /servicios/:id/contrato/acompanantes': async () => {
+    const id = await conContrato();
+    const auth = (await laFlota()).jefe.auth;
+    const s = await e.http().get(`/api/v1/servicios/${id}`).set(auth);
+    return e
+      .http()
+      .put(`/api/v1/servicios/${id}/contrato/acompanantes`)
+      .set(auth)
+      .send({ version: s.body.version, acompanantes: [] });
+  },
+  'POST /servicios/:id/retirar': async () => {
+    const fl = await laFlota();
+    await laJornada();
+    const { de15 } = await planes(e);
+    const s = await e
+      .http()
+      .post('/api/v1/servicios')
+      .set(fl.jefe.auth)
+      .send({ id: randomUUID(), plan_tarifa_id: de15, es_reserva: true });
+    return e
+      .http()
+      .post(`/api/v1/servicios/${s.body.id as string}/retirar`)
+      .set(fl.jefe.auth)
+      .send({ version: s.body.version, motivo: 'El cliente no quiso esperar' });
+  },
   'GET /servicios/:id/contrato.pdf': async () =>
     e
       .http()

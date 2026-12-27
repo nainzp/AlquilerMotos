@@ -104,6 +104,7 @@ export class FirmasCierre {
       bloqueantes: s.bloqueantes,
       advertencias: s.advertencias,
       dispositivos: s.dispositivos,
+      uso_motos: s.uso,
       resumen_final: s.resumen,
       hash_resumen: s.hash,
       firmas,

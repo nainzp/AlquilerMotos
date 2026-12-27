@@ -136,6 +136,56 @@ describe('operaciones sin señal sobre la última copia', () => {
     expect(aplicarOperaciones(base, [venta, cobro, con, llegada]).motos[0]!.motorista).toBeNull();
   });
 
+  it('en la fila no ocupa moto: la elige la salida, con el motorista del menor y el dron en el saldo', () => {
+    const reserva = op(
+      'servicio.crear',
+      's1',
+      {
+        id: 's1',
+        plan_tarifa_id: 1,
+        es_reserva: true,
+        contrato: {
+          titular: { nombre: 'Laura' },
+          acompanantes: [{ edad: 12 }],
+          usa_dron: true,
+          valor_dron: '200000',
+        },
+      },
+      '2026-12-16T15:00:00.000Z',
+    );
+    const enFila = aplicarOperaciones(base, [reserva]);
+    expect(enFila.servicios[0]).toMatchObject({
+      moto: null,
+      es_reserva: true,
+      con_menor: true,
+      motorista_menor: null,
+      valor_total: '120000.00',
+      saldo: '320000.00',
+    });
+    expect(enFila.motos.map((m) => m.servicio_actual_id)).toEqual([null, null]);
+    const alquiler = op('pago.crear', 's1', { valor: '120000' }, '2026-12-16T15:01:00.000Z', 1);
+    const dron = op('pago.crear', 's1', { valor: '200000' }, '2026-12-16T15:01:10.000Z', 2);
+    expect(aplicarOperaciones(base, [reserva, alquiler]).servicios[0]).toMatchObject({
+      estado: 'vendido',
+      saldo: '200000.00',
+    });
+    const sale = op(
+      'servicio.salida',
+      's1',
+      { version: 3, moto_id: 'm2', motorista_menor_id: 'e1' },
+      '2026-12-16T15:02:00.000Z',
+      3,
+    );
+    const e = aplicarOperaciones(base, [reserva, alquiler, dron, sale]);
+    expect(e.servicios[0]).toMatchObject({
+      estado: 'en_agua',
+      moto: { id: 'm2', nombre: 'CELI' },
+      motorista_menor: { id: 'e1' },
+      saldo: '0.00',
+    });
+    expect(e.motos.map((m) => m.estado)).toEqual(['disponible', 'en_agua']);
+  });
+
   it('no repite lo que el servidor ya tiene', () => {
     const servidor = aplicarOperaciones(base, [venta, cobro]);
     expect(aplicarOperaciones(servidor, [venta, cobro])).toBe(servidor);

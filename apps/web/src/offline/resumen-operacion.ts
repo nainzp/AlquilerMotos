@@ -44,9 +44,14 @@ export function detalleOperacion(
     op.tipo.startsWith('servicio.') || op.tipo === 'pago.crear' ? op.entidad_id : op.servicio_id;
   const venta = todas.find((o) => o.tipo === 'servicio.crear' && o.entidad_id === servicioId);
   const motoId = op.carga.moto_id ?? venta?.carga.moto_id;
+  const servicio = estado?.servicios.find((s) => s.id === servicioId);
+  const contrato = venta?.carga.contrato as { titular?: { nombre?: string } } | undefined;
+  // En la fila todavía no hay moto: se dice de quién es.
   const moto =
     estado?.motos.find((m) => m.moto_id === motoId)?.nombre ??
-    estado?.servicios.find((s) => s.id === servicioId)?.moto.nombre;
+    servicio?.moto?.nombre ??
+    servicio?.cliente_nombre ??
+    contrato?.titular?.nombre;
   const valor = op.carga.valor ? formatearMonto(String(op.carga.valor)) : null;
   const galones = op.carga.galones ? `${String(op.carga.galones).replace('.', ',')} galones` : null;
   return [moto, galones, valor].filter(Boolean).join(' · ');

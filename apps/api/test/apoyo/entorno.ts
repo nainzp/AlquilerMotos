@@ -185,11 +185,25 @@ export function cookieRenovacion(setCookie: string | string[] | undefined): stri
 /** El contrato firmado queda sin exigir, para que las ventas de las demás pruebas sean breves; `contrato: true` lo exige. */
 export async function cargarSemillas(
   entorno: Pick<Entorno, 'db'>,
-  { contrato = false }: { contrato?: boolean } = {},
+  {
+    contrato = false,
+    horometro = false,
+    almuerzo = '0',
+  }: { contrato?: boolean; horometro?: boolean; almuerzo?: string } = {},
 ): Promise<void> {
   const { readFile } = await import('node:fs/promises');
   await entorno.db.query(
     await readFile(new URL('../../../../db/semillas/01_catalogos.sql', import.meta.url), 'utf8'),
+  );
+  // Las pruebas que no son de estas reglas trabajan sin ellas: sus cifras y aperturas quedan más simples.
+  if (!horometro) {
+    await entorno.db.query(
+      `UPDATE alquiler.parametro SET valor = 'false' WHERE clave = 'horometro.obligatorio'`,
+    );
+  }
+  await entorno.db.query(
+    `UPDATE alquiler.parametro SET valor = $1::jsonb WHERE clave = 'almuerzo.valor_motorista'`,
+    [almuerzo],
   );
   if (!contrato) {
     await entorno.db.query(

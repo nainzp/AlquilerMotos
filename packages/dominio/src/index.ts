@@ -8,6 +8,7 @@ export * from './gasolina.js';
 export * from './dron.js';
 export * from './planillera.js';
 export * from './reparto-motoristas.js';
+export * from './almuerzos.js';
 export * from './liquidacion-moto.js';
 export * from './liquidacion-jornada.js';
 export * from './delta.js';

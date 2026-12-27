@@ -17,11 +17,18 @@ import { Boton } from '../../comun/componentes/Boton.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../../comun/componentes/EstadoVacio.js';
 import { Icono } from '../../comun/componentes/Icono.js';
+import { MiniaturaArchivo } from '../../comun/componentes/MiniaturaArchivo.js';
 import { ModalConfirmacion } from '../../comun/componentes/ModalConfirmacion.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { abrirPdf } from '../../comun/descargas.js';
-import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
+import {
+  formatearFecha,
+  formatearHora,
+  formatearHorometro,
+  formatearMonto,
+} from '../../comun/formato.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
+import { duracion } from '../../playa/fila.js';
 import { Campo, Selector } from '../comun/Campo.js';
 import { Encabezado } from '../comun/Encabezado.js';
 import { erroresDe } from '../comun/formularios.js';
@@ -189,6 +196,7 @@ export default function CierreDia() {
             </div>
             <Resumen v={v} />
           </div>
+          <UsoMotos v={v} />
           {dialogo === 'firmar' || dialogo === 'aprobar' ? (
             <PanelFirma
               v={v}
@@ -223,6 +231,60 @@ export default function CierreDia() {
         </>
       ) : null}
     </div>
+  );
+}
+
+/** Lo marcado, lo cobrado y lo que dice el horómetro de cada moto. */
+function UsoMotos({ v }: { v: VerificacionCierre }) {
+  if (v.uso_motos.length === 0) return null;
+  return (
+    <section className="superficie overflow-x-auto p-4">
+      <h2 className="text-sm font-semibold text-slate-700">Uso y horómetro de cada moto</h2>
+      <table className="mt-2 w-full min-w-[640px] text-sm">
+        <thead className="text-left text-xs text-slate-500">
+          <tr>
+            <th className="py-1 font-medium">Moto</th>
+            <th className="py-1 text-right font-medium">Salidas</th>
+            <th className="py-1 text-right font-medium">Tiempo de uso</th>
+            <th className="py-1 text-right font-medium">Cobrados</th>
+            <th className="py-1 text-right font-medium">Horómetro al abrir</th>
+            <th className="py-1 text-right font-medium">Horómetro al cerrar</th>
+            <th className="py-1 text-right font-medium">Recorrido</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {v.uso_motos.map((u) => (
+            <tr key={u.moto.id}>
+              <td className="py-2 font-medium">{u.moto.nombre}</td>
+              <td className="cifra text-right">{u.servicios}</td>
+              <td className="cifra text-right">{duracion(u.minutos_uso)}</td>
+              <td className="cifra text-right">{u.minutos_cobrados} min</td>
+              {(
+                [
+                  [u.horometro_inicial, u.horometro_inicial_foto_id, 'al abrir'],
+                  [u.horometro_final, u.horometro_final_foto_id, 'al cerrar'],
+                ] as const
+              ).map(([lectura, foto, cuando]) => (
+                <td key={cuando}>
+                  <span className="flex items-center justify-end gap-2">
+                    <span className="cifra">{lectura ? formatearHorometro(lectura) : '—'}</span>
+                    {foto ? (
+                      <MiniaturaArchivo
+                        id={foto}
+                        etiqueta={`horómetro de ${u.moto.nombre} ${cuando}`}
+                      />
+                    ) : null}
+                  </span>
+                </td>
+              ))}
+              <td className="cifra text-right font-semibold">
+                {u.minutos_horometro === null ? '—' : `${u.minutos_horometro} min`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

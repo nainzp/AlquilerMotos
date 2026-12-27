@@ -74,8 +74,14 @@ export function plantillaContrato(d: DatosContratoPdf): string {
     ['Hospedaje', esc(titular?.hospedaje ?? '—')],
   ];
   const servicio: [string, string][] = [
-    ['Moto', `${esc(c.moto)}${c.moto_al_firmar ? ` (firmado con ${esc(c.moto_al_firmar)})` : ''}`],
-    ['Motorista', esc(c.motorista ?? 'Por definir')],
+    [
+      'Moto',
+      `${esc(c.moto ?? 'Se asigna al salir')}${c.moto_al_firmar ? ` (firmado con ${esc(c.moto_al_firmar)})` : ''}`,
+    ],
+    ...(c.motorista ? ([['Motorista', esc(c.motorista)]] as [string, string][]) : []),
+    ...(c.con_menor
+      ? ([['Menor acompañado por', esc(c.motorista_menor ?? 'Por definir')]] as [string, string][])
+      : []),
     ['Planillera', esc(c.planillera ?? '—')],
     ['Tiempo inicial', `${c.minutos_iniciales} min · ${cop(c.valor_inicial)}`],
     ...(ampliacion !== 0
@@ -104,6 +110,14 @@ export function plantillaContrato(d: DatosContratoPdf): string {
       ? ([['Recargo del medio de pago', cop(recargos.toFixed(2))]] as [string, string][])
       : []),
     ['Dron', c.usa_dron ? `Sí · ${cop(c.valor_dron)}` : 'No'],
+    ...(c.usa_dron
+      ? ([
+          [
+            'Total con dron',
+            `<strong>${cop(new Decimal(c.valor_total).plus(c.valor_dron).toFixed(2))}</strong>`,
+          ],
+        ] as [string, string][])
+      : []),
   ];
   const tabla = (f: [string, string][]) =>
     `<table class="kv"><tbody>${f.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table>`;
@@ -134,6 +148,13 @@ export function plantillaContrato(d: DatosContratoPdf): string {
 <p>${esc(c.plantilla.instrucciones)} <strong>${c.instrucciones_recibidas ? 'SÍ' : 'NO'}</strong></p></section>
 <section><h2>Firmas</h2><div class="firmas">${c.personas.map(firma).join('')}</div></section>
 <p class="huella">Huella SHA-256 de lo firmado: ${esc(c.hash_contenido)}</p>
+${
+  c.acompanantes_cambiados
+    ? `<p class="huella">Acompañantes corregidos el ${esc(fechaHora(c.acompanantes_cambiados.en, d.zona))} por ${esc(
+        c.acompanantes_cambiados.por,
+      )}. Huella: ${esc(c.acompanantes_cambiados.hash_contenido)}</p>`
+    : ''
+}
 <p class="sub">Generado el ${esc(fechaHora(d.generado_en, d.zona))}.</p>`;
   return documento(`Contrato ${c.numero}`, cuerpo);
 }

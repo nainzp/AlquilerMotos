@@ -72,7 +72,10 @@ FROM (VALUES
   ('dueno.ve_preliminar', 'false', DATE '2026-12-07'),
   ('reapertura.dias_maximos', '30', DATE '2026-12-07'),
   ('clientes.meses_anonimizacion', '24', DATE '2026-12-07'),
-  ('contrato.obligatorio', 'true', DATE '2026-12-07')
+  ('contrato.obligatorio', 'true', DATE '2026-12-07'),
+  ('alerta.repetir_minutos', '1', DATE '2026-12-07'),
+  ('almuerzo.valor_motorista', '15000', DATE '2026-12-07'),
+  ('horometro.obligatorio', 'true', DATE '2026-12-07')
 ) AS v(clave, valor, vigente_desde)
 WHERE NOT EXISTS (
   SELECT 1 FROM alquiler.parametro p

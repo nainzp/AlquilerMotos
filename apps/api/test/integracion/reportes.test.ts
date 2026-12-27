@@ -183,6 +183,7 @@ describe('resumen preliminar (RF-049)', () => {
     expect(l.worksheets.map((h) => h.name)).toEqual([
       'Liquidación por moto',
       'Servicios',
+      'Uso por moto',
       'Pagos por medio',
       'Gastos y tanqueos',
       'Novedades',

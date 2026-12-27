@@ -8,6 +8,7 @@
 // E2E_SEC_* y E2E_ADM_*, y E2E_CIERRE=1 (la prueba cierra la jornada de hoy: solo en una base de pruebas).
 import { expect, test } from '@playwright/test';
 import {
+  anotarHorometros,
   apiComo,
   exigirCierre,
   exigirCredenciales,
@@ -38,6 +39,12 @@ test.describe('flujo B: cierre del día', () => {
     const jefe = await apiComo('JP');
     const { id } = await json<{ id: string }>(await adm.get('/api/v1/jornadas/actual'));
 
+    // El horómetro del cierre es obligatorio: sin él, la verificación lo dice.
+    expect((await verificacion(adm, id)).bloqueantes.map((b) => b.codigo)).toContain(
+      'HOROMETRO_PENDIENTE',
+    );
+    await anotarHorometros();
+
     // Precio real del galón ($16.500) si hubo tanqueos y aún no está fijado.
     const previa = await verificacion(adm, id);
     if (previa.bloqueantes.some((b) => b.codigo === 'PRECIO_REAL_FALTANTE')) {
@@ -52,6 +59,7 @@ test.describe('flujo B: cierre del día', () => {
 
     // La secretaria inicia el cierre en O-10.
     const sec = await oficina(browser, 'SEC', '/admin/cierre');
+    await expect(sec.getByRole('heading', { name: 'Uso y horómetro de cada moto' })).toBeVisible();
     await sec.getByRole('button', { name: 'Iniciar cierre' }).click();
     await expect(sec.getByRole('main').getByText('En cierre', { exact: true })).toBeVisible();
 

@@ -7,7 +7,14 @@ export type TipoParametro = 'porcentaje' | 'monto' | 'entero' | 'booleano' | 'op
 export interface DescripcionParametro {
   rotulo: string;
   tipo: TipoParametro;
-  grupo: 'Porcentajes' | 'Tarifas' | 'Gasolina y dron' | 'Planillera' | 'Reglas' | 'Privacidad';
+  grupo:
+    | 'Porcentajes'
+    | 'Tarifas'
+    | 'Gasolina y dron'
+    | 'Planillera'
+    | 'Alertas'
+    | 'Reglas'
+    | 'Privacidad';
   opciones?: readonly string[];
 }
 
@@ -89,8 +96,23 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
   },
   'caja.tolerancia': { rotulo: 'Tolerancia del cierre de caja', tipo: 'monto', grupo: 'Reglas' },
   'alerta.minutos_previos': {
-    rotulo: 'Aviso antes de vencer (minutos)',
+    rotulo: 'Primera alerta: minutos antes de que se acabe el tiempo',
     tipo: 'entero',
+    grupo: 'Alertas',
+  },
+  'alerta.repetir_minutos': {
+    rotulo: 'Repetir la alerta cada (minutos)',
+    tipo: 'entero',
+    grupo: 'Alertas',
+  },
+  'almuerzo.valor_motorista': {
+    rotulo: 'Almuerzo por motorista del día (0: se anota como gasto)',
+    tipo: 'monto',
+    grupo: 'Reglas',
+  },
+  'horometro.obligatorio': {
+    rotulo: 'Exigir el horómetro con foto al abrir y al cerrar',
+    tipo: 'booleano',
     grupo: 'Reglas',
   },
   'salida.permite_sin_pago': {

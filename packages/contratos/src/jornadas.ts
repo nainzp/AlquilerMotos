@@ -27,10 +27,25 @@ export const Motivo = z
 export const PersonaBreve = z.object({ id: Uuid, nombre: z.string() });
 export type PersonaBreve = z.infer<typeof PersonaBreve>;
 
-export const MotoApertura = z.strictObject({
-  moto_id: Uuid,
-  gasolina_inicial_pct: z.number().int().min(0).max(100),
-});
+/** Lectura del horómetro en horas, con décimas o centésimas: «811.9». */
+export const LecturaHorometro = z
+  .string()
+  .trim()
+  .regex(/^\d{1,6}([.,]\d{1,2})?$/, 'Horas con hasta dos decimales, por ejemplo 811.9')
+  .transform((v) => v.replace(',', '.'));
+
+export const MotoApertura = z
+  .strictObject({
+    moto_id: Uuid,
+    gasolina_inicial_pct: z.number().int().min(0).max(100),
+    /** Los exige `horometro.obligatorio`: la lectura siempre va con su foto. */
+    horometro: LecturaHorometro.optional(),
+    horometro_foto_id: Uuid.optional(),
+  })
+  .refine((m) => !m.horometro === !m.horometro_foto_id, {
+    message: 'La lectura del horómetro va con su foto',
+    path: ['horometro_foto_id'],
+  });
 
 /** Motoristas que trabajan ese día: rotan entre las motos y se reparten la bolsa de comisiones (RN-11). */
 const MotoristasDelDia = z
@@ -68,6 +83,33 @@ export const JornadaRespuesta = z.object({
 });
 export type JornadaRespuesta = z.infer<typeof JornadaRespuesta>;
 
+/** Horómetro de una moto en la jornada: horas al abrir y al cerrar. */
+export const HorometroMoto = z.object({
+  inicial: z.string().nullable(),
+  inicial_foto_id: Uuid.nullable(),
+  final: z.string().nullable(),
+  final_foto_id: Uuid.nullable(),
+  /** (final − inicial) × 60; `null` mientras falte una lectura. */
+  minutos: z.number().int().nullable(),
+});
+export type HorometroMoto = z.infer<typeof HorometroMoto>;
+
+/** Uso de una moto en el día: lo marcado, lo cobrado y lo que dice el horómetro. */
+export const UsoMoto = z.object({
+  moto: z.object({ id: Uuid, nombre: z.string() }),
+  servicios: z.number().int(),
+  /** Entre salidas y llegadas. */
+  minutos_uso: z.number().int(),
+  /** Contratados más exceso cobrado. */
+  minutos_cobrados: z.number().int(),
+  horometro_inicial: z.string().nullable(),
+  horometro_inicial_foto_id: Uuid.nullable(),
+  horometro_final: z.string().nullable(),
+  horometro_final_foto_id: Uuid.nullable(),
+  minutos_horometro: z.number().int().nullable(),
+});
+export type UsoMoto = z.infer<typeof UsoMoto>;
+
 /** Una moto dentro de la jornada (tarjeta de M-02). */
 export const MotoJornada = z.object({
   moto_id: Uuid,
@@ -78,8 +120,10 @@ export const MotoJornada = z.object({
   /** Quien atiende el servicio que la ocupa; `null` si está libre o aún no se define. */
   motorista: PersonaBreve.nullable(),
   observacion: z.string().nullable(),
-  /** Servicio que la ocupa: en el agua o, si no, el más antiguo vendido o pagado sin salir. */
+  /** Servicio que la ocupa: en el agua o, si no, el más antiguo con esa moto que no ha salido. */
   servicio_actual_id: Uuid.nullable(),
+  /** Falta en las copias guardadas en el celular antes del 27-dic-2026. */
+  horometro: HorometroMoto.nullable().default(null),
 });
 export type MotoJornada = z.infer<typeof MotoJornada>;
 
@@ -126,6 +170,22 @@ export const CambioMotoJornada = z
   });
 export type CambioMotoJornada = z.infer<typeof CambioMotoJornada>;
 
+/** `PUT /jornadas/{id}/motos/{moto_id}/horometro`: la lectura final, o corregir la inicial. */
+export const LecturaMotoEntrada = z.strictObject({
+  momento: z.enum(['inicial', 'final']),
+  lectura: LecturaHorometro,
+  foto_id: Uuid,
+});
+export type LecturaMotoEntrada = z.output<typeof LecturaMotoEntrada>;
+
+/** `GET /jornadas/horometros`: última lectura de cada moto, para sugerirla al abrir. */
+export const UltimosHorometros = z.object({
+  /** ¿La apertura de hoy los exige? */
+  obligatorio: z.boolean(),
+  motos: z.array(z.object({ moto_id: Uuid, lectura: z.string(), fecha: FechaLocal })),
+});
+export type UltimosHorometros = z.infer<typeof UltimosHorometros>;
+
 export const CambioPlanillera = z.strictObject({ planillero_id: Uuid });
 export type CambioPlanillera = z.infer<typeof CambioPlanillera>;
 
@@ -168,5 +228,6 @@ export const EventoMotoEstado = SobreEvento.extend({
   motorista: PersonaBreve.nullable(),
   observacion: z.string().nullable(),
   servicio_actual_id: Uuid.nullable(),
+  horometro: HorometroMoto.nullable().default(null),
 });
 export type EventoMotoEstado = z.infer<typeof EventoMotoEstado>;

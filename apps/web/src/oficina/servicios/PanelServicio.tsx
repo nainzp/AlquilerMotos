@@ -23,6 +23,9 @@ import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
 import { CorregirHoras } from '../../playa/DetalleServicio.js';
 import { useJornada } from '../../playa/hooks/useJornada.js';
 import { AmpliarTiempo } from '../../playa/componentes/AmpliarTiempo.js';
+import { EditarAcompanantes } from '../../playa/componentes/EditarAcompanantes.js';
+import { RetirarDeLaFila, retirable } from '../../playa/componentes/RetirarDeLaFila.js';
+import { nombreServicio, totalDe } from '../../playa/fila.js';
 import { AvisoRecargo } from '../../playa/componentes/AvisoRecargo.js';
 import { fechaNegocio, montoDigitado, recargoDePago } from '../../playa/logica.js';
 
@@ -278,13 +281,13 @@ function CambioPlan({
   const toast = useToast();
   const consultas = useQueryClient();
   const [planId, setPlanId] = useState(servicio.plan.id);
-  const [motoId, setMotoId] = useState(servicio.moto.id);
+  const [motoId, setMotoId] = useState(servicio.moto?.id ?? '');
   const [adicionales, setAdicionales] = useState(servicio.minutos_adicionales);
   const guardar = useMutation({
     mutationFn: () => {
       const cuerpo: Record<string, unknown> = { version: servicio.version };
       if (planId !== servicio.plan.id) cuerpo.plan_tarifa_id = planId;
-      if (motoId !== servicio.moto.id) cuerpo.moto_id = motoId;
+      if (motoId && motoId !== servicio.moto?.id) cuerpo.moto_id = motoId;
       if (adicionales !== servicio.minutos_adicionales) cuerpo.minutos_adicionales = adicionales;
       return api.patch(`/servicios/${servicio.id}`, cuerpo, { esquema: ServicioRespuesta });
     },
@@ -302,11 +305,11 @@ function CambioPlan({
     );
   }
   const motos = estado.motos.filter(
-    (m) => m.estado === 'disponible' || m.moto_id === servicio.moto.id,
+    (m) => m.estado === 'disponible' || m.moto_id === servicio.moto?.id,
   );
   const sinCambios =
     planId === servicio.plan.id &&
-    motoId === servicio.moto.id &&
+    motoId === (servicio.moto?.id ?? '') &&
     adicionales === servicio.minutos_adicionales;
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
@@ -344,6 +347,7 @@ function CambioPlan({
           value={motoId}
           onChange={(e) => setMotoId(e.target.value)}
         >
+          {servicio.moto ? null : <option value="">Se elige al marcar la salida</option>}
           {motos.map((m) => (
             <option key={m.moto_id} value={m.moto_id}>
               {m.nombre}
@@ -370,7 +374,9 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
   const toast = useToast();
   const consultas = useQueryClient();
   const { data: estado } = useJornada();
-  const [accion, setAccion] = useState<'cobrar' | 'plan' | 'horas' | 'ampliar' | null>(null);
+  const [accion, setAccion] = useState<
+    'cobrar' | 'plan' | 'horas' | 'ampliar' | 'acompanantes' | 'retirar' | null
+  >(null);
   const [anulando, setAnulando] = useState<Anulando | null>(null);
   const [errorAnulacion, setErrorAnulacion] = useState<string | null>(null);
   const consulta = useQuery({
@@ -428,11 +434,12 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
         <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold">
-              {s ? `${s.moto.nombre} · ${s.plan.nombre}` : 'Servicio'}
+              {s ? `${nombreServicio(s)} · ${s.plan.nombre}` : 'Servicio'}
             </h2>
             {s ? (
               <p className="text-xs text-slate-500">
                 {formatearFecha(s.creado_en)} {formatearHora(s.creado_en)} ·{' '}
+                {s.moto || s.estado === 'anulado' ? '' : 'En la fila · '}
                 {TEXTO_ESTADO[s.estado]}
               </p>
             ) : null}
@@ -465,10 +472,18 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
           <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
             <dl className="grid grid-cols-3 gap-3 text-sm">
               {[
+                ['Salida', s.salida_en ? formatearHora(s.salida_en) : '—'],
+                ['Llegada', s.llegada_en ? formatearHora(s.llegada_en) : '—'],
                 ['Contratados', `${s.minutos_contratados} min`],
-                ['Reales', s.minutos_reales !== null ? `${s.minutos_reales} min` : '—'],
+                ['Tiempo de uso', s.minutos_reales !== null ? `${s.minutos_reales} min` : '—'],
                 ['Exceso', `${s.minutos_exceso} min`],
-                ['Total', formatearMonto(s.valor_total)],
+                ...(s.dron
+                  ? [
+                      ['Alquiler', formatearMonto(s.valor_total)],
+                      ['Dron', formatearMonto(s.dron.valor)],
+                    ]
+                  : []),
+                ['Total', formatearMonto(totalDe(s))],
                 ['Pagado', formatearMonto(s.pagado)],
                 ['Saldo', formatearMonto(s.saldo)],
               ].map(([r, v]) => (
@@ -511,6 +526,23 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                     Ampliar tiempo
                   </Boton>
                 ) : null}
+                {s.contrato_numero !== null &&
+                tienePermiso('M07', 'C') &&
+                estado?.jornada.id === s.jornada_id &&
+                ['vendido', 'pagado', 'en_agua'].includes(s.estado) ? (
+                  <Boton
+                    variante="secundario"
+                    icono="person_add"
+                    onClick={() => setAccion('acompanantes')}
+                  >
+                    Cambiar acompañantes
+                  </Boton>
+                ) : null}
+                {retirable(s) && tienePermiso('M07', 'C') ? (
+                  <Boton variante="secundario" icono="close" onClick={() => setAccion('retirar')}>
+                    Retirar de la fila
+                  </Boton>
+                ) : null}
                 {tienePermiso('M09', 'A') && (s.salida_en || s.llegada_en) ? (
                   <Boton
                     variante="secundario"
@@ -549,6 +581,12 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                 snapshot={estado.snapshot}
                 alCerrar={() => setAccion(null)}
               />
+            ) : null}
+            {accion === 'acompanantes' ? (
+              <EditarAcompanantes servicio={s} alCerrar={() => setAccion(null)} />
+            ) : null}
+            {accion === 'retirar' ? (
+              <RetirarDeLaFila servicio={s} alCerrar={() => setAccion(null)} />
             ) : null}
             {accion === 'plan' ? (
               <CambioPlan servicio={s} alTerminar={() => setAccion(null)} />
@@ -594,6 +632,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                     <li key={p.id} className="flex items-center justify-between gap-2 py-2">
                       <span className={p.anulado ? 'text-slate-500 line-through' : ''}>
                         {p.medio_pago.nombre}
+                        {p.concepto === 'dron' ? ' · dron' : ''}
                         {p.referencia ? ` · ${p.referencia}` : ''} ·{' '}
                         {formatearHora(p.registrado_en)}
                       </span>
@@ -667,7 +706,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
             resumen={
               anulando.tipo === 'pago'
                 ? `Se anula el pago de ${formatearMonto(anulando.pago.valor)} en ${anulando.pago.medio_pago.nombre}. Si queda saldo, el servicio vuelve a «vendido».`
-                : `Se anula el servicio de ${s.moto.nombre} y sus pagos. Si se recibió dinero, se registra la devolución como novedad.`
+                : `Se anula el servicio de ${nombreServicio(s)} y sus pagos. Si se recibió dinero, se registra la devolución como novedad.`
             }
             pideAutorizacion={!tienePermiso(anulando.tipo === 'pago' ? 'M08' : 'M07', 'N')}
             cargando={anular.isPending}

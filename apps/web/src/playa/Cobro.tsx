@@ -3,7 +3,7 @@
 // «Agregar otro medio» para pagos mixtos y «Confirmar cobro». Cada línea es un POST /pagos idempotente.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import type { MedioPagoBreve } from '@malibu/contratos';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
@@ -16,6 +16,7 @@ import { nuevoId } from '../offline/cola.js';
 import { useOperacion } from '../offline/useOperacion.js';
 import { AvisoRecargo } from './componentes/AvisoRecargo.js';
 import { useSubirFoto } from './componentes/Formularios.js';
+import { nombreServicio, totalDe } from './fila.js';
 import { useJornada } from './hooks/useJornada.js';
 import { useServicio } from './hooks/useServicio.js';
 import {
@@ -45,6 +46,7 @@ const paraCampo = (monto: string) => String(Math.max(0, Math.round(Number(monto)
 
 export default function Cobro() {
   const { id = '' } = useParams();
+  const [parametros] = useSearchParams();
   const navegar = useNavigate();
   const toast = useToast();
   const consultas = useQueryClient();
@@ -111,7 +113,14 @@ export default function Cobro() {
         encolado ? 'info' : 'exito',
         cambio && Number(cambio) > 0 ? `${aviso}. Cambio: ${formatearMonto(cambio)}` : aviso,
       );
-      navegar('/playa', { replace: true });
+      // El que esperaba sale ya en la moto que quedó libre; el que llegó con exceso le deja el turno al siguiente.
+      const moto = parametros.get('moto');
+      const destino = moto
+        ? `/playa?salir=${s!.id}&moto=${moto}`
+        : s!.estado === 'finalizado' && s!.moto
+          ? `/playa?moto=${s!.moto.id}`
+          : '/playa';
+      navegar(destino, { replace: true });
     },
     onError: (e) => {
       void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
@@ -149,14 +158,20 @@ export default function Cobro() {
     <div className="space-y-4 pb-40">
       <header className="superficie p-4">
         <p className="text-sm text-slate-500">
-          {s.moto.nombre} · {s.plan.nombre}
+          {nombreServicio(s)} · {s.plan.nombre}
           {s.minutos_adicionales > 0 ? ` + ${s.minutos_adicionales} min` : ''}
           {s.minutos_exceso > 0 ? ` · exceso ${s.minutos_exceso} min` : ''}
         </p>
         <div className="mt-2 flex items-end justify-between gap-4">
           <div>
             <p className="text-xs text-slate-500">Total</p>
-            <p className="cifra text-2xl font-semibold">{formatearMonto(s.valor_total)}</p>
+            <p className="cifra text-2xl font-semibold">{formatearMonto(totalDe(s))}</p>
+            {s.dron ? (
+              <p className="text-xs text-slate-600">
+                Alquiler <span className="cifra">{formatearMonto(s.valor_total)}</span> + dron{' '}
+                <span className="cifra">{formatearMonto(s.dron.valor)}</span>
+              </p>
+            ) : null}
           </div>
           <div className="text-right">
             <p className="text-xs text-slate-500">Saldo</p>

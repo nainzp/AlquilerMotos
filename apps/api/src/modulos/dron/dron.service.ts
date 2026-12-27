@@ -22,7 +22,7 @@ import { CONFIG, type Configuracion } from '../../config.js';
 import { exigirAbierta, jornadaActual } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { ServiciosLectura } from '../servicios/lectura.service.js';
-import { dispositivoRegistrado } from '../servicios/reglas.js';
+import { centavos, dispositivoRegistrado } from '../servicios/reglas.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 type Bd = UnidadDeTrabajo['bd'];
@@ -31,6 +31,8 @@ function consultaRegistros(bd: Bd) {
   return bd
     .selectFrom('registro_dron as r')
     .leftJoin('usuario as uc', 'uc.id', 'r.creado_por')
+    .leftJoin('servicio as s', 's.id', 'r.servicio_id')
+    .leftJoin('moto as m', 'm.id', 's.moto_id')
     .select([
       'r.id',
       'r.jornada_id',
@@ -46,6 +48,9 @@ function consultaRegistros(bd: Bd) {
       'r.creado_en',
       'r.creado_por',
       'uc.nombre_completo as creado_nombre',
+      'r.servicio_id',
+      's.cliente_nombre',
+      sql<string | null>`m.nombre::text`.as('moto_nombre'),
     ]);
 }
 
@@ -79,6 +84,9 @@ export class DronService {
       valor_empresa: texto(f.valor_empresa),
       valor_operador: texto(f.valor_operador),
       recaudo_en_caja: f.recaudo_en_caja,
+      servicio: f.servicio_id
+        ? { id: f.servicio_id, cliente: f.cliente_nombre, moto: f.moto_nombre }
+        : null,
       pagos: pagos.filter((p) => p.registro_dron_id === f.id),
       anulado: f.anulado,
       anulado_motivo: f.anulado_motivo,
@@ -239,6 +247,7 @@ export class DronService {
         'r.jornada_id',
         'r.anulado',
         'r.creado_por',
+        'r.servicio_id',
         sql<string>`to_char(j.fecha, 'YYYY-MM-DD')`.as('fecha'),
       ])
       .where('r.id', '=', id)
@@ -264,6 +273,21 @@ export class DronService {
       .set({ anulado: true, anulado_motivo: motivo, anulado_por: usuario.id, anulado_en: ahora })
       .where('id', '=', id)
       .execute();
+    if (r.servicio_id) {
+      // Sin el dron, un alquiler que solo debía esa parte queda pagado.
+      const s = await this.lectura.fila(r.servicio_id);
+      const alDia = centavos(this.lectura.saldoDe(s)) <= 0n;
+      await bd
+        .updateTable('servicio')
+        .set((eb) => ({
+          estado: s.estado === 'vendido' && alDia ? 'pagado' : s.estado,
+          version: eb('version', '+', 1),
+          actualizado_por: usuario.id,
+        }))
+        .where('id', '=', s.id)
+        .execute();
+      await this.eventos.servicio(s.id);
+    }
     await this.cambios.registrar(r.jornada_id);
     await this.eventos.caja(r.jornada_id);
     return this.obtener(id);

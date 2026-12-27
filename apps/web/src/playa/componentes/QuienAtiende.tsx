@@ -1,5 +1,5 @@
-// Quién atendió un alquiler: lo definen o corrigen el jefe de playa y el administrador después de la salida
-// (M-06 y O-05). Con la bolsa común no cambia el pago; queda en la auditoría.
+// Quién atendió un alquiler y quién acompañó al menor de edad: lo definen o corrigen el jefe de playa y el
+// administrador después de la salida (M-06 y O-05). Con la bolsa común no cambia el pago; queda en la auditoría.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ServicioRespuesta } from '@malibu/contratos';
@@ -11,20 +11,36 @@ import { useEnLinea } from '../../comun/conexion.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
 import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
 import { useJornada } from '../hooks/useJornada.js';
-import { rotacion } from '../logica.js';
-import { textoTurno } from './ModalMarca.js';
+import { rotacion, type Turno } from '../logica.js';
 
-function Elegir({ servicio, alCerrar }: { servicio: ServicioRespuesta; alCerrar: () => void }) {
+const textoTurno = (t: Turno): string =>
+  `${t.nombre} · ${t.enAgua ? 'en el agua' : 'libre'} · ${t.salidas} ${t.salidas === 1 ? 'salida' : 'salidas'}`;
+
+type Papel = 'atiende' | 'menor';
+
+function Elegir({
+  servicio,
+  papel,
+  alCerrar,
+}: {
+  servicio: ServicioRespuesta;
+  papel: Papel;
+  alCerrar: () => void;
+}) {
+  const previo = (papel === 'atiende' ? servicio.motorista : servicio.motorista_menor)?.id ?? '';
   const { data: estado } = useJornada();
   const toast = useToast();
   const consultas = useQueryClient();
-  const [elegido, setElegido] = useState(servicio.motorista?.id ?? '');
+  const [elegido, setElegido] = useState(previo);
   const [error, setError] = useState<string | null>(null);
   const guardar = useMutation({
     mutationFn: () =>
       api.patch(
         `/servicios/${servicio.id}/motorista`,
-        { version: servicio.version, motorista_id: elegido || null },
+        {
+          version: servicio.version,
+          [papel === 'atiende' ? 'motorista_id' : 'motorista_menor_id']: elegido || null,
+        },
         { esquema: ServicioRespuesta },
       ),
     onSuccess: () => {
@@ -38,12 +54,12 @@ function Elegir({ servicio, alCerrar }: { servicio: ServicioRespuesta; alCerrar:
   return (
     <HojaInferior
       abierta
-      titulo="¿Quién atendió?"
+      titulo={papel === 'atiende' ? '¿Quién atendió?' : '¿Quién acompaña al menor?'}
       alCerrar={alCerrar}
       pie={
         <Boton
           className="w-full"
-          disabled={elegido === (servicio.motorista?.id ?? '')}
+          disabled={elegido === previo}
           cargando={guardar.isPending}
           onClick={() => guardar.mutate()}
         >
@@ -86,27 +102,45 @@ export function QuienAtiende({
   const { tienePermiso } = useSesion();
   const enLinea = useEnLinea();
   const { data: estado } = useJornada();
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState<Papel | null>(null);
   const cambia =
     tienePermiso('M09', 'A') &&
     estado?.jornada.id === servicio.jornada_id &&
     estado.jornada.estado === 'abierta' &&
     servicio.salida_en !== null &&
     !['anulado', 'liquidado'].includes(servicio.estado);
+  const papeles = [
+    // La salida ya no pide motorista: solo se muestra si alguien lo tomó o si se puede definir.
+    ...(servicio.motorista || cambia
+      ? [{ papel: 'atiende' as const, rotulo: 'Motorista', quien: servicio.motorista }]
+      : []),
+    ...(servicio.con_menor
+      ? [{ papel: 'menor' as const, rotulo: 'Acompaña al menor', quien: servicio.motorista_menor }]
+      : []),
+  ];
   return (
-    <div className="flex items-center justify-between gap-2 text-sm text-slate-600">
-      <span>Motorista: {servicio.motorista?.nombre ?? 'por definir'}</span>
-      {cambia ? (
-        <Boton
-          variante="secundario"
-          tactil
-          disabled={!enLinea || pendiente}
-          onClick={() => setAbierto(true)}
-        >
-          {servicio.motorista ? 'Cambiar' : 'Definir'}
-        </Boton>
+    <div className="space-y-2">
+      {papeles.map(({ papel, rotulo, quien }) => (
+        <div key={papel} className="flex items-center justify-between gap-2 text-sm text-slate-600">
+          <span>
+            {rotulo}: {quien?.nombre ?? (papel === 'atiende' ? 'sin indicar' : 'por definir')}
+          </span>
+          {cambia ? (
+            <Boton
+              variante="secundario"
+              tactil
+              aria-label={`${quien ? 'Cambiar' : 'Definir'}: ${rotulo.toLowerCase()}`}
+              disabled={!enLinea || pendiente}
+              onClick={() => setAbierto(papel)}
+            >
+              {quien ? 'Cambiar' : 'Definir'}
+            </Boton>
+          ) : null}
+        </div>
+      ))}
+      {abierto ? (
+        <Elegir servicio={servicio} papel={abierto} alCerrar={() => setAbierto(null)} />
       ) : null}
-      {abierto ? <Elegir servicio={servicio} alCerrar={() => setAbierto(false)} /> : null}
     </div>
   );
 }

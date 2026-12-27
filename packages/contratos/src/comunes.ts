@@ -109,6 +109,7 @@ export const TipoArchivo = z.enum([
   'soporte_gasto',
   'soporte_caja',
   'soporte_transferencia',
+  'foto_horometro',
   'pdf_cierre',
   'pdf_dueno',
 ]);

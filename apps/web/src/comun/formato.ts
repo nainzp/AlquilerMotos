@@ -35,6 +35,11 @@ export function formatearFecha(valor: Date | string): string {
   return `${p.day}/${p.month}/${p.year}`;
 }
 
+/** Lectura del horómetro en horas, con coma decimal: «811,9». */
+export function formatearHorometro(lectura: string): string {
+  return String(Number(lectura)).replace('.', ',');
+}
+
 /** `HH:mm` en 24 horas, en la zona del negocio. */
 export function formatearHora(valor: Date | string): string {
   const p = partes(new Date(valor), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

@@ -13,6 +13,11 @@ import { cuerpoAnulacion } from '../src/oficina/servicios/PanelServicio.js';
 import { diasDelRango, problemaRango } from '../src/oficina/servicios/Servicios.js';
 import { cuerpoApertura } from '../src/playa/AbrirJornada.js';
 import {
+  LECTURA_VACIA,
+  type LecturaForm,
+  problemaLectura,
+} from '../src/playa/componentes/Horometro.js';
+import {
   accionDe,
   cambioDe,
   conceptoDe,
@@ -21,8 +26,8 @@ import {
   fechaNegocio,
   instanteLocal,
   type LineaCobro,
+  type MemoriaAviso,
   montoDigitado,
-  motoristaSugerido,
   pasaFiltro,
   planesDeVenta,
   problemaLinea,
@@ -61,19 +66,23 @@ describe('cronómetro (RF-018, CP-09)', () => {
     expect(e).toMatchObject({ transcurridoS: 0, tono: 'normal', progreso: 0 });
   });
 
-  it('ámbar una vez; carmesí al vencer y luego cada 60 s (16:00 segundo sonido)', () => {
-    let memoria = { porVencer: false, ultimoVencido: null as number | null };
+  it('desde la primera alerta suena cada N minutos y otra vez al vencer; ampliar la reinicia', () => {
+    let memoria: MemoriaAviso | null = null;
     const paso = (tono: 'normal' | 'por_vencer' | 'vencido', ms: number) => {
-      const r = siguienteAviso(memoria, tono, SALIDA + ms);
+      const r = siguienteAviso(memoria, tono, SALIDA + ms, 2);
       memoria = r.memoria;
       return r.aviso;
     };
     expect(paso('normal', 11 * MIN)).toBeNull();
     expect(paso('por_vencer', 12 * MIN)).toBe('por_vencer');
-    expect(paso('por_vencer', 13 * MIN)).toBeNull();
+    expect(paso('por_vencer', 13 * MIN + 59_000)).toBeNull();
+    expect(paso('por_vencer', 14 * MIN)).toBe('por_vencer');
+    // Al vencer suena de una vez, sin esperar la repetición.
     expect(paso('vencido', 15 * MIN)).toBe('vencido');
-    expect(paso('vencido', 15 * MIN + 59_000)).toBeNull();
-    expect(paso('vencido', 16 * MIN)).toBe('vencido');
+    expect(paso('vencido', 16 * MIN + 59_000)).toBeNull();
+    expect(paso('vencido', 17 * MIN)).toBe('vencido');
+    expect(paso('normal', 18 * MIN)).toBeNull();
+    expect(paso('por_vencer', 18 * MIN + 1_000)).toBe('por_vencer');
   });
 });
 
@@ -104,6 +113,7 @@ const moto = (cambios: Partial<MotoJornada> = {}): MotoJornada => ({
   motorista: { id: 'e1', nombre: 'Motorista' },
   observacion: null,
   servicio_actual_id: null,
+  horometro: null,
   ...cambios,
 });
 
@@ -267,25 +277,38 @@ describe('fechas del negocio', () => {
 describe('apertura de M-03 (RF-006)', () => {
   it('solo las motos incluidas, los motoristas del día y la planillera', () => {
     const elegidas = {
-      a: { incluida: true, gasolina: 80 },
-      b: { incluida: false, gasolina: 100 },
+      a: { incluida: true, gasolina: 80, horometro: LECTURA_VACIA },
+      b: { incluida: false, gasolina: 100, horometro: LECTURA_VACIA },
     };
-    expect(cuerpoApertura(elegidas, ['e1', 'e2'], 'p1')).toEqual({
+    expect(cuerpoApertura(elegidas, ['e1', 'e2'], 'p1', false)).toEqual({
       cuerpo: {
         motos: [{ moto_id: 'a', gasolina_inicial_pct: 80 }],
         motoristas: ['e1', 'e2'],
         planillero_id: 'p1',
       },
     });
-    expect(cuerpoApertura(elegidas, ['e1'], '')).toEqual({
+    expect(cuerpoApertura(elegidas, ['e1'], '', false)).toEqual({
       problema: 'Elija la planillera de la jornada',
     });
-    expect(cuerpoApertura(elegidas, [], 'p1')).toEqual({
+    expect(cuerpoApertura(elegidas, [], 'p1', false)).toEqual({
       problema: 'Marque los motoristas que trabajan hoy',
     });
-    expect(cuerpoApertura({ b: elegidas.b }, ['e1'], 'p1')).toEqual({
+    expect(cuerpoApertura({ b: elegidas.b }, ['e1'], 'p1', true)).toEqual({
       problema: 'Seleccione al menos una moto',
     });
+  });
+
+  it('con el horómetro obligatorio exige la lectura y la foto de cada moto', () => {
+    const con = (horometro: LecturaForm) =>
+      cuerpoApertura({ a: { incluida: true, gasolina: 80, horometro } }, ['e1'], 'p1', true);
+    const foto = { id: 'f1', vista: 'blob:x' };
+    expect(con(LECTURA_VACIA)).toHaveProperty('problema');
+    expect(con({ lectura: '811,9', foto: null })).toHaveProperty('problema');
+    expect(con({ lectura: '811,955', foto })).toHaveProperty('problema');
+    expect(con({ lectura: '811,9', foto })).toMatchObject({
+      cuerpo: { motos: [{ moto_id: 'a', horometro: '811,9', horometro_foto_id: 'f1' }] },
+    });
+    expect(problemaLectura({ lectura: '', foto })).toBe('Escriba el horómetro');
   });
 });
 
@@ -333,16 +356,6 @@ describe('rotación de los motoristas (RF-017)', () => {
       [anulado, servicio({ motorista: ana, salida_en: null }), servicio({ motorista: null })],
     );
     expect(turnos).toEqual([{ id: 'a', nombre: 'Ana', salidas: 0, enAgua: false }]);
-  });
-
-  it('propone al primero libre, respeta al que ya tiene el alquiler y, si no hay libres, a nadie', () => {
-    const turnos = rotacion([ana, beto], [salio('1', ana, '14:00', null)]);
-    expect(motoristaSugerido(servicio({ motorista: null }), turnos)).toBe('b');
-    expect(motoristaSugerido(servicio({ motorista: ana }), turnos)).toBe('a');
-    expect(motoristaSugerido(servicio({ motorista: caro }), turnos)).toBe('b');
-    const ocupados = rotacion([ana], [salio('1', ana, '14:00', null)]);
-    expect(motoristaSugerido(servicio({ motorista: null }), ocupados)).toBeNull();
-    expect(motoristaSugerido(servicio({ motorista: null }), [])).toBeNull();
   });
 });
 

@@ -23,6 +23,7 @@ import {
   ListadoServicios,
   MarcaLlegada,
   MarcaSalida,
+  RetiroReserva,
   ServicioCambios,
   ServicioDetalle,
   ServicioEntrada,
@@ -64,9 +65,11 @@ const ESTADOS: Record<ServicioRespuesta['estado'], string> = {
 /** Columnas de O-04 (SRS 7.4) en la exportación. */
 const COLUMNAS: ColumnaExcel<ServicioRespuesta>[] = [
   { titulo: 'Hora de venta', valor: (s) => s.creado_en, tipo: 'instante', ancho: 20 },
-  { titulo: 'Moto', valor: (s) => s.moto.nombre, ancho: 18 },
+  { titulo: 'Cliente', valor: (s) => s.cliente_nombre, ancho: 24 },
+  { titulo: 'Moto', valor: (s) => s.moto?.nombre ?? 'En fila', ancho: 18 },
   { titulo: 'Plan', valor: (s) => s.plan.nombre, ancho: 14 },
   { titulo: 'Min. contratados', valor: (s) => s.minutos_contratados, tipo: 'numero' },
+  { titulo: 'Menor con motorista', valor: (s) => s.motorista_menor?.nombre, ancho: 24 },
   { titulo: 'Motorista', valor: (s) => s.motorista?.nombre, ancho: 24 },
   { titulo: 'Vendedor', valor: (s) => s.vendedor?.nombre, ancho: 24 },
   { titulo: 'Salida', valor: (s) => s.salida_en, tipo: 'instante', ancho: 20 },
@@ -74,6 +77,7 @@ const COLUMNAS: ColumnaExcel<ServicioRespuesta>[] = [
   { titulo: 'Min. reales', valor: (s) => s.minutos_reales, tipo: 'numero' },
   { titulo: 'Exceso (min)', valor: (s) => s.minutos_exceso, tipo: 'numero' },
   { titulo: 'Valor total', valor: (s) => s.valor_total, tipo: 'monto' },
+  { titulo: 'Dron', valor: (s) => s.dron?.valor, tipo: 'monto' },
   { titulo: 'Pagado', valor: (s) => s.pagado, tipo: 'monto' },
   { titulo: 'Saldo', valor: (s) => s.saldo, tipo: 'monto' },
   { titulo: 'Estado', valor: (s) => ESTADOS[s.estado] },
@@ -212,6 +216,19 @@ export class ServiciosController {
     @Req() req: PeticionConSesion,
   ) {
     return this.tiempo.cambiarMotorista(yo(req), id, c);
+  }
+
+  /** Quien vende retira de la fila una reserva sin pagos (27-dic-2026). */
+  @Post(':id/retirar')
+  @HttpCode(200)
+  @Permiso('M07', 'C')
+  @Respuesta(ServicioRespuesta)
+  retirar(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(RetiroReserva)) r: RetiroReserva,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.anulacion.retirarReserva(yo(req), req.alcance ?? null, id, r);
   }
 
   /** ADM, o quien vende con la autorización de un administrador (RF-014). */

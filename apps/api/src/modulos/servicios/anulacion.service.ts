@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import type {
   AnulacionPago,
   AnulacionServicio,
+  RetiroReserva,
   PagoRespuesta,
   ServicioRespuesta,
 } from '@malibu/contratos';
@@ -79,8 +80,32 @@ export class AnulacionService {
       .executeTakeFirst();
     if (!existe) throw noEncontrado('El servicio');
     const { autorizadoPor, alcance } = await this.autorizar(usuario, 'M07', a.autorizacion, origen);
+    const ejecutar = () => this.anular(usuario, alcance, id, a, autorizadoPor, false);
+    return this.unidad.enTransaccion() ? ejecutar() : this.unidad.ejecutar(auditoria, ejecutar);
+  }
 
-    const ejecutar = async () => {
+  /**
+   * Retirar de la fila a quien reservó y se fue sin pagar (respuesta del cliente, 27-dic-2026): lo hace quien
+   * vende, sin autorización, y queda en la auditoría con el motivo.
+   */
+  retirarReserva(
+    usuario: UsuarioSesion,
+    alcance: ReturnType<typeof alcanceDe>,
+    id: string,
+    r: RetiroReserva,
+  ): Promise<ServicioRespuesta> {
+    return this.anular(usuario, alcance, id, r, null, true);
+  }
+
+  private async anular(
+    usuario: UsuarioSesion,
+    alcance: ReturnType<typeof alcanceDe>,
+    id: string,
+    a: RetiroReserva,
+    autorizadoPor: string | null,
+    soloReserva: boolean,
+  ): Promise<ServicioRespuesta> {
+    {
       const bd = this.unidad.bd;
       // Bloquea el servicio antes de anular pagos para impedir cobros concurrentes sobre un servicio anulado.
       const bloqueado = await bd
@@ -94,6 +119,19 @@ export class AnulacionService {
       exigirAlcance(usuario, alcance ?? undefined, propiedad(f));
       exigirVersion(f, a.version);
       if (f.estado === 'anulado') throw ESTADO_INVALIDO('El servicio ya está anulado');
+      if (
+        soloReserva &&
+        (!f.es_reserva ||
+          f.estado !== 'vendido' ||
+          centavos(f.pagado) !== 0n ||
+          centavos(f.dron_pagado) !== 0n)
+      ) {
+        throw new ErrorNegocio(
+          409,
+          'RESERVA_CON_PAGOS',
+          'Solo se retira de la fila una reserva sin pagos ni salida: las demás se anulan con autorización',
+        );
+      }
       if (f.estado === 'en_agua') {
         throw new ErrorNegocio(
           409,
@@ -116,10 +154,27 @@ export class AnulacionService {
           anulado_por: usuario.id,
           anulado_en: ahora,
         })
-        .where('servicio_id', '=', id)
+        .where((eb) =>
+          eb.or([
+            eb('servicio_id', '=', id),
+            ...(f.dron_id ? [eb('registro_dron_id', '=', f.dron_id)] : []),
+          ]),
+        )
         .where('anulado', '=', false)
         .returning(['valor', 'recargo'])
         .execute();
+      if (f.dron_id) {
+        await bd
+          .updateTable('registro_dron')
+          .set({
+            anulado: true,
+            anulado_motivo: a.motivo,
+            anulado_por: usuario.id,
+            anulado_en: ahora,
+          })
+          .where('id', '=', f.dron_id)
+          .execute();
+      }
       const hecho = await bd
         .updateTable('servicio')
         .set((eb) => ({
@@ -151,8 +206,7 @@ export class AnulacionService {
       await this.eventos.servicio(id);
       await this.eventos.moto(j.id, f.moto_id);
       return this.lectura.obtener(id);
-    };
-    return this.unidad.enTransaccion() ? ejecutar() : this.unidad.ejecutar(auditoria, ejecutar);
+    }
   }
 
   async anularPago(
@@ -173,10 +227,18 @@ export class AnulacionService {
     const ejecutar = async () => {
       const bd = this.unidad.bd;
       const pago = await bd
-        .selectFrom('pago')
-        .select(['id', 'servicio_id', 'jornada_id', 'anulado', 'registrado_por'])
-        .where('id', '=', id)
-        .forUpdate()
+        .selectFrom('pago as p')
+        .leftJoin('registro_dron as r', 'r.id', 'p.registro_dron_id')
+        .select((eb) => [
+          'p.id',
+          'p.jornada_id',
+          'p.anulado',
+          'p.registrado_por',
+          'p.pago_principal_id',
+          eb.fn.coalesce('p.servicio_id', 'r.servicio_id').as('servicio_id'),
+        ])
+        .where('p.id', '=', id)
+        .forUpdate('p')
         .executeTakeFirst();
       if (!pago) throw noEncontrado('El pago');
       const f = pago.servicio_id ? await this.lectura.fila(pago.servicio_id) : null;
@@ -186,6 +248,8 @@ export class AnulacionService {
         f ? propiedad(f) : { usuarioId: pago.registrado_por },
       );
       if (pago.anulado) throw new ErrorNegocio(409, 'PAGO_YA_ANULADO', 'El pago ya está anulado');
+      // Un cobro de alquiler y dron son dos filas del mismo pago: se anula completo.
+      const principal = pago.pago_principal_id ?? pago.id;
       await bd
         .updateTable('pago')
         .set({
@@ -194,7 +258,8 @@ export class AnulacionService {
           anulado_por: usuario.id,
           anulado_en: new Date(),
         })
-        .where('id', '=', id)
+        .where((eb) => eb.or([eb('id', '=', principal), eb('pago_principal_id', '=', principal)]))
+        .where('anulado', '=', false)
         .execute();
       if (f) {
         const s = await this.lectura.obtener(f.id);

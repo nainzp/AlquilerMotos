@@ -56,6 +56,8 @@ export const Tablero = z.object({
     ventas: Monto,
     /** Pagos no anulados de los servicios. */
     cobrado: Monto,
+    /** Producido del dron, aparte de las motos. */
+    dron: Monto,
     servicios: z.number().int(),
     /** Minutos reales de los servicios que ya llegaron; los que siguen en el agua los suma la pantalla. */
     minutos_agua_terminados: z.number().int(),

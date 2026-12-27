@@ -7,13 +7,14 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   apiComo,
+  darSalida,
   dispositivo,
   estadoJornada,
   exigirCredenciales,
   json,
-  motoDisponible,
+  nombreDisponible,
   oficina,
-  llenarContrato,
+  venderYCobrar,
 } from './apoyo.js';
 
 const enNumero = (texto: string | null) => Number((texto ?? '').replace(/[^\d-]/g, ''));
@@ -45,26 +46,16 @@ test.describe('tablero en vivo', () => {
     const enEfectivo = await efectivo(tablero);
 
     const playa = await dispositivo(browser, 'PLA');
-    const codigo = await motoDisponible(playa);
+    const { codigo, nombre } = await nombreDisponible(playa);
     const tarjeta = playa.locator(`article[data-moto="${codigo}"]`);
-    const nombre = (await tarjeta.locator('h2').textContent())!.trim();
-    await playa.getByRole('button', { name: 'Nuevo alquiler' }).click();
-    await playa.getByRole('button', { name: new RegExp(`^${nombre}`) }).click();
-    await playa
-      .getByRole('button', { name: /15 min/ })
-      .first()
-      .click();
-    await llenarContrato(playa);
-    await playa.getByRole('button', { name: 'Confirmar cobro' }).click();
-    await expect(playa).toHaveURL(/\/playa$/);
+    await venderYCobrar(playa, 'Cliente de prueba', /15 min/);
     await expect(async () => {
       expect(await kpi(tablero, 'Ventas del día')).toBe(ventas + 120_000);
       expect(await efectivo(tablero)).toBe(enEfectivo + 120_000);
     }).toPass({ timeout: 2_000, intervals: [100] });
 
     // RF-047: sale desde la playa y la llegada la marca el jefe en la oficina.
-    await tarjeta.getByRole('button', { name: 'Marcar salida' }).click();
-    await playa.getByRole('dialog').getByRole('button', { name: 'Marcar salida' }).click();
+    await darSalida(playa, 'Cliente de prueba', nombre);
     await expect(tarjeta.getByText('En el agua')).toBeVisible();
     await expect(
       tablero.getByRole('region', { name: 'Motos en el agua' }).getByText(nombre),

@@ -26,10 +26,12 @@ const Breve = z.object({ id: Uuid, nombre: z.string() });
 /** RF-010: el identificador lo genera el dispositivo; repetir el envío no duplica el servicio. */
 export const ServicioEntrada = z.strictObject({
   id: Uuid,
-  moto_id: Uuid,
+  /** La moto se elige al marcar la salida; sin ella, el alquiler espera en la fila. */
+  moto_id: Uuid.optional(),
   plan_tarifa_id: z.number().int().positive(),
   minutos_adicionales: z.number().int().min(0).max(480).default(0),
-  /** Se suele elegir al salir la moto; la venta no lo pide. */
+  /** Espera turno: se puede dejar sin pagar y, mientras no pague, retirar de la fila sin autorización. */
+  es_reserva: z.boolean().default(false),
   motorista_id: Uuid.optional(),
   /** Si quien vende tiene rol de vendedor, es él; los demás roles pueden elegirlo. */
   vendedor_id: Uuid.nullable().optional(),
@@ -42,12 +44,16 @@ export const ServicioEntrada = z.strictObject({
 export type ServicioEntrada = z.input<typeof ServicioEntrada>;
 export type ServicioEntradaValida = z.output<typeof ServicioEntrada>;
 
+export const DronServicio = z.object({ registro_id: Uuid, valor: Monto, pagado: Monto });
+export type DronServicio = z.infer<typeof DronServicio>;
+
 export const ServicioRespuesta = z.object({
   id: Uuid,
   jornada_id: Uuid,
   version: z.number().int(),
   estado: EstadoServicio,
-  moto: Breve,
+  /** `null` mientras espera en la fila: se asigna al marcar la salida. */
+  moto: Breve.nullable(),
   plan: z.object({ id: z.number().int(), nombre: z.string(), minutos: z.number().int() }),
   minutos_adicionales: z.number().int(),
   minutos_contratados: z.number().int(),
@@ -56,9 +62,17 @@ export const ServicioRespuesta = z.object({
   valor_adicional: Monto,
   valor_exceso: Monto,
   valor_ajuste: Monto,
+  /** Valor del alquiler de la moto, sin el dron. */
   valor_total: Monto,
+  /** Lo cobrado y lo que falta, con el dron incluido. */
   pagado: Monto,
   saldo: Monto,
+  /** Dron contratado con el alquiler (se cobra junto); `null` si no lleva. */
+  dron: DronServicio.nullable().default(null),
+  es_reserva: z.boolean().default(false),
+  /** Va un menor de edad y qué motorista lo acompañó. */
+  con_menor: z.boolean().default(false),
+  motorista_menor: Breve.nullable().default(null),
   /** `null` mientras no se defina quién atiende. */
   motorista: Breve.nullable(),
   vendedor: Breve.nullable(),
@@ -142,6 +156,10 @@ export const MarcaSalida = z
     salida_en: Instante.optional(),
     hora_origen: OrigenDeclarado.default('servidor'),
     motivo: Motivo.optional(),
+    /** Moto con la que sale; obligatoria si el servicio está en la fila sin moto. */
+    moto_id: Uuid.optional(),
+    /** Motorista que acompaña al menor de edad. */
+    motorista_menor_id: Uuid.nullable().optional(),
     /** Quien atiende la salida; `null` lo deja por definir y, si falta, queda el que tuviera el servicio. */
     motorista_id: Uuid.nullable().optional(),
   })
@@ -164,11 +182,17 @@ export const MarcaLlegada = z
   });
 export type MarcaLlegada = z.input<typeof MarcaLlegada>;
 
-/** Quién atendió un alquiler, para definirlo o corregirlo después de la salida; `null`, por definir. */
-export const CambioMotoristaServicio = z.strictObject({
-  version: z.number().int(),
-  motorista_id: Uuid.nullable(),
-});
+/** Quién atendió un alquiler o acompañó al menor, para definirlo o corregirlo; `null`, por definir. */
+export const CambioMotoristaServicio = z
+  .strictObject({
+    version: z.number().int(),
+    motorista_id: Uuid.nullable().optional(),
+    motorista_menor_id: Uuid.nullable().optional(),
+  })
+  .refine((c) => c.motorista_id !== undefined || c.motorista_menor_id !== undefined, {
+    message: 'Indique el motorista',
+    path: ['motorista_id'],
+  });
 export type CambioMotoristaServicio = z.infer<typeof CambioMotoristaServicio>;
 
 export const CorreccionHoras = z
@@ -198,6 +222,10 @@ export const AnulacionServicio = z.strictObject({
 });
 export type AnulacionServicio = z.infer<typeof AnulacionServicio>;
 
+/** Retirar de la fila una reserva sin pagos: lo hace quien vende, sin autorización, y queda en la auditoría. */
+export const RetiroReserva = z.strictObject({ version: z.number().int(), motivo: Motivo });
+export type RetiroReserva = z.infer<typeof RetiroReserva>;
+
 const Booleano = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 /** RF-015: jornada o rango (≤ 31 días en pantalla, ≤ 366 al exportar) y filtros. */
@@ -220,6 +248,8 @@ export const KpisServicios = z.object({
   servicios: z.number().int(),
   en_agua: z.number().int(),
   valor_total: Monto,
+  /** Dron contratado con esos alquileres. */
+  dron: Monto,
   pagado: Monto,
   saldo: Monto,
 });

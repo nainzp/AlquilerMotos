@@ -11,6 +11,7 @@ import type {
   ServicioDetalle,
   ServicioRespuesta,
 } from '@malibu/contratos';
+import { Decimal } from '@malibu/dominio';
 import type { z } from 'zod';
 import type { DB } from '../../bd/tipos.js';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
@@ -26,20 +27,24 @@ type Tablas = DB & {
   pt: DB['plan_tarifa'];
   em: DB['empleado'];
   ev: DB['empleado'];
+  en: DB['empleado'];
+  rd: DB['registro_dron'];
 };
+
+type Alias = 's' | 'm' | 'pt' | 'em' | 'ev' | 'en' | 'rd';
 
 const texto = (v: string | null | undefined) => (v === null || v === undefined ? '0.00' : v);
 
 /** Columnas del resumen de un servicio, con lo pagado y el saldo calculados en la base. */
-function columnas(eb: ExpressionBuilder<Tablas, 's' | 'm' | 'pt' | 'em' | 'ev'>) {
+function columnas(eb: ExpressionBuilder<Tablas, Alias>) {
   return [
     eb.ref('s.id').as('id'),
     eb.ref('s.jornada_id').as('jornada_id'),
     eb.ref('s.version').as('version'),
     eb.ref('s.estado').as('estado'),
     eb.ref('s.moto_id').as('moto_id'),
-    sql<string>`m.nombre::text`.as('moto_nombre'),
-    eb.ref('m.dueno_id').as('dueno_id'),
+    sql<string | null>`m.nombre::text`.as('moto_nombre'),
+    sql<string | null>`m.dueno_id`.as('dueno_id'),
     eb.ref('pt.id').as('plan_id'),
     eb.ref('pt.nombre').as('plan_nombre'),
     eb.ref('pt.minutos').as('plan_minutos'),
@@ -53,6 +58,14 @@ function columnas(eb: ExpressionBuilder<Tablas, 's' | 'm' | 'pt' | 'em' | 'ev'>)
     eb.ref('s.valor_total').as('valor_total'),
     sql<string>`(SELECT coalesce(sum(pg.valor), 0)::numeric(14,2)::text FROM alquiler.pago pg
                  WHERE pg.servicio_id = s.id AND NOT pg.anulado)`.as('pagado'),
+    sql<string | null>`rd.id`.as('dron_id'),
+    sql<string>`coalesce(rd.valor_producido, 0)::numeric(14,2)::text`.as('dron_valor'),
+    sql<string>`(SELECT coalesce(sum(pg.valor), 0)::numeric(14,2)::text FROM alquiler.pago pg
+                 WHERE pg.registro_dron_id = rd.id AND NOT pg.anulado)`.as('dron_pagado'),
+    eb.ref('s.es_reserva').as('es_reserva'),
+    eb.ref('s.con_menor').as('con_menor'),
+    eb.ref('s.motorista_menor_id').as('motorista_menor_id'),
+    sql<string | null>`en.nombre_completo`.as('motorista_menor_nombre'),
     eb.ref('s.motorista_id').as('motorista_id'),
     eb.ref('em.nombre_completo').as('motorista_nombre'),
     eb.ref('s.vendedor_id').as('vendedor_id'),
@@ -95,6 +108,13 @@ export function restar(a: string, b: string): string {
   return `${r < 0n ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
 }
 
+export const sumar = (a: string, b: string) => restar(a, restar('0.00', b));
+
+/** Lo que falta (o sobra, en negativo) solo del alquiler de la moto, sin el dron. */
+export const saldoAlquiler = (f: FilaServicio) => restar(texto(f.valor_total), f.pagado);
+/** Lo que falta por cobrar del dron contratado con el alquiler. */
+export const saldoDron = (f: FilaServicio) => restar(f.dron_valor, f.dron_pagado);
+
 export function armarServicio(f: FilaServicio): ServicioRespuesta {
   const total = texto(f.valor_total);
   // Un servicio anulado no suma: lo pagado no anulado ya es 0 por la cascada.
@@ -103,7 +123,7 @@ export function armarServicio(f: FilaServicio): ServicioRespuesta {
     jornada_id: f.jornada_id,
     version: f.version,
     estado: f.estado,
-    moto: { id: f.moto_id, nombre: f.moto_nombre },
+    moto: f.moto_id ? { id: f.moto_id, nombre: f.moto_nombre ?? '' } : null,
     plan: { id: f.plan_id, nombre: f.plan_nombre, minutos: f.plan_minutos },
     minutos_adicionales: f.minutos_adicionales,
     minutos_contratados: f.minutos_contratados,
@@ -113,8 +133,14 @@ export function armarServicio(f: FilaServicio): ServicioRespuesta {
     valor_exceso: f.valor_exceso,
     valor_ajuste: f.valor_ajuste,
     valor_total: total,
-    pagado: f.pagado,
-    saldo: f.estado === 'anulado' ? '0.00' : restar(total, f.pagado),
+    pagado: sumar(f.pagado, f.dron_pagado),
+    saldo: f.estado === 'anulado' ? '0.00' : sumar(saldoAlquiler(f), saldoDron(f)),
+    dron: f.dron_id ? { registro_id: f.dron_id, valor: f.dron_valor, pagado: f.dron_pagado } : null,
+    es_reserva: f.es_reserva,
+    con_menor: f.con_menor,
+    motorista_menor: f.motorista_menor_id
+      ? { id: f.motorista_menor_id, nombre: f.motorista_menor_nombre ?? '' }
+      : null,
     motorista: f.motorista_id ? { id: f.motorista_id, nombre: f.motorista_nombre } : null,
     vendedor: f.vendedor_id ? { id: f.vendedor_id, nombre: f.vendedor_nombre ?? '' } : null,
     cliente_nombre: f.cliente_nombre,
@@ -151,13 +177,20 @@ export interface FiltrosServicios {
 export class ServiciosLectura {
   constructor(private readonly unidad: UnidadDeTrabajo) {}
 
-  private consulta(): SelectQueryBuilder<Tablas, 's' | 'm' | 'pt' | 'em' | 'ev', object> {
-    return this.unidad.bd
-      .selectFrom('servicio as s')
-      .innerJoin('moto as m', 'm.id', 's.moto_id')
-      .innerJoin('plan_tarifa as pt', 'pt.id', 's.plan_tarifa_id')
-      .leftJoin('empleado as em', 'em.id', 's.motorista_id')
-      .leftJoin('empleado as ev', 'ev.id', 's.vendedor_id') as never;
+  private consulta(): SelectQueryBuilder<Tablas, Alias, object> {
+    return (
+      this.unidad.bd
+        .selectFrom('servicio as s')
+        .leftJoin('moto as m', 'm.id', 's.moto_id')
+        .innerJoin('plan_tarifa as pt', 'pt.id', 's.plan_tarifa_id')
+        .leftJoin('empleado as em', 'em.id', 's.motorista_id')
+        .leftJoin('empleado as ev', 'ev.id', 's.vendedor_id')
+        .leftJoin('empleado as en', 'en.id', 's.motorista_menor_id')
+        // A lo sumo uno vigente por servicio (ux_dron_servicio).
+        .leftJoin('registro_dron as rd', (j) =>
+          j.onRef('rd.servicio_id', '=', 's.id').on('rd.anulado', '=', false),
+        ) as never
+    );
   }
 
   private filtrada(
@@ -196,8 +229,10 @@ export class ServiciosLectura {
       q = q.where(f.conNovedad ? existe : sql<boolean>`NOT ${existe}`);
     }
     if (f.conSaldo !== undefined) {
-      const saldo = sql<boolean>`s.estado <> 'anulado' AND s.valor_total <> (SELECT coalesce(sum(pg.valor), 0)
-                    FROM alquiler.pago pg WHERE pg.servicio_id = s.id AND NOT pg.anulado)`;
+      const saldo = sql<boolean>`s.estado <> 'anulado' AND (s.valor_total <> (SELECT coalesce(sum(pg.valor), 0)
+                    FROM alquiler.pago pg WHERE pg.servicio_id = s.id AND NOT pg.anulado)
+                    OR coalesce(rd.valor_producido, 0) <> (SELECT coalesce(sum(pg.valor), 0)
+                    FROM alquiler.pago pg WHERE pg.registro_dron_id = rd.id AND NOT pg.anulado))`;
       q = q.where(f.conSaldo ? saldo : sql<boolean>`NOT (${saldo})`);
     }
     // Alcance «(p)»: el motorista, sus servicios y los que nadie atiende en su día; el vendedor, los que vendió o creó; el dueño, sus motos.
@@ -273,8 +308,11 @@ export class ServiciosLectura {
         sql<string>`coalesce(sum(s.valor_total) FILTER (WHERE s.estado <> 'anulado'), 0)::numeric(14,2)::text`.as(
           'valor_total',
         ),
+        sql<string>`coalesce(sum(rd.valor_producido) FILTER (WHERE s.estado <> 'anulado'), 0)::numeric(14,2)::text`.as(
+          'dron',
+        ),
         sql<string>`coalesce(sum((SELECT coalesce(sum(pg.valor), 0) FROM alquiler.pago pg
-                     WHERE pg.servicio_id = s.id AND NOT pg.anulado))
+                     WHERE (pg.servicio_id = s.id OR pg.registro_dron_id = rd.id) AND NOT pg.anulado))
                      FILTER (WHERE s.estado <> 'anulado'), 0)::numeric(14,2)::text`.as('pagado'),
       ])
       .executeTakeFirstOrThrow();
@@ -282,8 +320,9 @@ export class ServiciosLectura {
       servicios: r.servicios,
       en_agua: r.en_agua,
       valor_total: r.valor_total,
+      dron: r.dron,
       pagado: r.pagado,
-      saldo: restar(r.valor_total, r.pagado),
+      saldo: restar(sumar(r.valor_total, r.dron), r.pagado),
     };
   }
 
@@ -350,12 +389,29 @@ export class ServiciosLectura {
       ]);
   }
 
-  async pagos(servicioId: string): Promise<PagoRespuesta[]> {
-    const filas = await this.consultaPagos()
-      .where('p.servicio_id', '=', servicioId)
+  /** Pagos del alquiler y los del dron que se contrató con él, en orden de registro. */
+  private filasPagos(servicioId: string) {
+    return this.consultaPagos()
+      .where((eb) =>
+        eb.or([
+          eb('p.servicio_id', '=', servicioId),
+          eb(
+            'p.registro_dron_id',
+            'in',
+            eb
+              .selectFrom('registro_dron as r')
+              .select('r.id')
+              .where('r.servicio_id', '=', servicioId),
+          ),
+        ]),
+      )
       .orderBy('p.registrado_en')
+      .orderBy(sql`(p.pago_principal_id IS NOT NULL)`)
       .execute();
-    return filas.map((p) => armarPago(p));
+  }
+
+  async pagos(servicioId: string): Promise<PagoRespuesta[]> {
+    return (await this.filasPagos(servicioId)).map((p) => armarPago(p));
   }
 
   /** Pagos de varios registros del dron (T110), en orden de registro. */
@@ -378,7 +434,7 @@ export class ServiciosLectura {
     const servicio = armarServicio(f);
     const bd = this.unidad.bd;
     const [pagosFilas, novedades, auditoria] = await Promise.all([
-      this.consultaPagos().where('p.servicio_id', '=', f.id).orderBy('p.registrado_en').execute(),
+      this.filasPagos(f.id),
       bd
         .selectFrom('novedad as n')
         .innerJoin('tipo_novedad as t', 't.id', 'n.tipo_novedad_id')
@@ -416,7 +472,7 @@ export class ServiciosLectura {
       hitos.push({
         tipo: 'pago',
         en: iso(p.registrado_en)!,
-        detalle: `${p.medio_nombre} ${p.valor}`,
+        detalle: `${p.medio_nombre} ${p.valor}${p.concepto === 'dron' ? ' · dron' : ''}`,
       });
       if (p.anulado_en)
         hitos.push({
@@ -523,6 +579,28 @@ export function motoristasDeJornada(bd: UnidadDeTrabajo['bd'], jornadaId: string
     .execute();
 }
 
+/** Minutos entre dos lecturas del horómetro, que marca horas con decimales. */
+export function minutosHorometro(inicial: string | null, final: string | null): number | null {
+  if (inicial === null || final === null) return null;
+  return new Decimal(final).minus(inicial).times(60).toDecimalPlaces(0).toNumber();
+}
+
+export function armarHorometro(f: {
+  horometro_inicial: string | null;
+  horometro_inicial_foto_id: string | null;
+  horometro_final: string | null;
+  horometro_final_foto_id: string | null;
+}): MotoJornada['horometro'] {
+  if (f.horometro_inicial === null) return null;
+  return {
+    inicial: f.horometro_inicial,
+    inicial_foto_id: f.horometro_inicial_foto_id,
+    final: f.horometro_final,
+    final_foto_id: f.horometro_final_foto_id,
+    minutos: minutosHorometro(f.horometro_inicial, f.horometro_final),
+  };
+}
+
 /** Motos de una jornada, el servicio que las ocupa y quién lo atiende (tarjetas de M-02). */
 export async function motosDeJornada(
   bd: UnidadDeTrabajo['bd'],
@@ -557,6 +635,10 @@ export async function motosDeJornada(
       'e.nombre_completo as motorista_nombre',
       'jm.observacion',
       'sa.id as servicio_actual_id',
+      'jm.horometro_inicial',
+      'jm.horometro_inicial_foto_id',
+      'jm.horometro_final',
+      'jm.horometro_final_foto_id',
     ])
     .where('jm.jornada_id', '=', jornadaId)
     .orderBy('m.nombre');
@@ -570,5 +652,6 @@ export async function motosDeJornada(
     motorista: f.motorista_id ? { id: f.motorista_id, nombre: f.motorista_nombre ?? '' } : null,
     observacion: f.observacion,
     servicio_actual_id: f.servicio_actual_id,
+    horometro: armarHorometro(f),
   }));
 }

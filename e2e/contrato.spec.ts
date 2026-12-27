@@ -4,9 +4,10 @@ import { expect, test } from '@playwright/test';
 import {
   dejarLista,
   dispositivo,
+  enFila,
   exigirCredenciales,
   firmar,
-  motoDisponible,
+  nombreDisponible,
   oficina,
 } from './apoyo.js';
 
@@ -22,11 +23,9 @@ test.describe('contrato de alquiler', () => {
   }) => {
     test.setTimeout(120_000);
     const page = await dispositivo(browser, 'JP');
-    const codigo = await motoDisponible(page);
+    const { codigo, nombre } = await nombreDisponible(page);
     const tarjeta = page.locator(`article[data-moto="${codigo}"]`);
-    const nombre = (await tarjeta.locator('h2').textContent())!.trim();
     await page.getByRole('button', { name: 'Nuevo alquiler' }).click();
-    await page.getByRole('button', { name: new RegExp(`^${nombre}`) }).click();
     await page
       .getByRole('button', { name: /15 min/ })
       .first()
@@ -34,7 +33,7 @@ test.describe('contrato de alquiler', () => {
     await page.getByRole('button', { name: 'Continuar al contrato' }).click();
 
     // Sin los datos no se guarda y dice qué falta.
-    const guardar = page.getByRole('button', { name: 'Guardar contrato y cobrar' });
+    const guardar = page.getByRole('button', { name: 'Guardar y cobrar' });
     await guardar.click();
     await expect(page.getByRole('alert').getByText('Marque si se usará el dron')).toBeVisible();
 
@@ -65,18 +64,29 @@ test.describe('contrato de alquiler', () => {
     await page.screenshot({ path: '.tmp/contrato-firma.png', fullPage: true });
     await guardar.click();
 
-    // El datáfono muestra lo que se debe marcar: 120.000 + 8 %. Se paga en efectivo para no pedir foto.
+    // El alquiler y el dron se cobran juntos; el datáfono muestra lo que se debe marcar: 280.000 + 8 %. Se paga en efectivo para no pedir foto.
     const medios = page.getByRole('group', { name: 'Medio de pago' });
     await medios.getByRole('button', { name: 'Datáfono' }).click();
     await expect(page.getByText('Recargo 8 %')).toBeVisible();
-    await expect(page.getByText(/129\.600/).first()).toBeVisible();
+    await expect(page.getByText(/302\.400/).first()).toBeVisible();
     await page.screenshot({ path: '.tmp/contrato-recargo.png' });
     await medios.getByRole('button', { name: 'Efectivo' }).click();
     await expect(page.getByText('Recargo 8 %')).toHaveCount(0);
     await page.getByRole('button', { name: 'Confirmar cobro' }).click();
-    await tarjeta.getByRole('button', { name: 'Marcar salida' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Marcar salida' }).click();
+
+    // La fila dice que lleva dron y un menor; la salida pide la moto y el motorista que lo acompaña.
+    const turno = enFila(page, 'Turista de prueba');
+    await expect(turno.getByText(/Dron/)).toBeVisible();
+    await turno.getByRole('button', { name: 'Dar salida' }).click();
+    const ventana = page.getByRole('dialog');
+    await ventana.getByRole('button', { name: nombre, exact: true }).click();
+    const menor = ventana.getByLabel('Motorista que acompaña al menor');
+    await menor.selectOption({ index: 1 });
+    const acompana = (await menor.locator('option:checked').textContent())!.trim();
+    await page.screenshot({ path: '.tmp/salida-moto.png' });
+    await ventana.getByRole('button', { name: 'Marcar salida' }).click();
     await expect(tarjeta.getByText('En el agua')).toBeVisible();
+    await expect(tarjeta.getByText('Salió')).toBeVisible();
 
     // Otros 15 minutos: se suman al mismo contrato y queda el saldo.
     const abrirServicio = async () => {
@@ -90,6 +100,20 @@ test.describe('contrato de alquiler', () => {
     await abrirServicio();
     const contrato = page.getByRole('region', { name: 'Contrato' });
     await expect(contrato.getByText('En curso')).toBeVisible();
+    await expect(page.getByText(acompana).first()).toBeVisible();
+
+    // Antes de la llegada se puede sumar un acompañante.
+    await page.getByRole('button', { name: 'Cambiar acompañantes' }).click();
+    const cambio = page.getByRole('dialog', { name: /acompañantes/i });
+    await cambio.getByRole('button', { name: 'Agregar acompañante' }).click();
+    const segundo = cambio.getByRole('region', { name: 'Acompañante 2' });
+    await segundo.getByLabel('Nombre completo').fill('Segundo acompañante');
+    await segundo.getByLabel('Edad').fill('30');
+    await segundo.getByLabel('Número').fill('99887766');
+    await firmar(page, 'Firma del acompañante 2');
+    await page.screenshot({ path: '.tmp/acompanantes.png' });
+    await cambio.getByRole('button', { name: /^Guardar/ }).click();
+    await expect(cambio).toHaveCount(0);
     await page.getByRole('button', { name: 'Ampliar tiempo' }).click();
     const hoja = page.getByRole('dialog', { name: 'Ampliar tiempo' });
     await expect(hoja.getByText('30 min', { exact: true })).toBeVisible();
@@ -113,6 +137,7 @@ test.describe('contrato de alquiler', () => {
     await abrirServicio();
     await expect(contrato.getByText('Cerrado', { exact: true })).toBeVisible();
     await expect(contrato.getByText('30 min')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cambiar acompañantes' })).toHaveCount(0);
     const respuesta = page.waitForResponse((r) => r.url().endsWith('/contrato.pdf'));
     await contrato.getByRole('button', { name: 'Contrato cerrado (PDF)' }).click();
     const pdf = await respuesta;

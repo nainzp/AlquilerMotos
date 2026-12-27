@@ -12,6 +12,8 @@ import { fijarSilencio, sonidoSilenciado } from '../../comun/preferencias.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
 import { BotonAbrirJornada } from '../../playa/componentes/BotonAbrirJornada.js';
 import { FiltroDeMotos } from '../../playa/componentes/FiltroDeMotos.js';
+import { FilaEspera } from '../../playa/componentes/FilaEspera.js';
+import { HorometrosDelDia } from '../../playa/componentes/Horometro.js';
 import { ModalMarca } from '../../playa/componentes/ModalMarca.js';
 import { MotoristasDelDia } from '../../playa/componentes/MotoristasDelDia.js';
 import { TarjetaMoto } from '../../playa/componentes/TarjetaMoto.js';
@@ -19,6 +21,7 @@ import { useAlertas } from '../../playa/hooks/useAlertas.js';
 import { useAhora } from '../../playa/hooks/useCronometro.js';
 import { useJornada } from '../../playa/hooks/useJornada.js';
 import { useMarcas } from '../../playa/hooks/useMarcas.js';
+import { usoPorMoto } from '../../playa/fila.js';
 import { type FiltroMotos, pasaFiltro, tarjetasDe } from '../../playa/logica.js';
 import { Encabezado } from '../comun/Encabezado.js';
 import { PanelServicio } from '../servicios/PanelServicio.js';
@@ -35,7 +38,7 @@ export default function OperacionVivo() {
   const marcas = useMarcas(setAbierto);
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const servicios = estado?.servicios ?? [];
-  useAlertas(servicios, previos);
+  useAlertas(estado);
   const ahora = useAhora(servicios.some((s) => s.estado === 'en_agua'));
   const rezagados = tablero?.alertas.find((a) => a.codigo === 'dispositivos_sin_sincronizar');
 
@@ -64,6 +67,7 @@ export default function OperacionVivo() {
   const visibles = tarjetas.filter((t) => pasaFiltro(filtro, t.moto, t.tono));
   const puedeMarcar = tienePermiso('M09', 'C');
   const puedeCobrar = tienePermiso('M08', 'C');
+  const usos = new Map(usoPorMoto(servicios, ahora).map((u) => [u.id, u]));
 
   return (
     <div className="space-y-4">
@@ -73,6 +77,7 @@ export default function OperacionVivo() {
         acciones={
           <>
             <MotoristasDelDia estado={estado} />
+            <HorometrosDelDia estado={estado} />
             <Boton
               variante="secundario"
               icono={silencio ? 'volume_off' : 'volume_up'}
@@ -102,6 +107,15 @@ export default function OperacionVivo() {
           </Link>
         </div>
       ) : null}
+      <FilaEspera
+        estado={estado}
+        ahora={ahora}
+        puedeSalir={puedeMarcar}
+        puedeCobrar={puedeCobrar}
+        alAbrir={(s) => setAbierto(s.id)}
+        alSalir={(s) => marcas.pedir('salida', s)}
+        alCobrar={(s) => setAbierto(s.id)}
+      />
       <FiltroDeMotos tarjetas={tarjetas} valor={filtro} alCambiar={setFiltro} />
       {visibles.length === 0 ? (
         <EstadoVacio icono="filter_alt_off" titulo="Ninguna moto en este filtro" />
@@ -113,6 +127,7 @@ export default function OperacionVivo() {
               moto={moto}
               servicio={servicio}
               minutosPrevios={previos}
+              uso={usos.get(moto.moto_id)}
               acciones={(accion) => (accion === 'cobrar' ? puedeCobrar : puedeMarcar)}
               alAbrir={(s) => setAbierto(s.id)}
               alAccion={(accion, s) =>

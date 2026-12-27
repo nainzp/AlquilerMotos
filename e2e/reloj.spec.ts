@@ -4,6 +4,7 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import {
   apiComo,
+  darSalida,
   dejarLista,
   dispositivo,
   estadoJornada,
@@ -19,12 +20,11 @@ async function adelantado(browser: Browser): Promise<Page> {
 }
 
 async function venderYSalir(jefe: Page, moto: string): Promise<number> {
-  await venderYCobrar(jefe, moto, /15 min/);
+  await venderYCobrar(jefe, 'Cliente de prueba', /15 min/);
   const tarjeta = jefe.locator('article[data-moto]', {
     has: jefe.getByRole('heading', { name: moto }),
   });
-  await tarjeta.getByRole('button', { name: 'Marcar salida' }).click();
-  await jefe.getByRole('dialog').getByRole('button', { name: 'Marcar salida' }).click();
+  await darSalida(jefe, 'Cliente de prueba', moto);
   const hora = Date.now();
   await expect(tarjeta.getByText('En el agua')).toBeVisible();
   return hora;

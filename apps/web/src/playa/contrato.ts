@@ -1,7 +1,9 @@
 // Lógica pura del contrato en la venta de M-04 (probada en apps/web/test/contrato.test.ts). Valida con el mismo
 // esquema de la API y dice qué falta en palabras de quien está atendiendo.
 import {
+  CambioAcompanantes,
   ContratoEntrada,
+  type ContratoRespuesta,
   type Firma,
   MAYORIA_DE_EDAD,
   type PlantillaContrato,
@@ -32,6 +34,8 @@ export interface AcompananteForm extends PersonaForm {
 export interface ContratoForm {
   titular: TitularForm;
   acompanantes: AcompananteForm[];
+  /** Motorista que acompaña al menor de edad; vacío, se elige al salir. */
+  motoristaMenorId: string;
   usaDron: boolean | null;
   valorDron: string;
   instrucciones: boolean | null;
@@ -49,6 +53,7 @@ const persona = (): PersonaForm => ({
 export const contratoVacio = (): ContratoForm => ({
   titular: { ...persona(), direccion: '', ciudad: '', hospedaje: '' },
   acompanantes: [],
+  motoristaMenorId: '',
   usaDron: null,
   valorDron: '',
   instrucciones: null,
@@ -60,7 +65,7 @@ export const acompananteNuevo = (clave: string): AcompananteForm => ({
   edad: '',
 });
 
-/** Lo que se firmó cambió (moto, tiempo, valor o dron): las firmas dejan de valer. */
+/** Lo que se firmó cambió (tiempo, valor o dron): las firmas dejan de valer. */
 export const sinFirmas = (f: ContratoForm): ContratoForm => ({
   ...f,
   titular: { ...f.titular, firma: [] },
@@ -90,14 +95,23 @@ const NOMBRE_CAMPO: Record<string, string> = {
   firma: 'la firma',
 };
 
+const comun = (p: PersonaForm) => ({
+  nombre: p.nombre.trim(),
+  tipo_documento: p.tipo_documento,
+  numero_documento: p.numero_documento.trim(),
+  expedido_en: p.expedido_en.trim(),
+  celular: p.celular.trim(),
+});
+
+/** Acompañantes para la API, en la venta y al corregirlos después. */
+export const cuerpoAcompanantes = (acompanantes: readonly AcompananteForm[]) =>
+  acompanantes.map((a) => ({
+    ...comun(a),
+    edad: a.edad.trim() === '' ? null : Number(a.edad),
+    firma: a.firma.length > 0 ? a.firma : null,
+  }));
+
 export function cuerpoContrato(f: ContratoForm, plantillaId: number, ahora: Date) {
-  const comun = (p: PersonaForm) => ({
-    nombre: p.nombre.trim(),
-    tipo_documento: p.tipo_documento,
-    numero_documento: p.numero_documento.trim(),
-    expedido_en: p.expedido_en.trim(),
-    celular: p.celular.trim(),
-  });
   return {
     plantilla_id: plantillaId,
     titular: {
@@ -107,11 +121,8 @@ export function cuerpoContrato(f: ContratoForm, plantillaId: number, ahora: Date
       hospedaje: f.titular.hospedaje.trim(),
       firma: f.titular.firma,
     },
-    acompanantes: f.acompanantes.map((a) => ({
-      ...comun(a),
-      edad: a.edad.trim() === '' ? null : Number(a.edad),
-      firma: a.firma.length > 0 ? a.firma : null,
-    })),
+    acompanantes: cuerpoAcompanantes(f.acompanantes),
+    motorista_menor_id: f.acompanantes.some(esMenor) ? f.motoristaMenorId || null : null,
     usa_dron: f.usaDron === true,
     valor_dron: f.usaDron ? (montoDigitado(f.valorDron) ?? '0') : '0',
     instrucciones_recibidas: f.instrucciones === true,
@@ -133,8 +144,39 @@ export function problemaContrato(f: ContratoForm, plantillaId: number): string |
   const fallas = r.success ? [] : r.error.issues;
   const falla = fallas.find((i) => !i.path.includes('firma')) ?? fallas[0];
   if (!falla) return firmaCompleta(f.titular.firma) ? null : 'Falta la firma del cliente';
+  return textoFalla(falla);
+}
+
+function textoFalla(falla: { path: PropertyKey[]; message: string }): string {
   const [grupo, indice] = falla.path;
   const campo = String(falla.path[grupo === 'acompanantes' ? 2 : 1] ?? '');
   const quien = grupo === 'acompanantes' ? `del acompañante ${Number(indice) + 1}` : 'del cliente';
   return NOMBRE_CAMPO[campo] ? `Falta ${NOMBRE_CAMPO[campo]} ${quien}` : falla.message;
 }
+
+const ListaAcompanantes = CambioAcompanantes.pick({ acompanantes: true });
+
+/** Lo primero que falta en los acompañantes que se corrigen, o `null`. */
+export function problemaAcompanantes(acompanantes: readonly AcompananteForm[]): string | null {
+  const r = ListaAcompanantes.safeParse({ acompanantes: cuerpoAcompanantes(acompanantes) });
+  if (r.success) return null;
+  return textoFalla(r.error.issues.find((i) => !i.path.includes('firma')) ?? r.error.issues[0]!);
+}
+
+/** Los acompañantes ya registrados, para corregirlos. */
+export const acompanantesDe = (
+  contrato: Pick<ContratoRespuesta, 'personas'>,
+  clave: () => string,
+): AcompananteForm[] =>
+  contrato.personas
+    .filter((p) => p.orden > 0)
+    .map((p) => ({
+      clave: clave(),
+      nombre: p.nombre ?? '',
+      tipo_documento: p.tipo_documento ?? 'CC',
+      numero_documento: p.numero_documento ?? '',
+      expedido_en: p.expedido_en ?? '',
+      celular: p.celular ?? '',
+      edad: p.edad === null ? '' : String(p.edad),
+      firma: p.firma ?? [],
+    }));

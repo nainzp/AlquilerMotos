@@ -1,5 +1,6 @@
 // T094 · Cobros (RF-012, RF-013, RF-021): uno o varios pagos por servicio, sin superar el saldo; con
-// saldo $0 un servicio «vendido» pasa a «pagado». En efectivo se calcula el cambio.
+// saldo $0 un servicio «vendido» pasa a «pagado». En efectivo se calcula el cambio. El dron contratado con el
+// alquiler se cobra en el mismo total: el pago abona primero al alquiler y lo que sobra va al dron en otra fila.
 import { Injectable } from '@nestjs/common';
 import type { PagoEntrada, ResultadoPago } from '@malibu/contratos';
 import { recargoDe } from '@malibu/dominio';
@@ -12,8 +13,9 @@ import { pesos } from '../../comun/pesos.js';
 import { exigirAdjuntos } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
+import { idPagoDron } from '../dron/dron-alquiler.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
-import { ServiciosLectura, restar } from '../servicios/lectura.service.js';
+import { ServiciosLectura, restar, saldoAlquiler, sumar } from '../servicios/lectura.service.js';
 import {
   centavos,
   dispositivoRegistrado,
@@ -39,9 +41,14 @@ export class PagosService {
   ): Promise<{ resultado: ResultadoPago; creado: boolean }> {
     const bd = this.unidad.bd;
     const previo = await bd
-      .selectFrom('pago')
-      .select(['id', 'servicio_id', 'registrado_por'])
-      .where('id', '=', p.id)
+      .selectFrom('pago as p')
+      .leftJoin('registro_dron as r', 'r.id', 'p.registro_dron_id')
+      .select((eb) => [
+        'p.id',
+        'p.registrado_por',
+        eb.fn.coalesce('p.servicio_id', 'r.servicio_id').as('servicio_id'),
+      ])
+      .where('p.id', '=', p.id)
       .executeTakeFirst();
     if (previo) {
       if (alcance === 'propio') {
@@ -129,23 +136,51 @@ export class PagosService {
 
     await exigirAdjuntos(bd, [p.comprobante_id], 'comprobante_pago');
 
-    await bd
-      .insertInto('pago')
-      .values({
-        id: p.id,
-        jornada_id: f.jornada_id,
-        servicio_id: f.id,
-        concepto: p.concepto,
-        medio_pago_id: medio.id,
-        valor: p.valor,
-        recargo_pct: medio.recargo_pct,
-        recargo,
-        referencia: p.referencia ?? null,
-        comprobante_id: p.comprobante_id ?? null,
-        dispositivo_id: await dispositivoRegistrado(bd, dispositivoId),
-        registrado_por: usuario.id,
-      })
-      .execute();
+    const alquiler = saldoAlquiler(f);
+    const paraAlquiler = centavos(p.valor) > centavos(alquiler) ? alquiler : p.valor;
+    const paraDron = restar(p.valor, paraAlquiler);
+    const comun = {
+      jornada_id: f.jornada_id,
+      medio_pago_id: medio.id,
+      recargo_pct: medio.recargo_pct,
+      referencia: p.referencia ?? null,
+      comprobante_id: p.comprobante_id ?? null,
+      dispositivo_id: await dispositivoRegistrado(bd, dispositivoId),
+      registrado_por: usuario.id,
+    };
+    // El recargo se calcula sobre el total cobrado y se separa sin perder pesos.
+    const conAlquiler = centavos(paraAlquiler) > 0n;
+    const recargoAlquiler =
+      centavos(paraDron) > 0n
+        ? recargoDe({ valor: paraAlquiler, pct: medio.recargo_pct }).recargo
+        : recargo;
+    if (conAlquiler) {
+      await bd
+        .insertInto('pago')
+        .values({
+          ...comun,
+          id: p.id,
+          servicio_id: f.id,
+          concepto: p.concepto,
+          valor: paraAlquiler,
+          recargo: recargoAlquiler,
+        })
+        .execute();
+    }
+    if (centavos(paraDron) > 0n) {
+      await bd
+        .insertInto('pago')
+        .values({
+          ...comun,
+          id: conAlquiler ? idPagoDron(p.id) : p.id,
+          pago_principal_id: conAlquiler ? p.id : null,
+          registro_dron_id: f.dron_id,
+          concepto: 'dron',
+          valor: paraDron,
+          recargo: conAlquiler ? restar(recargo, recargoAlquiler) : recargo,
+        })
+        .execute();
+    }
     const nuevoSaldo = restar(saldo, p.valor);
     const estado = f.estado === 'vendido' && centavos(nuevoSaldo) === 0n ? 'pagado' : f.estado;
     await bd
@@ -156,8 +191,14 @@ export class PagosService {
     await this.eventos.servicio(f.id);
     await this.eventos.caja(f.jornada_id);
     await this.cambios.revisarCierre(f.jornada_id);
+    // La respuesta trae el cobro completo, aunque se guarde separado.
+    const pago = await this.lectura.pago(p.id);
     return {
-      resultado: { pago: await this.lectura.pago(p.id), saldo: nuevoSaldo, cambio },
+      resultado: {
+        pago: { ...pago, valor: sumar(p.valor, '0.00'), recargo },
+        saldo: nuevoSaldo,
+        cambio,
+      },
       creado: true,
     };
   }

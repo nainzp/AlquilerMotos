@@ -47,7 +47,16 @@ export function ContratoServicio({
   const filas: [string, string][] = [
     ['Cliente', c.personas[0]?.nombre ?? 'Datos eliminados'],
     ['Firmado', formatearHora(c.firmado_en)],
-    ['Acompañantes', String(c.personas.length - 1)],
+    [
+      'Acompañantes',
+      c.personas
+        .filter((p) => p.orden > 0)
+        .map((p) => p.nombre ?? '—')
+        .join(', ') || 'Ninguno',
+    ],
+    ...(c.con_menor
+      ? ([['Acompaña al menor', c.motorista_menor ?? 'Por definir']] as [string, string][])
+      : []),
     ['Tiempo inicial', `${c.minutos_iniciales} min`],
     [
       'Tiempo total',

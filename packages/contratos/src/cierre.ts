@@ -2,7 +2,8 @@
 // verificación, cadena de firmas con huella del resumen, aprobación, devolución y reapertura.
 import { z } from 'zod';
 import { EstadoJornada, EtapaFirma, FechaLocal, Instante, Monto, Uuid } from './comunes.js';
-import { JornadaRespuesta, PersonaBreve } from './jornadas.js';
+import { JornadaRespuesta, PersonaBreve, UsoMoto } from './jornadas.js';
+
 import { JornadaBreve, ResumenFinalLiquidacion } from './liquidacion.js';
 
 const Huella = z.string().regex(/^[0-9a-f]{64}$/, 'Huella SHA-256 en hexadecimal');
@@ -68,6 +69,8 @@ export const VerificacionCierre = z.object({
   bloqueantes: z.array(PuntoVerificacion),
   advertencias: z.array(PuntoVerificacion),
   dispositivos: z.array(DispositivoCierre),
+  /** Uso de cada moto y horómetro del día. */
+  uso_motos: z.array(UsoMoto),
   resumen_final: ResumenFinalLiquidacion,
   /** Huella del resumen que se firma (D-5): la firma debe enviar esta misma. */
   hash_resumen: Huella,

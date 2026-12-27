@@ -80,6 +80,22 @@ export async function quienAtiende(
   return pedido === undefined ? f.motorista_id : pedido;
 }
 
+/** Motorista que acompaña al menor: el pedido, si va un menor y está en la lista del día; si falta, el que tuviera. */
+export async function acompananteDelMenor(
+  bd: UnidadDeTrabajo['bd'],
+  f: FilaServicio,
+  pedido: string | null | undefined,
+): Promise<string | null> {
+  if (pedido === undefined) return f.motorista_menor_id;
+  if (pedido && !f.con_menor) {
+    throw new ErrorNegocio(422, 'SIN_MENOR', 'En este alquiler no va un menor de edad', [
+      { campo: 'motorista_menor_id', mensaje: 'Agregue primero al menor en el contrato' },
+    ]);
+  }
+  if (pedido) await exigirEnTurno(bd, f.jornada_id, pedido);
+  return pedido;
+}
+
 export const VERSION_DESACTUALIZADA = () =>
   new ErrorNegocio(
     409,

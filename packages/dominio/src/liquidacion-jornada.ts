@@ -1,5 +1,6 @@
 // T039 · Liquidación de la jornada completa (RN-10, RN-12, RN-15, RN-23, RN-24, P-L).
 import { Decimal as DecimalBase } from 'decimal.js';
+import { repartirAlmuerzos } from './almuerzos.js';
 import { type EntradaDecimal, Decimal, aMonto, aTexto, sumar } from './decimal.js';
 import { liquidarDron } from './dron.js';
 import { EntradaInvalida } from './errores.js';
@@ -44,6 +45,7 @@ export interface EntradaMotoJornada {
   servicios: readonly ServicioLiquidacion[];
   galones: EntradaDecimal;
   otrosPlaya: EntradaDecimal;
+  /** Almuerzo anotado a mano. No cuenta si la jornada tiene `almuerzo.valor_motorista`: se calcula solo. */
   almuerzo: EntradaDecimal;
 }
 
@@ -144,18 +146,34 @@ class Acumulador {
   }
 }
 
+/** ¿El almuerzo se calcula por motorista (y no se anota como gasto de cada moto)? */
+export function almuerzoAutomatico(p: {
+  readonly 'almuerzo.valor_motorista'?: string | undefined;
+}): boolean {
+  return new Decimal(p['almuerzo.valor_motorista'] ?? 0).gt(0);
+}
+
 export function liquidarJornada(e: EntradaJornada): SalidaJornada {
   const p = e.snapshot.parametros;
   const tramos = e.snapshot.tramos_planillera;
   const enBolsa = p['motorista.reparto'] === 'partes_iguales';
 
-  const porMoto = e.motos.map((m) =>
+  const motoristasDelDia = [...new Set(e.motoristasDelDia)];
+  const almuerzos = almuerzoAutomatico(p)
+    ? repartirAlmuerzos({
+        valorPorMotorista: p['almuerzo.valor_motorista']!,
+        motoristas: motoristasDelDia.length,
+        servicios: e.motos.map((m) => m.servicios.length),
+      })
+    : e.motos.map((m) => m.almuerzo);
+
+  const porMoto = e.motos.map((m, i) =>
     liquidarMoto({
       motoId: m.motoId,
       servicios: m.servicios,
       galones: m.galones,
       otrosPlaya: m.otrosPlaya,
-      almuerzo: m.almuerzo,
+      almuerzo: almuerzos[i]!,
       comisionEnBolsa: enBolsa,
       params: {
         pctEmpresa: e.snapshot.porcentaje_empresa_por_moto[m.motoId] ?? p['empresa.porcentaje'],
@@ -240,7 +258,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     ? repartirBolsa({
         comision,
         mantenimiento: fondo,
-        motoristas: [...new Set(e.motoristasDelDia)],
+        motoristas: motoristasDelDia,
       })
     : porMoto.flatMap((m) =>
         m.porMotorista.map((x) => ({

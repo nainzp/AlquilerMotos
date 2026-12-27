@@ -195,17 +195,22 @@ export function totalRecargos(c: CajaLeida): Decimal {
   return c.medios.reduce((t, m) => t.plus(m.recargos), dec(0));
 }
 
-/** Servicios no anulados cuyo total no coincide con lo pagado (RF-042), con su moto y estado. */
+/** Servicios no anulados con saldo del alquiler o de su dron (RF-042), con su moto (o cliente) y estado. */
 export async function serviciosConSaldo(
   bd: UnidadDeTrabajo['bd'],
   jornadaId: string,
 ): Promise<{ id: string; moto: string; estado: string }[]> {
   const r = await sql<{ id: string; moto: string; estado: string }>`
-    SELECT s.id, m.nombre AS moto, s.estado::text AS estado
-      FROM alquiler.servicio s JOIN alquiler.moto m ON m.id = s.moto_id
+    SELECT s.id, coalesce(m.nombre::text, 'En fila: ' || coalesce(s.cliente_nombre, 'sin nombre')) AS moto,
+           s.estado::text AS estado
+      FROM alquiler.servicio s
+      LEFT JOIN alquiler.moto m ON m.id = s.moto_id
+      LEFT JOIN alquiler.registro_dron rd ON rd.servicio_id = s.id AND NOT rd.anulado
      WHERE s.jornada_id = ${jornadaId} AND s.estado <> 'anulado'
-       AND s.valor_total <> (SELECT coalesce(sum(pg.valor), 0) FROM alquiler.pago pg
-                              WHERE pg.servicio_id = s.id AND NOT pg.anulado)
-     ORDER BY m.nombre`.execute(bd);
+       AND (s.valor_total <> (SELECT coalesce(sum(pg.valor), 0) FROM alquiler.pago pg
+                               WHERE pg.servicio_id = s.id AND NOT pg.anulado)
+         OR coalesce(rd.valor_producido, 0) <> (SELECT coalesce(sum(pg.valor), 0) FROM alquiler.pago pg
+                               WHERE pg.registro_dron_id = rd.id AND NOT pg.anulado))
+     ORDER BY 2`.execute(bd);
   return r.rows;
 }

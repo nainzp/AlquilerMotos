@@ -99,6 +99,8 @@ export const ContratoEntrada = z
     plantilla_id: z.number().int().positive(),
     titular: TitularContrato,
     acompanantes: z.array(AcompananteContrato).max(2, 'Hasta dos acompañantes').default([]),
+    /** Motorista que acompaña al menor de edad; se puede dejar para la salida. */
+    motorista_menor_id: Uuid.nullable().optional(),
     usa_dron: z.boolean(),
     valor_dron: ValorDron.default('0'),
     instrucciones_recibidas: z.boolean(),
@@ -109,6 +111,20 @@ export const ContratoEntrada = z
     path: ['valor_dron'],
   });
 export type ContratoEntrada = z.output<typeof ContratoEntrada>;
+
+/** ¿Hay un menor de edad entre los acompañantes? Debe ir con un motorista. */
+export const llevaMenor = (acompanantes: readonly { edad: number }[]): boolean =>
+  acompanantes.some((a) => a.edad < MAYORIA_DE_EDAD);
+
+/** `PUT /servicios/{id}/contrato/acompanantes`: la lista completa, antes de registrar la llegada. */
+export const CambioAcompanantes = z.strictObject({
+  /** Versión del servicio que se estaba viendo. */
+  version: z.number().int(),
+  acompanantes: z.array(AcompananteContrato).max(2, 'Hasta dos acompañantes'),
+  /** Motorista que acompaña al menor; si falta, queda el que tuviera. */
+  motorista_menor_id: Uuid.nullable().optional(),
+});
+export type CambioAcompanantes = z.output<typeof CambioAcompanantes>;
 
 export const PlantillaContrato = z.object({
   id: z.number().int(),
@@ -172,10 +188,13 @@ export const ContratoRespuesta = z.object({
   servicio_id: Uuid,
   plantilla: PlantillaContrato,
   personas: z.array(PersonaContrato),
-  moto: z.string(),
+  /** `null` mientras espera en la fila. */
+  moto: z.string().nullable(),
   /** Moto con la que se firmó, si después se cambió. */
   moto_al_firmar: z.string().nullable(),
   motorista: z.string().nullable(),
+  con_menor: z.boolean(),
+  motorista_menor: z.string().nullable(),
   planillera: z.string().nullable(),
   minutos_iniciales: z.number().int(),
   valor_inicial: Monto,
@@ -193,6 +212,10 @@ export const ContratoRespuesta = z.object({
   llegada_en: Instante.nullable(),
   firmado_en: Instante,
   hash_contenido: z.string(),
+  /** Última corrección de los acompañantes, con su propia huella; `null` si están como se firmaron. */
+  acompanantes_cambiados: z
+    .object({ en: Instante, por: z.string(), hash_contenido: z.string() })
+    .nullable(),
 });
 export type ContratoRespuesta = z.infer<typeof ContratoRespuesta>;
 

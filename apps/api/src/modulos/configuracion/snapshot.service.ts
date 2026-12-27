@@ -17,6 +17,7 @@ export const DECIMALES: ReadonlySet<string> = new Set([
   'dron.porcentaje_empresa',
   'planillera.valor_hora_adicional',
   'caja.tolerancia',
+  'almuerzo.valor_motorista',
 ]);
 
 /** Vigente en la fecha: [vigente_desde, vigente_hasta). */

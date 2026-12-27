@@ -85,7 +85,14 @@ export default function Dron() {
         </span>
       ),
     },
-    { clave: 'descripcion', titulo: 'Descripción', celda: (r) => r.descripcion ?? '—' },
+    {
+      clave: 'descripcion',
+      titulo: 'Descripción',
+      celda: (r) =>
+        r.servicio
+          ? `Con el alquiler de ${r.servicio.cliente ?? r.servicio.moto ?? 'un cliente'}${r.servicio.cliente && r.servicio.moto ? ` (${r.servicio.moto})` : ''}`
+          : (r.descripcion ?? '—'),
+    },
     {
       clave: 'producido',
       titulo: 'Valor producido',

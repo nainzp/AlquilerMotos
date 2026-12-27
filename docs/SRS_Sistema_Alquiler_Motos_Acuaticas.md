@@ -12,8 +12,8 @@
 | Cliente | Malibú Sky — alquiler de embarcaciones |
 | Autor | Nain Zuñiga, especialista en Ingeniería de Software |
 | Estándar de referencia | IEEE 830-1998 e ISO/IEC/IEEE 29148:2018 |
-| Versión | 1.6 (borrador para validación) |
-| Fecha | 22 de diciembre de 2026 |
+| Versión | 1.7 (borrador para validación) |
+| Fecha | 27 de diciembre de 2026 |
 | Estado | En revisión. Los puntos P-A a P-L están resueltos (sección 2.8). Quedan dos detalles abiertos que no bloquean la construcción (2.8.2). |
 
 ### 0.1 Historial de versiones
@@ -27,6 +27,7 @@
 | 1.4 | 2026-12-07 | Nain Zuñiga | Incorpora las respuestas del cliente a P-I a P-L (F-7). P-I: cada 60 minutos completos contratados se cobran como otro bloque de $400.000 (`tarifa.repite_bloque_60 = true`). P-J: se confirman la hora incompleta como completa y los minutos cobrados. P-K: el fondo de mantenimiento es una bolsa común de la flota (S-07, RF-035, vistas); si no alcanza para una reparación, la diferencia la asume el ingreso del dueño. P-L: la empresa retiene el ahorro voluntario de la transferencia del motorista y lo entrega a solicitud, con un día de anticipación (parámetro `motorista.retiene_ahorro`, tipo de beneficiario `ahorro_motorista`, RF-064, RF-066 nuevo, RN-15, RN-23, RN-24). Decisión del 7-dic-2026: el registro de solicitudes y entregas del ahorro (RF-066) queda fuera del alcance y se cotiza aparte (1.2). |
 | 1.5 | 2026-12-22 | Nain Zuñiga | Incorpora el pedido del cliente del 22-dic-2026 (F-8): contrato firmado al registrar el alquiler, con PDF en curso y cerrado (RF-067), ampliación del tiempo en el mismo contrato (RF-068) y recargo del 8 % en el datáfono, fuera del reparto (RF-069, RN-25). Cambia el ejemplo 3 de caja y agrega CP-26 a CP-28. |
 | 1.6 | 2026-12-22 | Nain Zuñiga | Las motos no se asignan a un motorista: rotan según quién esté libre, y la comisión del día se junta y se reparte en partes iguales entre los motoristas de la lista del día (F-9). Cambian S-04, RF-006, RF-007, RF-010, RF-017, RF-036, RF-064, RF-065, RN-11 y RN-24, el DDL (`jornada_motorista.en_turno`, `servicio.motorista_id` opcional), M-03 y M-11; nuevo parámetro `motorista.reparto`; se agregan CP-29 y CP-30. |
+| 1.7 | 2026-12-27 | Nain Zuñiga | Nueve ajustes pedidos por el cliente (F-10): fila de espera con reservas (RF-070), la moto se elige al marcar la salida y no al vender (RF-010, RF-016, RF-017), acompañantes que se cambian antes de la llegada y motorista que acompaña al menor (RF-067), dron cobrado con el alquiler (RF-030, RF-067, RN-10), horas y tiempo de uso por moto (RF-015, RF-047), alertas con repetición configurable y sonido más fuerte (RF-019), horómetro con foto al abrir y al cerrar (RF-071, RF-006, RF-042) y almuerzo automático por motorista (RN-26, RN-08). Cambian el DDL y la matriz de RF-054; se agregan CP-31 a CP-36. |
 
 ### 0.2 Fuentes
 
@@ -41,8 +42,9 @@
 | F-7 | Respuestas del cliente a las preguntas pendientes P-I a P-L, 7-dic-2026 | `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf` |
 | F-8 | Pedido del cliente del 22-dic-2026 (contrato, ampliación y recargo) y foto del contrato de papel | Comunicado al autor; la foto tiene datos de un cliente real y no se guarda en el repositorio |
 | F-9 | Observación de la operación en playa y respuestas sobre la rotación y el reparto de la comisión, 22-dic-2026 | Comunicadas al autor; transcritas en `CLAUDE.md` |
+| F-10 | Nueve ajustes pedidos el 27-dic-2026 y respuestas sobre almuerzos, pago de la reserva, cobro del dron y menores de edad | Comunicados al autor; transcritos en `CLAUDE.md` |
 
-**Prelación.** Cuando dos fuentes difieran, rige en este orden: F-8, F-7, F-6 y F-4 (reglas de cálculo del cliente; F-7 y F-6 precisan a F-4), este SRS, F-2 (alcance comercial), F-1, F-3. El ejemplo de liquidación de F-2 y F-3 (motorista de $160.000 sobre una venta de $1.000.000) **queda sustituido** por las fórmulas de F-4 (sección 5).
+**Prelación.** Cuando dos fuentes difieran, rige en este orden: F-10, F-9, F-8, F-7, F-6 y F-4 (reglas de cálculo del cliente; F-7 y F-6 precisan a F-4), este SRS, F-2 (alcance comercial), F-1, F-3. El ejemplo de liquidación de F-2 y F-3 (motorista de $160.000 sobre una venta de $1.000.000) **queda sustituido** por las fórmulas de F-4 (sección 5).
 
 ### 0.3 Aprobaciones
 
@@ -493,7 +495,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Prioridad:** Alta · **Roles:** JP, ADM · **Tablas:** `jornada`, `jornada_moto`, `parametro` · **Pantalla:** M-03
 - **Descripción:** Crear la jornada del día (fecha local) con un asistente de tres pasos:
   1. Confirmar las motos disponibles.
-  2. Registrar el nivel inicial de gasolina de cada moto (0–100 %).
+  2. Registrar el nivel inicial de gasolina de cada moto (0–100 %) y su horómetro, con la foto (RF-071).
   3. Marcar los motoristas que trabajan hoy y elegir la planillera de la jornada.
 
   Al abrir, el Sistema congela una copia de los parámetros vigentes (`parametros_snapshot`) que usará la liquidación de esa jornada.
@@ -502,6 +504,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   - No se puede abrir una jornada si la anterior no está cerrada; el administrador puede forzarlo con motivo, y queda una alerta en el tablero.
   - Al menos una moto disponible.
   - Gasolina inicial entera entre 0 y 100.
+  - Con `horometro.obligatorio = true`, el horómetro y su foto en todas las motos.
   - Al menos un motorista en la lista del día. Las motos no se asignan a ninguno.
 - **Criterios de aceptación:**
   - *Dado* que no existe jornada para hoy, *cuando* el jefe de playa completa el asistente, *entonces* la jornada queda «abierta», las motos quedan «disponible» y todos los dispositivos conectados ven el cambio en menos de 2 segundos.
@@ -523,10 +526,9 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-010 · Crear servicio de alquiler
 - **Prioridad:** Alta · **Roles:** VEN, PLA, JP, SEC, ADM · **Tablas:** `servicio` · **Pantallas:** M-04, O-04
-- **Descripción:** Registrar un servicio eligiendo la moto (solo disponibles), el bloque de tarifa (15 o 60 minutos), los minutos adicionales contratados (opcional, por defecto 0) y, opcionalmente, el vendedor, el nombre y teléfono del cliente y el número de personas (1 a 3). El Sistema calcula el valor contratado según RN-01 y crea el servicio en estado «vendido». El identificador lo genera el dispositivo (UUID) para permitir la operación sin conexión.
+- **Descripción:** Registrar un servicio eligiendo el bloque de tarifa (15 o 60 minutos), los minutos adicionales contratados (opcional, por defecto 0) y, opcionalmente, el vendedor, el nombre y teléfono del cliente y el número de personas (1 a 3). El Sistema calcula el valor contratado según RN-01 y crea el servicio en estado «vendido». El identificador lo genera el dispositivo (UUID) para permitir la operación sin conexión. La moto no se pide: el servicio queda en la fila de espera (RF-070) y la moto se elige al marcar la salida (RF-017).
 - **Validaciones:**
-  - Jornada abierta.
-  - Moto en estado «disponible» en la jornada.
+  - Jornada abierta. No hace falta que haya una moto disponible.
   - Plan activo y vigente en la fecha de la jornada.
   - Minutos adicionales enteros entre 0 y 480.
   - Si se elige el bloque de 15 minutos y el tiempo total contratado queda entre 51 y 59 minutos, el Sistema sugiere el bloque de 60, que cuesta menos ($400.000); quien vende decide.
@@ -535,7 +537,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   - Teléfono del cliente con 10 dígitos (opcional).
   - Número de personas entre 1 y 3.
 - **Criterios de aceptación:**
-  - *Dado* ESCORPION II disponible y el plan de 60 minutos a $400.000, *cuando* el vendedor crea el servicio, *entonces* queda en «vendido» con valor del plan $400.000 y la tarjeta de la moto muestra «Vendido — pendiente de cobro».
+  - *Dado* el plan de 60 minutos a $400.000, *cuando* el vendedor crea el servicio, *entonces* queda en «vendido» con valor del plan $400.000, sin moto y con su turno en la fila de espera.
   - *Dado* un cliente que pide 90 minutos, *cuando* se vende el bloque de 60 con 30 minutos adicionales, *entonces* el servicio queda con 90 minutos contratados y valor $400.000 + 30 × $8.000 = $640.000.
   - *Dado* un servicio creado sin conexión, *cuando* el dispositivo recupera la señal, *entonces* el servicio aparece en el servidor con el mismo identificador y sin duplicarse aunque el envío se repita.
 
@@ -551,7 +553,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-012 · Registrar cobro
 - **Prioridad:** Alta · **Roles:** VEN, PLA, JP, SEC, ADM · **Tablas:** `pago` · **Pantallas:** M-05, O-05
-- **Descripción:** Registrar uno o varios pagos de un servicio (pago mixto), cada uno con medio de pago (Efectivo, Davivienda, Nequi, Daviplata, Bancolombia, Datáfono u otros configurados), valor y referencia. Cuando la suma de pagos alcanza el valor total, el servicio pasa de «vendido» a «pagado». Para el efectivo, el Sistema calcula el cambio a devolver a partir del valor recibido.
+- **Descripción:** Registrar uno o varios pagos de un servicio (pago mixto), cada uno con medio de pago (Efectivo, Davivienda, Nequi, Daviplata, Bancolombia, Datáfono u otros configurados), valor y referencia. Cuando la suma de pagos alcanza el valor total, el servicio pasa de «vendido» a «pagado». Para el efectivo, el Sistema calcula el cambio a devolver a partir del valor recibido. Si el alquiler lleva dron (RF-030), el saldo y el cobro incluyen los dos valores.
 - **Validaciones:**
   - Valor > 0.
   - La suma de pagos no supera el saldo del servicio.
@@ -587,7 +589,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-015 · Consultar servicios
 - **Prioridad:** Alta · **Roles:** según la matriz 3.3 · **Tablas:** `servicio`, `pago` · **Pantalla:** O-04
-- **Descripción:** Listar los servicios de una jornada o de un rango de fechas. Filtros: moto, estado, motorista, vendedor, medio de pago y «con novedad». Columnas: hora de venta, moto, plan, motorista, salida, llegada, minutos reales, exceso, valor total, pagado, saldo y estado. Se puede abrir el detalle con el historial de estados y exportar a Excel.
+- **Descripción:** Listar los servicios de una jornada o de un rango de fechas. Filtros: moto, estado, motorista, vendedor, medio de pago y «con novedad». Columnas: hora de venta, moto, plan, motorista, salida, llegada, minutos reales, exceso, alquiler, dron, pagado, saldo y estado. Del día en curso muestra también, por moto, las salidas y el tiempo total de uso. Se puede abrir el detalle con el historial de estados y exportar a Excel.
 - **Validaciones:**
   - El rango es de máximo 31 días en pantalla y 366 días en exportación.
 - **Criterios de aceptación:**
@@ -595,7 +597,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-016 · Modificar servicio antes de la salida
 - **Prioridad:** Media · **Roles:** JP, PLA, SEC, ADM, VEN (p) · **Tablas:** `servicio` · **Pantallas:** M-06, O-05
-- **Descripción:** Cambiar la moto, el plan, los minutos adicionales contratados o el motorista de un servicio en estado «vendido» o «pagado» antes de marcar la salida. Si el cambio modifica el valor, se recalcula el saldo; si queda saldo a favor del cliente, se registra la devolución como novedad.
+- **Descripción:** Cambiar el plan o los minutos adicionales contratados (y la moto, si ya la tiene) de un servicio en estado «vendido» o «pagado» antes de marcar la salida. Si el cambio modifica el valor, se recalcula el saldo; si queda saldo a favor del cliente, se registra la devolución como novedad.
 - **Validaciones:**
   - Solo en estados «vendido» o «pagado».
   - La nueva moto debe estar disponible.
@@ -608,12 +610,15 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Validaciones:**
   - Con el parámetro `contrato.obligatorio` en verdadero, no se registra la venta sin contrato.
   - Quien contrata es mayor de edad y firma; el acompañante adulto firma; el menor puede ir sin firma.
-  - Con dron, el valor es mayor que cero. Queda anotado: el cobro se hace con el registro del dron (RF-030), y el cierre advierte si no existe.
-  - Si cambian la moto, el tiempo, el valor o el dron antes de guardar, se firma de nuevo. Lo guardado no se edita ni se borra; queda la huella SHA-256.
+  - Con dron, el valor es mayor que cero. Al guardar el contrato se crea su registro de dron (RF-030), que se cobra junto con el alquiler.
+  - Un menor de edad no contrata: contrata y firma un adulto, y el menor va como acompañante. El Sistema pide qué motorista lo acompañó, al vender o al marcar la salida; se puede definir después.
+  - Antes de registrar la llegada se pueden agregar, corregir o quitar acompañantes. Exige señal. Cada cambio guarda una revisión nueva con sus firmas y su huella; lo firmado antes no se modifica. Con la llegada registrada ya no se cambian.
+  - Si cambian el tiempo, el valor o el dron antes de guardar, se firma de nuevo. Lo guardado no se edita ni se borra; queda la huella SHA-256.
   - El tiempo total (contratado más exceso cobrado) se pone al registrar la llegada: el contrato pasa de «en curso» a «cerrado». Una venta anulada deja el contrato «anulado».
   - El PDF se genera al pedirlo y no se guarda. Los datos y las firmas se borran con la anonimización de los 24 meses (RNF-17).
 - **Criterios de aceptación:**
   - *Dado* un alquiler de 15 minutos ampliado a 30, *cuando* se registra la llegada a tiempo, *entonces* el contrato cerrado muestra 15 minutos iniciales y 30 de tiempo total.
+  - *Dado* un alquiler en el agua, *cuando* se agrega un acompañante con su firma, *entonces* el contrato lo muestra; *cuando* la llegada ya está registrada, *entonces* el Sistema no lo permite.
 
 #### RF-068 · Ampliar el tiempo contratado
 - **Prioridad:** Alta · **Roles:** quien registra ventas · **Tablas:** `servicio` · **Pantallas:** M-06, O-05
@@ -629,14 +634,26 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Criterios de aceptación:**
   - *Dado* un saldo de $120.000, *cuando* se paga con datáfono, *entonces* se cobran $129.600, el saldo queda en $0 y la venta sigue en $120.000.
 
+#### RF-070 · Fila de espera y reservas
+- **Prioridad:** Alta · **Roles:** quien registra ventas (M07 C); la salida, los de RF-017 · **Tablas:** `servicio` (`es_reserva`, `moto_id` nulo), `contrato` · **Pantallas:** M-02, M-04, M-06, O-03, O-05
+- **Descripción:** Los alquileres sin moto forman una fila en orden de llegada. La reserva se registra con los mismos datos de la venta, contrato y firmas incluidos, y se paga al reservar o al salir, según decida quien atiende. M-02 y O-03 muestran cada turno con el tiempo contratado, lo que debe y la hora estimada en que tendrá moto. Al registrar una llegada, el Sistema propone al primero de la fila para la moto que quedó libre y avisa que el tiempo va a empezar a correr; quien opera confirma, elige otro turno u otra moto, o cancela. Si la reserva debe, primero lleva al cobro. Al confirmar, la reserva pasa a alquiler en curso con su contrato.
+- **Validaciones:**
+  - Nada sale sin confirmar: el tiempo nunca empieza solo.
+  - Una reserva sin pagos se retira de la fila con motivo (al menos 15 caracteres), sin autorización del administrador. Con pagos se anula (RF-014).
+  - La jornada no se cierra con reservas pendientes (RF-042).
+- **Criterios de aceptación:**
+  - *Dado* una reserva pagada en el primer turno, *cuando* se registra la llegada de DEREK y se confirma, *entonces* la reserva queda «en el agua» en DEREK y su cronómetro empieza en ese momento.
+  - *Dado* una reserva sin pagar, *cuando* le toca el turno, *entonces* el Sistema pide el cobro antes de marcar la salida.
+
 ### 4.4 Cronómetro y control en el agua
 
 #### RF-017 · Marcar salida
 - **Prioridad:** Alta · **Roles:** PLA, JP, MOT (p) · **Tablas:** `servicio`, `jornada_moto` · **Pantallas:** M-02, M-06
-- **Descripción:** Marcar la salida de un servicio pagado. El Sistema registra la hora de salida (hora del servidor; si no hay conexión, la del dispositivo corregida según RNF-23), cambia el servicio a «en el agua» y la moto a «en el agua», e inicia el cronómetro en todos los dispositivos. Al confirmar, propone el motorista que sigue en la rotación: primero los que están libres y, entre ellos, quien lleva más tiempo sin atender. Se puede elegir otro o dejarlo «por definir».
+- **Descripción:** Marcar la salida de un servicio pagado. El Sistema registra la hora de salida (hora del servidor; si no hay conexión, la del dispositivo corregida según RNF-23), cambia el servicio a «en el agua» y la moto a «en el agua», e inicia el cronómetro en todos los dispositivos. Al marcarla se elige la moto, entre las disponibles; no se pide motorista. Si va un menor de edad, se elige el motorista que lo acompaña (RF-067).
 - **Validaciones:**
   - El servicio está en estado «pagado» (saldo $0).
-  - El motorista elegido está en la lista del día. Puede tener más de una moto en el agua.
+  - La moto está disponible en la jornada.
+  - El motorista que acompaña al menor está en la lista del día.
   - Un motorista de la lista puede marcar la salida de un alquiler sin motorista, que queda a su nombre; no marca los de otro.
   - El parámetro `salida.permite_sin_pago` (por defecto `false`) permite salir con saldo solo a JP y ADM, con motivo.
   - Una moto no puede tener dos servicios en el agua al mismo tiempo; la base de datos lo garantiza con un índice único parcial.
@@ -657,13 +674,15 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 #### RF-019 · Alertas de tiempo
 - **Prioridad:** Alta · **Roles:** PLA, JP, MOT (p), ADM · **Tablas:** `notificacion` · **Pantallas:** M-02, O-03
 - **Descripción:** Emitir alertas por cada servicio en el agua:
-  - **Por vencer**, cuando falten `alerta.minutos_previos` minutos (por defecto 3): la tarjeta en ámbar, vibración y sonido corto.
-  - **Vencido**, al cumplirse el tiempo: la tarjeta en carmesí con el contador de exceso en vivo, sonido repetido cada 60 segundos y notificación al jefe de playa.
+  - **Por vencer**, cuando falten `alerta.minutos_previos` minutos (por defecto 3): la tarjeta en ámbar, vibración y sonido de unos 3 segundos.
+  - **Vencido**, al cumplirse el tiempo: la tarjeta en carmesí con el contador de exceso en vivo, sonido de unos 6 segundos y notificación al jefe de playa.
+  - **Repetición**: desde la primera alerta, el sonido se repite cada `alerta.repetir_minutos` minutos (por defecto 1) hasta registrar la llegada. Al vencer suena de una vez, sin esperar la repetición.
 
   Las alertas se calculan en el dispositivo (funcionan sin señal) y además las emite el planificador del servidor a los dispositivos conectados.
 - **Validaciones:**
   - El sonido se puede silenciar por dispositivo, nunca globalmente.
-  - Una alerta «vencido» no se repite más de una vez por minuto.
+  - Los dos parámetros los cambia el administrador en O-16 y rigen desde la siguiente jornada.
+  - El volumen lo pone el celular. M-12 tiene un botón para probar el sonido.
 - **Criterios de aceptación:**
   - *Dado* un servicio de 15 minutos, *cuando* llega el minuto 12:00, *entonces* la tarjeta pasa a ámbar con «Faltan 3′» y el celular vibra.
   - *Dado* el mismo servicio, *cuando* llega el minuto 15:00 sin llegada registrada, *entonces* la tarjeta pasa a carmesí con «Vencido +0:01» incrementándose, y el jefe de playa recibe la notificación.
@@ -775,7 +794,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 
 #### RF-030 · Registrar producción del dron
 - **Prioridad:** Media · **Roles:** JP, SEC, ADM · **Tablas:** `registro_dron`, `pago` · **Pantalla:** O-08
-- **Descripción:** Registrar lo cobrado por el servicio de dron (por cliente o en un total del día), el nombre del operador y, si `dron.recaudo_en_caja = true`, los pagos por medio de pago. El Sistema calcula el ingreso de la empresa (20 %) y el valor del operador (80 %) según RN-10.
+- **Descripción:** Registrar lo cobrado por el servicio de dron (por cliente o en un total del día), el nombre del operador y, si `dron.recaudo_en_caja = true`, los pagos por medio de pago. El Sistema calcula el ingreso de la empresa (20 %) y el valor del operador (80 %) según RN-10. El dron pedido en un contrato crea su registro solo, unido al alquiler, y se cobra con él en un solo total (RF-012).
 - **Validaciones:**
   - Valor > 0.
   - Operador obligatorio.
@@ -908,6 +927,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   - Todos los dispositivos que operaron la jornada reportan 0 operaciones pendientes de sincronizar, o el jefe de playa lo confirma de forma explícita.
   - Los descuadres tienen su novedad.
   - El precio real de la gasolina del día está registrado, si hubo tanqueos (RF-025).
+  - Con `horometro.obligatorio = true`, todas las motos tienen el horómetro del cierre con su foto (RF-071).
 
   Muestra una lista de verificación con enlaces a cada pendiente. Como advertencia, sin bloquear, muestra los motoristas que no han firmado (RF-065).
 - **Criterios de aceptación:**
@@ -959,6 +979,16 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Descripción:** Vista de escritorio con una tarjeta por moto, equivalente a la de playa (estado, cronómetro, gasolina, motorista y servicio actual), desde la que se pueden ejecutar las mismas acciones de playa según el rol.
 - **Criterios de aceptación:**
   - *Dado* dos usuarios en oficina y playa, *cuando* uno marca la llegada, *entonces* la tarjeta cambia en ambos.
+
+#### RF-071 · Horómetro de las motos
+- **Prioridad:** Alta · **Roles:** JP, ADM (M06) · **Tablas:** `jornada_moto`, `moto`, `archivo` · **Pantallas:** M-02, M-03, O-03, O-10
+- **Descripción:** Registrar la lectura del horómetro de cada moto, en horas, al abrir y al cerrar la jornada, con su foto. El recorrido de la moto es la diferencia por 60, en minutos (RN-27). O-10 y el resumen diario lo muestran junto al tiempo marcado en el Sistema y a los minutos cobrados. La apertura muestra la última lectura conocida.
+- **Validaciones:**
+  - Cada lectura lleva su foto. Hasta dos decimales.
+  - La lectura del cierre no es menor que la de la apertura, y no se anota con la moto en el agua.
+  - La lectura se puede corregir hasta cerrar la jornada; queda en la auditoría. Exige señal.
+- **Criterios de aceptación:**
+  - *Dado* un horómetro de 811,9 al abrir y 814,4 al cerrar, *cuando* se consulta el cierre, *entonces* el recorrido es de 150 minutos.
 
 #### RF-048 · Reporte diario por dueño
 - **Prioridad:** Alta · **Roles:** ADM, SEC; DUE (p) · **Pantallas:** O-11, D-02
@@ -1052,6 +1082,9 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   | `liquidacion.base_negativa` | "cargo_dueno" | F-6, P-H |
   | `caja.tolerancia` | 0 | RF-041 |
   | `alerta.minutos_previos` | 3 | RF-019 |
+  | `alerta.repetir_minutos` | 1 | F-10 (RF-019) |
+  | `almuerzo.valor_motorista` | 15000 | F-10 (RN-26) |
+  | `horometro.obligatorio` | true | F-10 (RF-071) |
   | `salida.permite_sin_pago` | false | RF-017 |
   | `dueno.ve_preliminar` | false | RF-051 |
   | `reapertura.dias_maximos` | 30 | RF-038 |
@@ -1264,7 +1297,7 @@ MOTOR_NETO   = MOTORISTA − MANTENIM.
 ```
 
 - GALONES(m) es la suma de los galones de los tanqueos aprobados y no anulados de la moto en la jornada. La gasolina se carga a la moto al precio fijo PF, no al precio real (F-6, P-D); la diferencia entre ambos es un ingreso de la empresa (RN-12).
-- O y A son las sumas de los gastos no anulados de la moto en la jornada, de los tipos que alimentan las columnas «otros_playa» y «almuerzo».
+- O y A son las sumas de los gastos no anulados de la moto en la jornada, de los tipos que alimentan las columnas «otros_playa» y «almuerzo». Con `almuerzo.valor_motorista` mayor que 0, A sale de RN-26 y no se registran gastos de almuerzo.
 - MOTORISTA es la «Comisión» de la planilla (F-6, P-E).
 - El fondo de mantenimiento MANTENIM. lo asume el motorista: se calcula sobre su monto (F-4, respuesta 4) y se le descuenta de su pago (F-6, P-B). Al motorista se le transfiere MOTOR_NETO. El dueño no participa en el fondo.
 - Con varios motoristas en la moto, MANTENIM. y MOTOR_NETO se calculan por motorista sobre su parte (RN-11).
@@ -1283,6 +1316,17 @@ V = EMPRESA + G + O + PL + A + MOTORISTA + DUENO
 
 **RN-22 · Base negativa (F-6, P-H).** Si `BASE < 0`, la pérdida la asume el ingreso del dueño: MOTORISTA = 0, MANTENIM. = 0 y DUENO = BASE (negativo). Con `liquidacion.base_negativa = 'cargo_dueno'`, la línea del dueño queda «retenida», con un saldo a su cargo que se muestra como alerta en el tablero y en su reporte. No se transfiere.
 
+**RN-26 · Almuerzos de los motoristas (F-10).** Con `almuerzo.valor_motorista = VA > 0`:
+
+```
+ALMUERZOS = VA × n                         (n = motoristas de la lista del día)
+A(m)      = ALMUERZOS / motos con servicios (0 en las que no trabajaron)
+```
+
+La división se hace en pesos enteros; los que sobran se dan de a uno a las primeras motos. A(m) se resta antes del porcentaje del motorista (RN-08). Si ninguna moto trabajó, no se cargan. Ejemplo: 4 motoristas × $15.000 = $60.000; entre 3 motos, $20.000 a cada una. Las jornadas abiertas antes de la v1.7 siguen con los gastos de almuerzo registrados.
+
+**RN-27 · Recorrido por horómetro (F-10).** `MIN_HOROMETRO = R((lectura al cerrar − lectura al abrir) × 60)`. Es informativo: no cambia lo que se cobra ni la liquidación.
+
 ### 5.4 Otros conceptos
 
 **RN-10 · Dron (F-4, respuesta 3; F-6, P-G).** El dinero del dron entra a la caja de la empresa. Para cada registro de dron con valor producido `D`:
@@ -1291,6 +1335,8 @@ V = EMPRESA + G + O + PL + A + MOTORISTA + DUENO
 EMPRESA_DRON  = R(D × pD / 100)            (pD = 20)
 OPERADOR_DRON = D − EMPRESA_DRON
 ```
+
+El dron pedido con un alquiler (F-10) se cobra en el mismo total, pero no suma a la venta de la moto: el Sistema separa cada pago en alquiler y dron, primero el alquiler.
 
 Si `dron.recaudo_en_caja = true`, los cobros del dron suman al esperado de caja y el operador es un beneficiario que se transfiere. Si es `false`, solo se registra el valor que el operador debe entregar a la empresa (`EMPRESA_DRON`), como un pago de concepto «dron».
 
@@ -1416,11 +1462,12 @@ Comprobación: `diferencia_gasolina + costos_operacion = Σ (G + O + A)` y `moto
 
 | Desde | Hacia | Evento | Condición | Rol |
 |---|---|---|---|---|
-| — | vendido | Crear servicio | Moto disponible, jornada abierta | VEN, PLA, JP, SEC, ADM |
+| — | vendido | Crear servicio (queda en la fila, sin moto) | Jornada abierta | VEN, PLA, JP, SEC, ADM |
 | vendido | pagado | Pago que deja el saldo en 0 | saldo = 0 | VEN, PLA, JP, SEC, ADM |
 | pagado | vendido | Cambio de plan con mayor valor | saldo > 0 | JP, PLA, SEC, ADM |
-| pagado | en_agua | Marcar salida | saldo = 0 (o excepción RF-017) | PLA, JP, MOT (p) |
+| pagado | en_agua | Marcar salida, con la moto elegida | saldo = 0 (o excepción RF-017) y moto disponible | PLA, JP, MOT (p) |
 | en_agua | finalizado | Marcar llegada | llegada > salida | PLA, JP, MOT (p) |
+| vendido | anulado | Retirar de la fila una reserva sin pagos (RF-070) | Motivo; sin pagos | VEN (p), PLA, JP, SEC, ADM |
 | vendido, pagado, finalizado | anulado | Anular | Motivo; ADM o su autorización; jornada no cerrada | ADM |
 | finalizado | liquidado | Aprobación del cierre | Jornada aprobada | Sistema |
 | liquidado | finalizado | Reapertura de la jornada (RF-038) | Reapertura autorizada por ADM; queda en la auditoría | Sistema |
@@ -1578,7 +1625,8 @@ jornada 1──N jornada_moto N──1 moto
 jornada_moto N──1 empleado (motorista)
 jornada 1──N servicio N──1 moto
 servicio N──1 plan_tarifa ;  servicio N──1 empleado (motorista) ; servicio N──0..1 empleado (vendedor)
-servicio 1──N pago N──1 medio_pago
+servicio 1──N pago N──1 medio_pago ;  servicio 1──0..1 registro_dron
+contrato 1──N contrato_revision 1──N contrato_persona
 jornada 1──N registro_dron 1──N pago
 jornada 1──N tanqueo N──1 moto ;  jornada 1──N compra_gasolina
 jornada 1──N gasto N──0..1 moto ;  gasto N──1 tipo_gasto
@@ -1844,6 +1892,10 @@ CREATE TABLE jornada_moto (
   gasolina_inicial_pct SMALLINT NOT NULL CHECK (gasolina_inicial_pct BETWEEN 0 AND 100),
   motorista_id         UUID REFERENCES empleado(id),          -- solo jornadas anteriores a la v1.6
   observacion          VARCHAR(300),
+  horometro_inicial         NUMERIC(8,2) CHECK (horometro_inicial >= 0),   -- RF-071: horas, con foto
+  horometro_inicial_foto_id UUID REFERENCES archivo(id),
+  horometro_final           NUMERIC(8,2) CHECK (horometro_final >= horometro_inicial),
+  horometro_final_foto_id   UUID REFERENCES archivo(id),
   actualizado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT uq_jornada_moto UNIQUE (jornada_id, moto_id),
   CONSTRAINT ck_jornada_moto_obs CHECK (estado NOT IN ('mantenimiento','fuera_servicio') OR observacion IS NOT NULL)
@@ -1855,7 +1907,10 @@ CREATE TABLE jornada_moto (
 CREATE TABLE servicio (
   id                  UUID PRIMARY KEY,                      -- UUID generado por el dispositivo
   jornada_id          UUID     NOT NULL REFERENCES jornada(id),
-  moto_id             UUID     NOT NULL REFERENCES moto(id),
+  moto_id             UUID     REFERENCES moto(id),             -- se elige en la salida (RF-017)
+  es_reserva          BOOLEAN  NOT NULL DEFAULT false,          -- RF-070
+  con_menor           BOOLEAN  NOT NULL DEFAULT false,
+  motorista_menor_id  UUID     REFERENCES empleado(id),         -- quien acompañó al menor (RF-067)
   plan_tarifa_id      INTEGER  NOT NULL REFERENCES plan_tarifa(id),
   minutos_adicionales SMALLINT NOT NULL DEFAULT 0 CHECK (minutos_adicionales BETWEEN 0 AND 480),
   minutos_contratados SMALLINT NOT NULL CHECK (minutos_contratados > minutos_adicionales),  -- plan + adicionales
@@ -1885,6 +1940,7 @@ CREATE TABLE servicio (
   creado_por          UUID REFERENCES usuario(id),
   actualizado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
   actualizado_por     UUID REFERENCES usuario(id),
+  CONSTRAINT ck_servicio_moto_estado CHECK (moto_id IS NOT NULL OR estado IN ('vendido','pagado','anulado')),
   CONSTRAINT ck_servicio_total_no_negativo CHECK (valor_plan + valor_adicional + valor_exceso + valor_ajuste >= 0),
   CONSTRAINT ck_servicio_adicional CHECK ((minutos_adicionales = 0) = (valor_adicional = 0)),
   CONSTRAINT ck_servicio_exceso    CHECK (valor_exceso = minutos_exceso * valor_minuto),
@@ -1899,6 +1955,7 @@ CREATE TABLE servicio (
 CREATE TABLE registro_dron (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   jornada_id       UUID NOT NULL REFERENCES jornada(id),
+  servicio_id      UUID REFERENCES servicio(id),                -- dron pedido con el alquiler
   operador_nombre  VARCHAR(120) NOT NULL,
   descripcion      VARCHAR(200),
   valor_producido  monto NOT NULL CHECK (valor_producido > 0),
@@ -1920,6 +1977,7 @@ CREATE TABLE pago (
   jornada_id       UUID NOT NULL REFERENCES jornada(id),
   servicio_id      UUID REFERENCES servicio(id),
   registro_dron_id UUID REFERENCES registro_dron(id),
+  pago_principal_id UUID REFERENCES pago(id),                -- parte de un mismo cobro (alquiler y dron)
   concepto         concepto_pago NOT NULL,
   medio_pago_id    SMALLINT NOT NULL REFERENCES medio_pago(id),
   valor            monto NOT NULL CHECK (valor > 0),
@@ -2647,7 +2705,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | O-01 | Inicio de sesión | Usuario, contraseña, «Mostrar contraseña», mensajes genéricos, bloqueo temporal. Logo y fondo con degradado suave. |
 | O-02 | Tablero | **KPIs**: Ventas del día, Servicios, Horas en el agua, Estado de caja (Cuadrada / Con diferencias / Sin arqueo). **Paneles**: ventas por moto (barras horizontales con montos a la derecha); medios de pago (barra apilada o dona con leyenda y porcentajes); motos en el agua (lista con cronómetros y alerta); alertas abiertas (novedades por resolver, tanqueos por aprobar, vencidos); actividad reciente (últimos 10 eventos). **Tiempo real**: todos los paneles. |
 | O-03 | Operación en vivo | Cuadrícula de tarjetas por moto (igual a M-02); filtros por estado; acciones según el rol; banner si hay dispositivos sin sincronizar. |
-| O-04 | Servicios | **Filtros**: fecha o rango, moto, estado, motorista, vendedor, medio de pago, «con novedad», «con saldo». **Columnas**: Hora, Moto, Plan, Min. adicionales, Motorista, Vendedor, Salida, Llegada, Min. reales, Exceso, Total, Pagado, Saldo, Estado, Acciones (ver, cobrar, anular). **KPIs**: Servicios, Total vendido, Excesos cobrados, Saldos pendientes. Exportar a Excel. |
+| O-04 | Servicios | **Filtros**: fecha o rango, moto, estado, motorista, vendedor, medio de pago, «con novedad», «con saldo». **Columnas**: Hora, Moto, Cliente, Plan, Min. adicionales, Motorista, Vendedor, Salida, Llegada, Tiempo de uso, Exceso, Alquiler, Dron, Pagado, Saldo, Estado, Acciones (ver, cobrar, anular). Del día: tiempo total de uso de cada moto. **KPIs**: Servicios, Total vendido, Dron, Excesos cobrados, Saldos pendientes. Exportar a Excel. |
 | O-05 | Detalle de servicio (panel lateral) | Datos del servicio, línea de tiempo de estados con usuario y hora, pagos (medio, valor, referencia, comprobante), novedades con fotos, auditoría del registro. Acciones: cobrar, corregir hora (JP/ADM), cambiar plan o moto (antes de salir), anular (modal con motivo y autorización). |
 | O-06 | Gasolina | **Pestañas** Tanqueos / Compras / Consumo por moto. **Tanqueos**: Hora, Moto, Galones, Precio fijo, Valor, Recibo, Registró, Aprobó, Estado, Acciones (aprobar, anular). **Consumo**: galones y valor a precio fijo por moto; campo «Precio real del galón hoy» con el valor sugerido (RF-025), editable por SEC y ADM con motivo; costo real y diferencia de gasolina del día y acumulada del mes. **KPIs**: Galones, Valor a precio fijo, Precio real, Diferencia de gasolina. |
 | O-07 | Gastos y novedades | **Pestañas** Gastos / Novedades. **Gastos**: Hora, Tipo, Moto, Descripción, Valor, Medio, Soporte, Registró, Acciones. **Novedades**: Hora, Tipo, Moto, Servicio, Descripción, Ajuste, Fotos (miniaturas con visor), Estado, Reportó, Acciones (aprobar, rechazar). Filtro por estado; «Reportadas» por defecto. |
@@ -2671,9 +2729,9 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | Id | Pantalla | Contenido |
 |---|---|---|
 | M-01 | Ingreso / desbloqueo | Ingreso con usuario y contraseña; después, desbloqueo con PIN de 6 dígitos (teclado numérico grande) y «Cambiar de usuario». |
-| M-02 | Playa hoy | Encabezado («Playa · Hoy», «2 en el agua · 1 disponible»), filtros rápidos por estado (*chips*), tarjetas por moto (7.3), botón flotante «+ Nuevo alquiler». Si no hay jornada abierta, estado vacío con «Abrir jornada» (JP). Alertas: tarjeta ámbar «Faltan 3′», tarjeta carmesí «Vencido +2:15», vibración y sonido. |
-| M-03 | Abrir jornada | Asistente de 3 pasos con barra de progreso: (1) motos disponibles con interruptores; (2) gasolina inicial con deslizador de 0–100 % por moto; (3) motoristas que trabajan hoy y planillera del día. Resumen y «Abrir jornada». |
-| M-04 | Nuevo alquiler | Hoja inferior: selector de moto (solo disponibles, con su gasolina), bloques como botones grandes («15 min · $120.000», «60 min · $400.000»), minutos adicionales con botones «+5» y «+15» y campo numérico, tiempo total y valor calculados en vivo (por ejemplo «90 min · $640.000»), sugerencia del bloque de 60 cuando aplica (RN-01), motorista (precargado), cliente y teléfono opcionales, personas. Botón «Continuar al cobro». |
+| M-02 | Playa hoy | Encabezado («Playa · Hoy», «2 en el agua · 1 disponible»), fila de espera con turnos y «Dar salida» (RF-070), botones «Motoristas» y «Horómetros», filtros rápidos por estado (*chips*), tarjetas por moto (7.3) con la hora de salida, el uso de hoy y las insignias de dron y menor, botón flotante «+ Nuevo alquiler». Si no hay jornada abierta, estado vacío con «Abrir jornada» (JP). Alertas: tarjeta ámbar «Faltan 3′», tarjeta carmesí «Vencido +2:15», vibración y sonido. |
+| M-03 | Abrir jornada | Asistente de 3 pasos con barra de progreso: (1) motos disponibles con interruptores; (2) gasolina inicial con deslizador de 0–100 % y horómetro con foto por moto; (3) motoristas que trabajan hoy y planillera del día. Resumen y «Abrir jornada». |
+| M-04 | Nuevo alquiler | Bloques como botones grandes («15 min · $120.000», «60 min · $400.000»), minutos adicionales con botones «+5» y «+15» y campo numérico, tiempo total y valor calculados en vivo (por ejemplo «90 min · $640.000»), sugerencia del bloque de 60 cuando aplica (RN-01), y contrato con acompañantes, dron y motorista del menor (RF-067). Botones «Dejar en la fila» y «Guardar y cobrar». |
 | M-05 | Cobro | Total y saldo en grande; botones por medio de pago; para efectivo, «Recibido» y «Cambio» calculados; para otros medios, referencia obligatoria y foto del comprobante; «Agregar otro medio» para pago mixto; botón «Confirmar cobro». |
 | M-06 | Moto en el agua / detalle de servicio | Cronómetro grande (transcurrido / contratado / restante), barra de progreso, datos del servicio, botón «Marcar llegada». Al llegar: resumen de minutos, exceso y valor a cobrar, con acceso a M-05 y a «Reportar novedad». |
 | M-07 | Tanqueo | Moto, galones (teclado decimal), precio fijo por galón ($17.500, solo lectura), valor calculado, foto del recibo, guardar. |
@@ -2681,7 +2739,7 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | M-09 | Novedad | Tipo, moto o servicio, descripción, ajuste propuesto (si aplica), cámara para hasta 5 fotos con vista previa y eliminación, enviar. |
 | M-10 | Sincronización | Estado de conexión, lista de operaciones pendientes (tipo, hora, tamaño de fotos), operaciones en conflicto con acción para resolver, botón «Reintentar ahora». |
 | M-11 | Mi día | Motorista: bolsa de comisiones del día, entre cuántos se reparte y su parte (preliminar o definitiva), alquileres que atendió, mantenimiento descontado (10 %) y pago neto, campo «Ahorro voluntario de hoy» (RF-064), botón «Firmar mi día» con PIN desde que inicia el cierre y estado de la firma (RF-065), estado de la transferencia. Planillera: pago por moto y total. Vendedor: sus ventas del día. |
-| M-12 | Más | Alto contraste, silenciar sonido en este dispositivo, cambiar PIN, versión, cerrar sesión. |
+| M-12 | Más | Alto contraste, silenciar o probar el sonido en este dispositivo, cambiar PIN, versión, cerrar sesión. |
 
 ### 7.6 Pantallas del dueño
 
@@ -2694,8 +2752,8 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 
 | Evento | Quién lo ve | Presentación |
 |---|---|---|
-| Servicio por vencer | PLA, JP, MOT asignado, O-03 | Tarjeta ámbar, vibración corta, sonido único |
-| Servicio vencido | PLA, JP, MOT asignado, ADM | Tarjeta carmesí con contador de exceso, sonido cada 60 s, notificación |
+| Servicio por vencer | PLA, JP, MOT asignado, O-03 | Tarjeta ámbar, vibración, sonido de 3 s que se repite según `alerta.repetir_minutos` |
+| Servicio vencido | PLA, JP, MOT asignado, ADM | Tarjeta carmesí con contador de exceso, sonido de 6 s con la misma repetición, notificación |
 | Novedad reportada | JP, ADM | Toast y campana |
 | Tanqueo por aprobar | JP | Campana |
 | Descuadre registrado | ADM | Campana y alerta en el tablero |
@@ -2893,6 +2951,12 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | CP-28 | Recargo del datáfono | Pago mixto: $70.000 en efectivo y $50.000 con datáfono | Recargo de $4.000 solo en el datáfono; saldo $0; liquidación igual que sin recargo |
 | CP-29 | Bolsa de comisiones | Ejemplo 2 con dos motoristas en la lista; uno atendió los tres servicios y el otro ninguno | Bolsa $67.520; cada uno: comisión $33.760, mantenimiento $3.376 y pago neto $30.384; dueño y empresa sin cambio |
 | CP-30 | Salida por rotación | Marcar una salida sin motorista; corregirlo después; un motorista toma otro alquiler libre | La primera sale «por definir» y queda con el elegido, auditado; la segunda queda a nombre de quien la marcó; no se admite a nadie fuera de la lista |
+| CP-31 | Fila de espera | Una moto en el agua y dos reservas sin pagar; registrar la llegada, cobrar y confirmar la primera; retirar la segunda | La llegada propone el turno 1 en la moto libre; el tiempo empieza al confirmar; la segunda sale de la fila con motivo y sin autorización |
+| CP-32 | Dron con el alquiler | Bloque de 15 minutos con dron de $160.000, pagado en un solo cobro | Total $280.000; venta de la moto $120.000; dron $160.000: empresa $32.000 y operador $128.000 |
+| CP-33 | Acompañantes y menores | Agregar un acompañante en el agua; intentarlo después de la llegada; alquiler con un menor | Se guarda una revisión nueva; después de la llegada se rechaza; queda el motorista que acompañó al menor |
+| CP-34 | Alertas configurables | Bloque de 15 minutos, primera alerta a 3 minutos y repetición cada minuto | Suena a los 12:00, 13:00, 14:00, 15:00 (vencido) y 16:00 |
+| CP-35 | Horómetro | Abrir con 811,9 y cerrar con 814,4; intentar cerrar el día sin la lectura final | Recorrido de 150 minutos; sin la lectura y su foto no se inicia el cierre |
+| CP-36 | Almuerzos | 2 motoristas a $15.000 y una sola moto con servicios | La moto asume $30.000 antes del 20 %; las que no salieron, $0 |
 
 ### 10.3 Criterios de salida a producción
 
@@ -2915,8 +2979,8 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Módulo | Requerimientos | Reglas | Tablas principales | Pantallas | Pruebas |
 |---|---|---|---|---|---|
 | Flota y dueños | RF-001 a RF-005 | — | `dueno`, `moto`, `empleado` | O-12 a O-14, D-01 | CP-16 |
-| Apertura de jornada | RF-006, RF-007 | RN-11, RN-17, RN-21 | `jornada`, `jornada_moto`, `jornada_motorista`, `parametro` | M-03, M-02 | CP-19, CP-30 |
-| Alquileres y cobros | RF-010 a RF-016, RF-067 a RF-069 | RN-01, RN-03, RN-04, RN-16, RN-18, RN-25 | `servicio`, `pago`, `plan_tarifa`, `contrato`, `contrato_persona`, `contrato_plantilla` | M-04, M-05, M-06, O-04, O-05, O-21 | CP-08, CP-10, CP-23, CP-26 a CP-28 |
+| Apertura de jornada | RF-006, RF-007, RF-071 | RN-11, RN-17, RN-21, RN-26, RN-27 | `jornada`, `jornada_moto`, `jornada_motorista`, `parametro` | M-03, M-02 | CP-19, CP-30 |
+| Alquileres y cobros | RF-010 a RF-016, RF-067 a RF-070 | RN-01, RN-03, RN-04, RN-16, RN-18, RN-25 | `servicio`, `pago`, `plan_tarifa`, `contrato`, `contrato_persona`, `contrato_plantilla`, `contrato_revision` | M-04, M-05, M-06, O-04, O-05, O-21 | CP-08, CP-10, CP-23, CP-31 a CP-33, CP-26 a CP-28 |
 | Cronómetro | RF-017 a RF-022 | RN-02 | `servicio`, `jornada_moto` | M-02, M-06, O-03 | CP-04, CP-09, CP-13 |
 | Gasolina | RF-023 a RF-025 | RN-08, RN-12 | `tanqueo`, `compra_gasolina`, `jornada` (precio real) | M-07, O-06 | CP-02, CP-24 |
 | Gastos y novedades | RF-026, RF-028, RF-029 | RN-04, RN-08 | `gasto`, `novedad`, `archivo` | M-08, M-09, O-07 | CP-12, CP-15 |
@@ -2928,7 +2992,7 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Usuarios y auditoría | RF-057 a RF-061 | — | `usuario`, `sesion`, `auditoria.*` | O-01, O-17, O-18, M-01 | CP-15, CP-16, CP-21 |
 | Sincronización | RF-062, RF-063 | — | `dispositivo`, `operacion_sync` | M-10, O-10 | CP-12, CP-13 |
 
-## Anexo B. Resumen de decisiones del cliente incorporadas (F-4, F-6, F-7 y F-8)
+## Anexo B. Resumen de decisiones del cliente incorporadas (F-4, F-6, F-7, F-8 y F-10)
 
 | Tema | Decisión | Fuente | Dónde se aplica |
 |---|---|---|---|
@@ -2948,4 +3012,9 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Facturación electrónica | No se requiere al inicio | F-4, R8 | 1.2 (fuera del alcance) |
 | Contrato | Se diligencia y firma al registrar el alquiler; anota el dron y su valor; el tiempo total se pone al devolver la moto | F-8 | RF-067, RF-068 |
 | Pago con datáfono | Se cobra un 8 % adicional, que no se suma a los ingresos de los motoristas. Interpretación propia, por confirmar: tampoco a los de la empresa ni los dueños | F-8 | RF-069, RN-25 |
+| Almuerzos | Automáticos: un valor fijo por motorista del día, repartido entre las motos que trabajaron y restado antes del 20 % | F-10 | RN-26, RN-08 |
+| Reservas | Fila de espera con los datos del contrato; se pagan al reservar o al salir | F-10 | RF-070 |
+| Dron con el alquiler | Se cobra en el mismo total; 20 % empresa y 80 % operador | F-10 | RF-030, RN-10 |
+| Menores de edad | No contratan: van como acompañantes de un adulto, y se anota el motorista que los acompañó | F-10 | RF-067 |
+| Horómetro | Lectura y foto al abrir y al cerrar; la diferencia por 60 son los minutos | F-10 | RF-071, RN-27 |
 

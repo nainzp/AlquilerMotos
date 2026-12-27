@@ -21,10 +21,12 @@ import {
   JornadaApertura,
   JornadaHistorial,
   JornadaRespuesta,
+  LecturaMotoEntrada,
   MotoJornada,
   MotoristasJornada,
   Paginado,
   ReaperturaEntrada,
+  UltimosHorometros,
   Uuid,
 } from '@malibu/contratos';
 import { LimiteIngreso } from '../../comun/limites.js';
@@ -79,6 +81,24 @@ export class JornadasController {
   @Respuesta(EstadoJornadaActual)
   estado(@Req() req: PeticionConSesion) {
     return this.jornadas.estado(req.usuario as UsuarioSesion);
+  }
+
+  @Get('horometros')
+  @Permiso('M06', 'C')
+  @Respuesta(UltimosHorometros)
+  horometros() {
+    return this.jornadas.horometros();
+  }
+
+  @Put(':id/motos/:moto_id/horometro')
+  @Permiso('M06', 'A')
+  @Respuesta(MotoJornada)
+  registrarHorometro(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Param('moto_id', new ValidacionZod(Uuid)) motoId: string,
+    @Body(new ValidacionZod(LecturaMotoEntrada)) e: LecturaMotoEntrada,
+  ) {
+    return this.jornadas.registrarHorometro(id, motoId, e);
   }
 
   @Get()

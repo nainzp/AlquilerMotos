@@ -19,6 +19,7 @@ import {
 } from './componentes/Formularios.js';
 import { nuevoId } from '../offline/cola.js';
 import { useOperacion } from '../offline/useOperacion.js';
+import { nombreServicio } from './fila.js';
 import { useJornada } from './hooks/useJornada.js';
 import {
   admiteAjuste,
@@ -53,7 +54,7 @@ export default function Novedad() {
 
   const servicio = estado?.servicios.find((s) => s.id === f.servicioId) ?? null;
   // Con servicio, la moto es la del servicio (la API rechaza MOTO_NO_COINCIDE).
-  const motoId = servicio?.moto.id ?? f.motoId;
+  const motoId = servicio?.moto?.id ?? f.motoId;
   const formulario: FormularioNovedad = {
     ...f,
     motoId,
@@ -92,7 +93,7 @@ export default function Novedad() {
   const conAjuste = admiteAjuste(formulario);
   const cupo = MAXIMO_FOTOS - fotos.length;
   const servicios = estado.servicios.filter(
-    (s) => s.estado !== 'anulado' && (!f.motoId || s.moto.id === f.motoId),
+    (s) => s.estado !== 'anulado' && (!f.motoId || s.moto?.id === f.motoId),
   );
 
   const agregarFotos = async (archivos: File[]) => {
@@ -123,7 +124,7 @@ export default function Novedad() {
         {servicio ? (
           <div className="flex items-center justify-between rounded-lg bg-slate-50 p-3 text-sm">
             <span>
-              <span className="block font-medium text-slate-900">{servicio.moto.nombre}</span>
+              <span className="block font-medium text-slate-900">{nombreServicio(servicio)}</span>
               <span className="text-slate-500">
                 {servicio.plan.nombre} · {formatearHora(servicio.creado_en)}
                 {servicio.motorista ? ` · ${servicio.motorista.nombre}` : ''}
@@ -152,7 +153,7 @@ export default function Novedad() {
                   <option value="">Sin servicio</option>
                   {servicios.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.moto.nombre} · {s.plan.nombre} · {formatearHora(s.creado_en)}
+                      {nombreServicio(s)} · {s.plan.nombre} · {formatearHora(s.creado_en)}
                     </option>
                   ))}
                 </select>

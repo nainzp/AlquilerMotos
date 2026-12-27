@@ -8,6 +8,8 @@ import type {
   ConsultaJornadas,
   EstadoJornadaActual,
   JornadaApertura,
+  LecturaMotoEntrada,
+  UltimosHorometros,
   JornadaRespuesta,
   MotoJornada,
   MotoristasJornada,
@@ -20,6 +22,7 @@ import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
 import { desplazamiento, iso, noEncontrado } from '../../comun/listados.js';
 import { alcanceDe } from '../../comun/permisos.js';
+import { exigirAdjuntos } from '../../comun/registros.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { TiempoRealGateway } from '../../tiempo-real/tiempo-real.gateway.js';
@@ -29,6 +32,7 @@ import { EventosOperacion } from '../servicios/eventos.service.js';
 import { plantillaVigente } from '../contrato/plantilla.js';
 import {
   ServiciosLectura,
+  minutosHorometro,
   motoristasDeJornada,
   motosDeJornada,
 } from '../servicios/lectura.service.js';
@@ -203,6 +207,20 @@ export class JornadasService {
     await exigirEmpleado(bd, a.planillero_id, 'planillero');
 
     const snapshot = await this.snapshots.vigente(hoy);
+    const sinHorometro = a.motos.filter((m) => !m.horometro);
+    if (snapshot.parametros['horometro.obligatorio'] && sinHorometro.length > 0) {
+      throw new ErrorNegocio(
+        422,
+        'HOROMETRO_REQUERIDO',
+        'Anote el horómetro de cada moto con su foto',
+        sinHorometro.map((m) => ({ campo: 'motos', mensaje: m.moto_id })),
+      );
+    }
+    await exigirAdjuntos(
+      bd,
+      a.motos.map((m) => m.horometro_foto_id),
+      'foto_horometro',
+    );
     const forzada = anterior ? (a.forzar_motivo ?? null) : null;
     const jornada = await bd
       .insertInto('jornada')
@@ -222,9 +240,12 @@ export class JornadasService {
           jornada_id: jornada.id,
           moto_id: m.moto_id,
           gasolina_inicial_pct: m.gasolina_inicial_pct,
+          horometro_inicial: m.horometro ?? null,
+          horometro_inicial_foto_id: m.horometro_foto_id ?? null,
         })),
       )
       .execute();
+    for (const m of a.motos) if (m.horometro) await this.actualizarCatalogo(m.moto_id, m.horometro);
     await bd
       .insertInto('jornada_motorista')
       .values(a.motoristas.map((id) => ({ jornada_id: jornada.id, empleado_id: id })))
@@ -275,6 +296,12 @@ export class JornadasService {
         'exceso.tolerancia_minutos': p['exceso.tolerancia_minutos'],
         'exceso.redondeo': p['exceso.redondeo'],
         'alerta.minutos_previos': p['alerta.minutos_previos'],
+        ...(p['alerta.repetir_minutos'] !== undefined
+          ? { 'alerta.repetir_minutos': p['alerta.repetir_minutos'] }
+          : {}),
+        ...(p['horometro.obligatorio'] !== undefined
+          ? { 'horometro.obligatorio': p['horometro.obligatorio'] }
+          : {}),
         'salida.permite_sin_pago': p['salida.permite_sin_pago'],
         ...(conGasolina ? { 'gasolina.precio_fijo_galon': p['gasolina.precio_fijo_galon'] } : {}),
         ...(p['clientes.meses_anonimizacion'] !== undefined
@@ -326,7 +353,7 @@ export class JornadasService {
         alertaDe(
           {
             servicio_id: s.id,
-            moto_id: s.moto.id,
+            moto_id: s.moto!.id,
             salida_en: new Date(s.salida_en!),
             minutos_contratados: s.minutos_contratados,
           },
@@ -441,6 +468,99 @@ export class JornadasService {
     return moto!;
   }
 
+  /** El catálogo de motos muestra siempre la última lectura. */
+  private async actualizarCatalogo(motoId: string, lectura: string): Promise<void> {
+    await this.unidad.bd
+      .updateTable('moto')
+      .set({ horometro: lectura })
+      .where('id', '=', motoId)
+      .execute();
+  }
+
+  /** Última lectura de cada moto activa, para sugerirla al abrir la jornada. */
+  async horometros(): Promise<UltimosHorometros> {
+    const hoy = this.hoy();
+    const [snapshot, filas] = await Promise.all([
+      this.snapshots.vigente(hoy),
+      this.unidad.bd
+        .selectFrom('jornada_moto as jm')
+        .innerJoin('jornada as j', 'j.id', 'jm.jornada_id')
+        .innerJoin('moto as m', 'm.id', 'jm.moto_id')
+        .distinctOn('jm.moto_id')
+        .select([
+          'jm.moto_id',
+          sql<string>`coalesce(jm.horometro_final, jm.horometro_inicial)::text`.as('lectura'),
+          sql<string>`to_char(j.fecha, 'YYYY-MM-DD')`.as('fecha'),
+        ])
+        .where('m.activo', '=', true)
+        .where('jm.horometro_inicial', 'is not', null)
+        .orderBy('jm.moto_id')
+        .orderBy('j.fecha', 'desc')
+        .execute(),
+    ]);
+    return { obligatorio: snapshot.parametros['horometro.obligatorio'] ?? false, motos: filas };
+  }
+
+  /** La lectura al cerrar, o corregir la de la apertura. Se admite hasta que empiezan las firmas. */
+  async registrarHorometro(
+    jornadaId: string,
+    motoId: string,
+    e: LecturaMotoEntrada,
+  ): Promise<MotoJornada> {
+    const bd = this.unidad.bd;
+    const j = await jornadaPorId(bd, jornadaId);
+    if (j.estado !== 'abierta' && j.estado !== 'en_cierre') {
+      throw new ErrorNegocio(
+        409,
+        'JORNADA_NO_ABIERTA',
+        'El horómetro se anota antes de las firmas del cierre',
+      );
+    }
+    const jm = await bd
+      .selectFrom('jornada_moto')
+      .select(['id', 'estado', 'horometro_inicial', 'horometro_final'])
+      .where('jornada_id', '=', jornadaId)
+      .where('moto_id', '=', motoId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!jm) throw noEncontrado('La moto en la jornada');
+    const invalida = (mensaje: string) =>
+      new ErrorNegocio(422, 'HOROMETRO_INVALIDO', mensaje, [{ campo: 'lectura', mensaje }]);
+    const esFinal = e.momento === 'final';
+    const inicial = esFinal ? jm.horometro_inicial : e.lectura;
+    const final = esFinal ? e.lectura : jm.horometro_final;
+    if (esFinal && jm.estado === 'en_agua') {
+      throw new ErrorNegocio(
+        409,
+        'MOTO_EN_AGUA',
+        'La moto está en el agua: registre primero la llegada',
+      );
+    }
+    if (inicial === null) throw invalida('Anote primero el horómetro de la apertura');
+    const minutos = minutosHorometro(inicial, final);
+    if (minutos !== null && minutos < 0) {
+      throw invalida('La lectura del cierre no puede ser menor que la de la apertura');
+    }
+    // Un día tiene 24 horas: más que eso es un dígito de más.
+    if (minutos !== null && minutos > 24 * 60) {
+      throw invalida('La diferencia supera 24 horas: revise la lectura');
+    }
+    await exigirAdjuntos(bd, [e.foto_id], 'foto_horometro');
+    await bd
+      .updateTable('jornada_moto')
+      .set(
+        esFinal
+          ? { horometro_final: e.lectura, horometro_final_foto_id: e.foto_id }
+          : { horometro_inicial: e.lectura, horometro_inicial_foto_id: e.foto_id },
+      )
+      .where('id', '=', jm.id)
+      .execute();
+    if (esFinal || jm.horometro_final === null) await this.actualizarCatalogo(motoId, e.lectura);
+    await this.eventos.moto(jornadaId, motoId);
+    const [moto] = await motosDeJornada(bd, jornadaId, motoId);
+    return moto!;
+  }
+
   /**
    * RF-007: reemplaza la lista de motoristas del día. Se puede hasta aprobar el cierre, porque decide entre
    * cuántos se divide la bolsa (RN-11); si ya había firmas, quedan sin efecto. Quien atendió algún alquiler no
@@ -479,7 +599,12 @@ export class JornadasService {
             eb
               .selectFrom('servicio as s')
               .select('s.id')
-              .whereRef('s.motorista_id', '=', 'empleado.id')
+              .where((w) =>
+                w.or([
+                  w('s.motorista_id', '=', w.ref('empleado.id')),
+                  w('s.motorista_menor_id', '=', w.ref('empleado.id')),
+                ]),
+              )
               .where('s.jornada_id', '=', jornadaId)
               .where('s.estado', '<>', 'anulado'),
           ),

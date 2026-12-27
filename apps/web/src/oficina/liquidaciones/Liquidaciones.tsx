@@ -336,6 +336,16 @@ function PorMoto({ l }: { l: LiquidacionJornada }) {
           ingreso_dueno: monto(t.ingreso_dueno),
         }}
       />
+      {l.almuerzos ? (
+        <p className="superficie p-4 text-sm text-slate-600">
+          Almuerzos: {l.almuerzos.motoristas}{' '}
+          {l.almuerzos.motoristas === 1 ? 'motorista' : 'motoristas'} ×{' '}
+          {monto(l.almuerzos.valor_motorista)} ={' '}
+          <span className="cifra font-semibold text-slate-900">{monto(l.almuerzos.total)}</span>,
+          repartidos entre las motos que salieron y descontados antes de la comisión de los
+          motoristas.
+        </p>
+      ) : null}
       {r ? (
         <section className="superficie p-4">
           <h2 className="mb-3 text-sm font-semibold text-slate-700">Resumen final</h2>
