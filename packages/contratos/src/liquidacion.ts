@@ -259,7 +259,10 @@ export const MiDiaMotorista = z.object({
 export type MiDiaMotorista = z.infer<typeof MiDiaMotorista>;
 
 export const MiDiaPlanillero = z.object({
+  /** Cuánto del pago asume cada moto. */
   por_moto: z.array(z.object({ moto: Referencia, minutos: z.number().int(), pago: Monto })),
+  /** Minutos cobrados de todas las motos: con ellos se calcula el pago del día (RN-07). */
+  minutos: z.number().int(),
   total: Monto,
   pago: TransferenciaMiDia.nullable(),
 });

@@ -452,6 +452,14 @@ export interface MedioPago {
   requiere_soporte_cierre: Generated<boolean>;
 }
 
+export interface MotivoCambioMoto {
+  a_mantenimiento: Generated<boolean>;
+  activo: Generated<boolean>;
+  codigo: string;
+  id: Generated<number>;
+  nombre: string;
+}
+
 export interface Moto {
   activo: Generated<boolean>;
   actualizado_en: Generated<Timestamp>;
@@ -607,6 +615,10 @@ export interface Servicio {
   dispositivo_id: string | null;
   es_reserva: Generated<boolean>;
   estado: Generated<EstadoServicio>;
+  exceso_exonerado: Generated<boolean>;
+  exonerado_en: Timestamp | null;
+  exonerado_por: string | null;
+  exoneracion_motivo: string | null;
   id: string;
   jornada_id: string;
   llegada_en: Timestamp | null;
@@ -614,6 +626,7 @@ export interface Servicio {
   minutos_adicionales: Generated<number>;
   minutos_contratados: number;
   minutos_exceso: Generated<number>;
+  minutos_exonerados: Generated<number>;
   minutos_reales: number | null;
   moto_id: string | null;
   motorista_id: string | null;
@@ -630,6 +643,21 @@ export interface Servicio {
   valor_total: Generated<Numeric | null>;
   vendedor_id: string | null;
   version: Generated<number>;
+}
+
+export interface ServicioCambioMoto {
+  cambiado_en: Timestamp;
+  dispositivo_id: string | null;
+  id: string;
+  jornada_id: string;
+  motivo_id: number;
+  moto_anterior_id: string;
+  moto_nueva_id: string;
+  nota: string | null;
+  origen: OrigenHora;
+  registrado_en: Generated<Timestamp>;
+  registrado_por: string;
+  servicio_id: string;
 }
 
 export interface Sesion {
@@ -802,6 +830,7 @@ export interface DB {
   liquidacion_moto: LiquidacionMoto;
   liquidacion_version: LiquidacionVersion;
   medio_pago: MedioPago;
+  motivo_cambio_moto: MotivoCambioMoto;
   moto: Moto;
   notificacion: Notificacion;
   notificacion_lectura: NotificacionLectura;
@@ -813,6 +842,7 @@ export interface DB {
   plan_tarifa: PlanTarifa;
   registro_dron: RegistroDron;
   servicio: Servicio;
+  servicio_cambio_moto: ServicioCambioMoto;
   sesion: Sesion;
   suscripcion_push: SuscripcionPush;
   tanqueo: Tanqueo;

@@ -22,7 +22,13 @@ export interface ParametrosJornada {
     'gasolina.precio_fijo_galon': string;
     'dron.porcentaje_empresa': string;
     'dron.recaudo_en_caja': boolean;
-    'planillera.redondeo_hora': 'arriba' | 'abajo';
+    'planillera.redondeo_hora': 'arriba' | 'abajo' | 'proporcional';
+    /**
+     * Sobre qué minutos se paga la planillera (respuesta del cliente, 30-dic-2026): `jornada` suma los de todas
+     * las motos y reparte el pago entre ellas según sus minutos; `por_moto` paga cada moto por separado. Falta en
+     * las jornadas abiertas antes de esa fecha, que se liquidan por moto.
+     */
+    'planillera.base'?: 'jornada' | 'por_moto';
     'planillera.valor_hora_adicional': string;
     'liquidacion.base_negativa': 'cargo_dueno';
     'caja.tolerancia': string;

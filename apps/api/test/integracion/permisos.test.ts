@@ -32,7 +32,9 @@ afterAll(async () => {
 
 /** Ruta concreta: los catálogos simples usan identificadores numéricos; el resto, UUID. */
 function concretar(ruta: string): string {
-  const numerica = /^\/(medios-pago|tipos-gasto|tipos-novedad|planes)\//.test(ruta);
+  const numerica = /^\/(medios-pago|tipos-gasto|tipos-novedad|motivos-cambio-moto|planes)\//.test(
+    ruta,
+  );
   return `/api/v1${ruta.replace(/:[a-z_]+/g, () => (numerica ? '987654' : randomUUID()))}`;
 }
 

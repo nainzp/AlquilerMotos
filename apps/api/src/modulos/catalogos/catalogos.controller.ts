@@ -29,6 +29,9 @@ import {
   MedioPagoCambios,
   MedioPagoEntrada,
   MedioPagoRespuesta,
+  MotivoCambioMotoCambios,
+  MotivoCambioMotoEntrada,
+  MotivoCambioMotoRespuesta,
   MotoCambios,
   MotoEntrada,
   MotoRespuesta,
@@ -49,7 +52,7 @@ import { Respuesta } from '../../comun/respuesta.decorator.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { ValidacionZod } from '../../comun/validacion.pipe.js';
 import { type ColumnaExcel, exportarListado } from '../reportes/exportar-listado.js';
-import { CatalogosSimplesService } from './catalogos-simples.service.js';
+import { CatalogosSimplesService, type TablaCatalogo } from './catalogos-simples.service.js';
 import { DuenosService } from './duenos.service.js';
 import { EmpleadosService } from './empleados.service.js';
 import { MotosService } from './motos.service.js';
@@ -296,7 +299,7 @@ export class EmpleadosController {
 /** Controlador de un catálogo simple: GET (M01 L), POST (M01 C) y PATCH (M01 A); no hay DELETE. */
 function controladorCatalogo<E extends z.ZodType, C extends z.ZodType, R extends z.ZodType>(
   ruta: string,
-  tabla: 'medio_pago' | 'tipo_gasto' | 'tipo_novedad',
+  tabla: TablaCatalogo,
   esquemas: { entrada: E; cambios: C; respuesta: R },
 ) {
   @Controller(ruta)
@@ -345,3 +348,12 @@ export const TiposNovedadController = controladorCatalogo('tipos-novedad', 'tipo
   cambios: TipoNovedadCambios,
   respuesta: TipoNovedadRespuesta,
 });
+export const MotivosCambioMotoController = controladorCatalogo(
+  'motivos-cambio-moto',
+  'motivo_cambio_moto',
+  {
+    entrada: MotivoCambioMotoEntrada,
+    cambios: MotivoCambioMotoCambios,
+    respuesta: MotivoCambioMotoRespuesta,
+  },
+);

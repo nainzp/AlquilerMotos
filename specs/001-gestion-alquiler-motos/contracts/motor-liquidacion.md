@@ -34,9 +34,14 @@ calcularExceso(e: {
 valorTotal(e: { valorPlan; valorAdicional; valorExceso; valorAjuste }): Monto;   // nunca < 0
 saldo(e: { valorTotal: Monto; pagos: Monto[] }): Monto;
 
-// RN-07: pago de la planillera por moto (P-J parametrizado)
+// RN-07: pago de la planillera. Con planillera.base = 'jornada' (30-dic-2026) los minutos son los del día
 pagoPlanillera(e: { minutosFacturados: number; tramos: Tramo[];
-  params: { valorHoraAdicional: Monto; redondeoHora: 'arriba' | 'abajo' } }): Monto;
+  params: { valorHoraAdicional: Monto; redondeoHora: 'proporcional' | 'arriba' | 'abajo' } }): Monto;
+repartirPlanillera(e: { pago: Monto; minutos: number[] }): Monto[];   // costo de cada moto; suma = pago
+
+// RF-072: minutos de uso de cada moto cuando hubo cambios en el agua; suman los minutos reales
+minutosPorMoto(e: { salidaEn: Instante; finEn: Instante; motoId: string;
+  cambios: { anteriorId: string; en: Instante }[] }): { motoId: string; minutos: number }[];
 
 // RN-05, RN-06, RN-08, RN-09, RN-11, RN-22: una moto en la jornada
 liquidarMoto(e: {
@@ -100,7 +105,8 @@ Valores tomados del SRS (sección 5.8 y casos CP). Todos con los parámetros ini
 |---|---|---|
 | CP-01 | Un servicio de 60 min ($400.000); G dada = $30.000; O $10.000; PL $35.000 (60 min); A $15.000 | Empresa $80.000; neto $320.000; base $230.000; motorista $46.000; mantenimiento $4.600; neto motorista $41.400; dueño $184.000; identidad verdadera |
 | CP-02 | Ejemplo 2: servicios $400.000 (60/60), $120.000 (15/15), $152.000 (15 + 4 de exceso); 8 galones; O $10.000; A $15.000; PR $16.500 | V $672.000; minutos 94; empresa $134.400; neto $537.600; G $140.000; PL $35.000; base $337.600; motorista $67.520; mantenimiento $6.752; neto motorista $60.768; dueño $270.080; diferencia de gasolina $8.000 |
-| CP-03 | `pagoPlanillera` con 0, 1, 180, 181, 240, 241, 300, 301 minutos | $0; $35.000; $35.000; $50.000; $50.000; $65.000; $65.000; $80.000 |
+| CP-37 | Día de 270 minutos (90, 90, 45 y 45) con `planillera.base = 'jornada'` y hora proporcional | Pago $57.500; motos $19.167, $19.167, $9.583 y $9.583 |
+| CP-03 (regla anterior, `por_moto`) | `pagoPlanillera` con 0, 1, 180, 181, 240, 241, 300, 301 minutos | $0; $35.000; $35.000; $50.000; $50.000; $65.000; $65.000; $80.000 |
 | CP-03b | Igual con `redondeoHora = 'abajo'`: 241, 300, 301 | $50.000; $65.000; $65.000 |
 | CP-04 | Plan de 15 min; llegada a 15:00, 15:01, 19:10 y 14:59 tras la salida | Exceso 0, 1, 5 y 0 min → $0, $8.000, $40.000 y $0 |
 | CP-05 | Un servicio de 15 min ($120.000); 5 galones ($87.500); O $20.000; PL $35.000; A $0 | Empresa $24.000; neto $96.000; base −$46.500; motorista $0; mantenimiento $0; dueño −$46.500 retenido; identidad verdadera |

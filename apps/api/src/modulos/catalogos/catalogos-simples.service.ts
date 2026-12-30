@@ -1,16 +1,17 @@
-// T071 · Catálogos de medios de pago, tipos de gasto y tipos de novedad (RF-056). No se borran: solo
+// T071 · Catálogos de medios de pago, tipos de gasto, tipos de novedad y motivos de cambio de moto (RF-056). No se borran: solo
 // se inactivan, para que los movimientos y los reportes históricos los sigan mostrando.
 import { Injectable } from '@nestjs/common';
 import type { ConsultaCatalogoSimple } from '@malibu/contratos';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { noEncontrado } from '../../comun/listados.js';
 
-export type TablaCatalogo = 'medio_pago' | 'tipo_gasto' | 'tipo_novedad';
+export type TablaCatalogo = 'medio_pago' | 'tipo_gasto' | 'tipo_novedad' | 'motivo_cambio_moto';
 
 const NOMBRES: Record<TablaCatalogo, string> = {
   medio_pago: 'El medio de pago',
   tipo_gasto: 'El tipo de gasto',
   tipo_novedad: 'El tipo de novedad',
+  motivo_cambio_moto: 'El motivo',
 };
 
 @Injectable()

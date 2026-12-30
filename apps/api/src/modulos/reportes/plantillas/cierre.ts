@@ -28,6 +28,8 @@ export interface ServicioPdf {
   minutos: number;
   /** Entre la salida y la llegada. */
   minutos_reales: number | null;
+  /** Cambios de moto y minutos de más que no se cobraron: van en una línea debajo. */
+  notas?: string[];
   /** Dron contratado con el alquiler. */
   dron: string | null;
   valor: string;
@@ -152,7 +154,9 @@ export function plantillaCierre(d: DatosCierrePdf): string {
           (s) => `<tr><td>${esc(s.moto)}</td><td>${esc(s.motorista ?? '—')}</td>
 <td class="n">${esc(hora(s.salida_en, d.zona))}</td><td class="n">${esc(hora(s.llegada_en, d.zona))}</td>
 <td class="n">${s.minutos_reales ?? '—'}</td><td class="n">${s.minutos}</td><td class="n">${cop(s.valor)}</td>
-<td class="n">${s.dron ? cop(s.dron) : '—'}</td><td>${esc(s.estado)}</td></tr>`,
+<td class="n">${s.dron ? cop(s.dron) : '—'}</td><td>${esc(s.estado)}</td></tr>${(s.notas ?? [])
+            .map((n) => `<tr><td></td><td colspan="8">${esc(n)}</td></tr>`)
+            .join('')}`,
         )
         .join('')
     : '<tr><td colspan="9" class="vacio">Sin servicios</td></tr>';

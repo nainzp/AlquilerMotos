@@ -16,6 +16,7 @@ import { AlertaCronometro, ServicioRespuesta } from './servicios.js';
 import { PlantillaContrato } from './contrato.js';
 import { TipoGastoBreve } from './gastos.js';
 import { TipoNovedadBreve } from './novedades.js';
+import { MotivoCambioMotoBreve } from './catalogos.js';
 
 /** Motivo de una acción excepcional (apertura forzada, anulación, corrección): 15 a 500 caracteres. */
 export const Motivo = z
@@ -150,6 +151,8 @@ export const EstadoJornadaActual = z.object({
   /** Catálogos activos para registrar gastos y novedades en playa (M-08, M-09). */
   tipos_gasto: z.array(TipoGastoBreve),
   tipos_novedad: z.array(TipoNovedadBreve),
+  /** Falta en las copias guardadas en el celular antes del 30-dic-2026. */
+  motivos_cambio_moto: z.array(MotivoCambioMotoBreve).default([]),
   /** Texto vigente del contrato, para mostrarlo y firmarlo también sin señal (solo a quien vende). */
   contrato_plantilla: PlantillaContrato.nullable().default(null),
   hora_servidor: Instante,

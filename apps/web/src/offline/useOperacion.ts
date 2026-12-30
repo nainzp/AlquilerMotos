@@ -45,6 +45,7 @@ interface Entidades {
   'servicio.ampliar': ServicioRespuesta;
   'servicio.salida': ServicioRespuesta;
   'servicio.llegada': ServicioRespuesta;
+  'servicio.cambiar_moto': ServicioRespuesta;
   'pago.crear': ResultadoPago;
   'tanqueo.crear': TanqueoRespuesta;
   'gasto.crear': GastoRespuesta;
@@ -71,6 +72,8 @@ function directa(p: Peticion, carga: Carga): Promise<unknown> {
       return api.post(`/servicios/${p.entidadId}/salida`, carga, opciones);
     case 'servicio.llegada':
       return api.post(`/servicios/${p.entidadId}/llegada`, carga, opciones);
+    case 'servicio.cambiar_moto':
+      return api.post(`/servicios/${p.entidadId}/cambio-moto`, carga, opciones);
     case 'pago.crear':
       return crear('/pagos', ResultadoPago);
     case 'tanqueo.crear':

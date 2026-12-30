@@ -30,6 +30,7 @@ const PRUEBAS = [
   'sin-conexion',
   'rotacion',
   'fila',
+  'ajustes',
   'reloj',
   'sincronizacion-volumen',
   'descuadre',

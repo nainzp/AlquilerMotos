@@ -237,6 +237,31 @@ describe('operaciones sin señal sobre la última copia', () => {
     expect(fin.servicios[0]).toMatchObject({ estado: 'finalizado', minutos_exceso: 0 });
   });
 
+  it('el cambio de moto deja la nueva en el agua y la que falló en mantenimiento', () => {
+    const cambio = op(
+      'servicio.cambiar_moto',
+      's1',
+      { moto_id: 'm2', motivo_id: 1, a_mantenimiento: true, nota: 'No prende' },
+      '2026-12-16T15:20:00.000Z',
+      3,
+    );
+    const e = aplicarOperaciones(base, [venta, cobro, salida, cambio]);
+    expect(e.servicios[0]).toMatchObject({
+      estado: 'en_agua',
+      moto: { id: 'm2', nombre: 'CELI' },
+      version: 4,
+      cambios_moto: [{ anterior: { id: 'm1' }, nueva: { id: 'm2' }, nota: 'No prende' }],
+    });
+    expect(e.motos.map((m) => [m.estado, m.servicio_actual_id])).toEqual([
+      ['mantenimiento', null],
+      ['en_agua', 's1'],
+    ]);
+    expect(aplicarOperaciones(e, [cambio])).toBe(e);
+    // Con la moto ya devuelta no hay cambio.
+    const fin = aplicarOperaciones(base, [venta, cobro, salida, llegada]);
+    expect(aplicarOperaciones(fin, [{ ...cambio, version_previa: 4 }])).toBe(fin);
+  });
+
   it('una novedad marca el servicio; lo que tuvo problema no se muestra', () => {
     const novedad = op('novedad.crear', 'n1', { servicio_id: 's1' }, '2026-12-16T15:01:00.000Z');
     expect(aplicarOperaciones(base, [venta, novedad]).servicios[0]!.con_novedad).toBe(true);

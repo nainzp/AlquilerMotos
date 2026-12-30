@@ -26,6 +26,12 @@ INSERT INTO alquiler.tipo_novedad (codigo, nombre, requiere_foto, permite_ajuste
   ('otro','Otro', false, false)
 ON CONFLICT (codigo) DO NOTHING;
 
+-- Motivos para cambiar la moto con el servicio en el agua; el cliente los edita en Catálogos (30-dic-2026).
+INSERT INTO alquiler.motivo_cambio_moto (codigo, nombre, a_mantenimiento) VALUES
+  ('falla_mecanica','FALLA MECÁNICA', true),
+  ('otra','OTRA', false)
+ON CONFLICT (codigo) DO NOTHING;
+
 INSERT INTO alquiler.plan_tarifa (nombre, minutos, valor, vigente_desde)
 SELECT v.nombre, v.minutos, v.valor, v.vigente_desde
 FROM (VALUES
@@ -40,13 +46,9 @@ WHERE NOT EXISTS (
 INSERT INTO alquiler.tramo_pago_planillera (minutos_desde, minutos_hasta, valor, vigente_desde)
 SELECT v.minutos_desde, v.minutos_hasta, v.valor, v.vigente_desde
 FROM (VALUES
-  (1, 180, 35000::numeric, DATE '2026-12-07'),
-  (181, 240, 50000::numeric, DATE '2026-12-07')
+  (1, 180, 35000::numeric, DATE '2026-12-07')
 ) AS v(minutos_desde, minutos_hasta, valor, vigente_desde)
-WHERE NOT EXISTS (
-  SELECT 1 FROM alquiler.tramo_pago_planillera t
-  WHERE t.minutos_desde = v.minutos_desde AND t.vigente_desde = v.vigente_desde
-);
+WHERE NOT EXISTS (SELECT 1 FROM alquiler.tramo_pago_planillera);
 
 INSERT INTO alquiler.parametro (clave, valor, vigente_desde)
 SELECT v.clave, v.valor::jsonb, v.vigente_desde
@@ -63,7 +65,8 @@ FROM (VALUES
   ('gasolina.precio_fijo_galon', '17500', DATE '2026-12-07'),
   ('dron.porcentaje_empresa', '20', DATE '2026-12-07'),
   ('dron.recaudo_en_caja', 'true', DATE '2026-12-07'),
-  ('planillera.redondeo_hora', '"arriba"', DATE '2026-12-07'),
+  ('planillera.base', '"jornada"', DATE '2026-12-07'),
+  ('planillera.redondeo_hora', '"proporcional"', DATE '2026-12-07'),
   ('planillera.valor_hora_adicional', '15000', DATE '2026-12-07'),
   ('liquidacion.base_negativa', '"cargo_dueno"', DATE '2026-12-07'),
   ('caja.tolerancia', '0', DATE '2026-12-07'),
@@ -79,6 +82,6 @@ FROM (VALUES
 ) AS v(clave, valor, vigente_desde)
 WHERE NOT EXISTS (
   SELECT 1 FROM alquiler.parametro p
-  WHERE p.clave = v.clave AND p.vigente_desde = v.vigente_desde
+  WHERE p.clave = v.clave
 );
 -- Las motos (ESCORPION II, MELISSA I, MISS NATALY II, DEREK, CELI) se cargan con sus dueños reales en la semana 1 (S-08).

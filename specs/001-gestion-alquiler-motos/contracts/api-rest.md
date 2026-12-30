@@ -38,7 +38,7 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `GET/POST /duenos`, `PATCH /duenos/{id}`, `POST /duenos/{id}/inactivar` | ADM, SEC (C L A); JP L; DUE L (p) | Cuenta enmascarada salvo ADM y SEC | RF-001, RF-005 |
 | `GET/POST /motos`, `PATCH /motos/{id}`, `POST /motos/{id}/inactivar` | ADM, SEC (C L A); demás L; DUE L (p) | Nombre canónico único | RF-002, RF-003, RF-005 |
 | `GET/POST /empleados`, `PATCH /empleados/{id}` | ADM, SEC (C L A); JP L | Cargo igual al rol del usuario vinculado | RF-004 |
-| `GET/POST/PATCH /medios-pago`, `/tipos-gasto`, `/tipos-novedad` | ADM (C L A N); demás L | Solo se inactivan si tienen movimientos | RF-056 |
+| `GET/POST/PATCH /medios-pago`, `/tipos-gasto`, `/tipos-novedad`, `/motivos-cambio-moto` | ADM (C L A N); demás L | Solo se inactivan si tienen movimientos | RF-056 |
 | `GET /planes`, `POST /planes` (nueva vigencia), `POST /planes/{id}/inactivar` | ADM; PLA y VEN L | Un cambio de valor crea una vigencia nueva | RF-053 |
 | `GET /parametros` (vigentes e historial), `POST /parametros` | ADM; SEC y JP L | `{clave, valor, vigente_desde}`; no desde una fecha con jornada abierta | RF-054, RN-21 |
 | `GET /tramos-planillera`, `POST /tramos-planillera` (juego completo con vigencia) | ADM | Contiguos desde 1, sin huecos | RF-055 |
@@ -73,6 +73,8 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `POST /servicios/{id}/salida` | PLA, JP; MOT (p) | `{version, salida_en?, hora_origen, motivo?}`; con saldo, solo JP y ADM si `salida.permite_sin_pago` | RF-017 |
 | `POST /servicios/{id}/llegada` | PLA, JP; MOT (p) | `{version, llegada_en?, hora_origen, confirmar_larga?}` → minutos reales, exceso, saldo | RF-020 |
 | `PATCH /servicios/{id}/horas` | JP, ADM | `{version, salida_en?, llegada_en?, motivo (≥ 15)}` | RF-022 |
+| `POST /servicios/{id}/cambio-moto` | PLA, JP, ADM; MOT (p) | Solo `en_agua`: `{id, version, moto_id, motivo_id, nota?, a_mantenimiento?, cambiado_en?, hora_origen}`; idempotente por `id`; 409 `ESTADO_INVALIDO`, `MOTO_NO_DISPONIBLE`; 422 `MISMA_MOTO`, `MOTIVO_INVALIDO`, `HORA_INVALIDA` | RF-072 |
+| `PATCH /servicios/{id}/exceso` | JP, ADM | Solo `finalizado`: `{version, cobrar, motivo (15 a 500)}`; `cobrar: false` descarta el exceso y `true` lo vuelve a cobrar; 422 `SIN_EXCESO` | RF-073 |
 | `POST /servicios/{id}/anular` | ADM, o cualquiera con `autorizacion` | `{version, motivo (15 a 500), autorizacion?: {usuario, contrasena}}`; anula sus pagos en cascada | RF-014 |
 | `POST /pagos` | VEN (p), PLA, JP, SEC, ADM | `{id, servicio_id | registro_dron_id, concepto, medio_pago_id, valor, referencia?, comprobante_id?, recibido?}` → pago y saldo; `cambio` si es efectivo | RF-012, RF-021 |
 | `POST /pagos/{id}/anular` | ADM, o cualquiera con `autorizacion` de ADM (3.4-3; SEC no anula por sí sola, SRS v1.3) | `{motivo, autorizacion?}` | RF-014, RN-18 |

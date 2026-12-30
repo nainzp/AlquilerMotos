@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EntradaInvalida,
   calcularExceso,
+  minutosPorMoto,
   recargoDe,
   saldo,
   valorContratado,
@@ -235,4 +236,44 @@ describe('recargoDe (recargo del medio de pago)', () => {
 
 it('recargoDe rechaza un valor negativo', () => {
   expect(() => recargoDe({ valor: '-1', pct: '8' })).toThrow(EntradaInvalida);
+});
+
+describe('minutosPorMoto (RF-072)', () => {
+  const salidaEn = '2026-12-30T10:00:00-05:00';
+  it('sin cambios, todo el tiempo es de la moto', () => {
+    expect(
+      minutosPorMoto({ salidaEn, finEn: '2026-12-30T10:15:30-05:00', motoId: 'a', cambios: [] }),
+    ).toEqual([{ motoId: 'a', minutos: 16 }]);
+  });
+
+  it('cada moto responde por su tramo y las partes suman los minutos reales', () => {
+    expect(
+      minutosPorMoto({
+        salidaEn,
+        finEn: '2026-12-30T10:30:10-05:00',
+        motoId: 'a',
+        cambios: [
+          { anteriorId: 'a', en: '2026-12-30T10:05:40-05:00' },
+          { anteriorId: 'b', en: '2026-12-30T10:20:00-05:00' },
+        ],
+      }),
+    ).toEqual([
+      { motoId: 'a', minutos: 16 },
+      { motoId: 'b', minutos: 15 },
+    ]);
+  });
+
+  it('nunca da minutos negativos', () => {
+    expect(
+      minutosPorMoto({
+        salidaEn,
+        finEn: '2026-12-30T09:59:00-05:00',
+        motoId: 'b',
+        cambios: [{ anteriorId: 'a', en: '2026-12-30T10:05:00-05:00' }],
+      }),
+    ).toEqual([
+      { motoId: 'a', minutos: 0 },
+      { motoId: 'b', minutos: 0 },
+    ]);
+  });
 });

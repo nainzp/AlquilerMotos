@@ -48,9 +48,11 @@ Los motivos de RF-017 (salida con saldo) y RF-022 (corrección de horas) se guar
 | `medio_pago` | Efectivo, Davivienda, Nequi, Daviplata, Bancolombia, Datáfono | `es_efectivo`, `requiere_referencia`, `requiere_soporte_cierre`, `orden`, `activo` | Solo se inactiva si tiene movimientos (RF-056). |
 | `tipo_gasto` | Almuerzo, otros de playa, insumos, otro egreso | `columna_liquidacion` (`almuerzo`, `otros_playa` o nulo) | El gasto exige moto si el tipo entra en la liquidación (trigger, RF-026). |
 | `tipo_novedad` | Daño, incidente, exceso, devolución, descuadre, otro | `requiere_foto`, `permite_ajuste_valor` | RF-028. |
+| `motivo_cambio_moto` | Razones para cambiar la moto en el agua (iniciales: FALLA MECÁNICA y OTRA) | `nombre`, `a_mantenimiento`, `activo` | Editable en O-16 (RF-056, RF-072). |
+| `servicio_cambio_moto` | Cambio de moto de un servicio en el agua | `moto_anterior_id`, `moto_nueva_id`, `motivo_id`, `nota`, `cambiado_en` | Solo se inserta; `servicio.moto_id` pasa a la moto nueva y con ella va la venta (RF-072). |
 | `parametro` | Regla de cálculo con vigencia | `clave` (`grupo.nombre`), `valor` (JSONB), `vigente_desde`, `vigente_hasta` (exclusiva) | Sin solapes por clave (exclusión); no puede empezar en una fecha con jornada abierta (RF-054, RN-21). |
 | `plan_tarifa` | Bloque de tiempo y valor | `minutos` (1 a 480), `valor`, vigencia, `activo` | Sin dos planes activos con los mismos minutos en la misma fecha; un cambio de valor crea una vigencia nueva (RF-053). |
-| `tramo_pago_planillera` | Tabla de pago por minutos | `minutos_desde`, `minutos_hasta`, `valor`, vigencia | Contiguos, sin huecos ni solapes, el primero desde 1 (RF-055). La hora adicional es el parámetro `planillera.valor_hora_adicional`. |
+| `tramo_pago_planillera` | Tabla de pago por minutos | `minutos_desde`, `minutos_hasta`, `valor`, vigencia | Contiguos, sin huecos ni solapes, el primero desde 1 (RF-055). Se aplica al total del día (`planillera.base`). La hora adicional es el parámetro `planillera.valor_hora_adicional`. |
 
 ### 3.3 Jornada y operación
 
@@ -177,15 +179,14 @@ Al abrir la jornada se guarda en `jornada.parametros_snapshot` una copia de todo
     "exceso.tolerancia_minutos": 0, "exceso.redondeo": "arriba",
     "gasolina.precio_fijo_galon": "17500",
     "dron.porcentaje_empresa": "20", "dron.recaudo_en_caja": true,
-    "planillera.redondeo_hora": "arriba", "planillera.valor_hora_adicional": "15000",
+    "planillera.base": "jornada", "planillera.redondeo_hora": "proporcional", "planillera.valor_hora_adicional": "15000",
     "liquidacion.base_negativa": "cargo_dueno", "caja.tolerancia": "0",
     "alerta.minutos_previos": 3, "salida.permite_sin_pago": false,
     "dueno.ve_preliminar": false, "reapertura.dias_maximos": 30
   },
   "planes": [ { "id": 1, "nombre": "15 minutos", "minutos": 15, "valor": "120000" },
               { "id": 2, "nombre": "60 minutos", "minutos": 60, "valor": "400000" } ],
-  "tramos_planillera": [ { "desde": 1, "hasta": 180, "valor": "35000" },
-                         { "desde": 181, "hasta": 240, "valor": "50000" } ],
+  "tramos_planillera": [ { "desde": 1, "hasta": 180, "valor": "35000" } ],
   "porcentaje_empresa_por_moto": { "<moto_id>": "25" }
 }
 ```
@@ -194,4 +195,4 @@ Los montos y porcentajes van como texto decimal (R-05). El porcentaje propio de 
 
 ## 7. Datos iniciales
 
-Los de la sección 6.5 del SRS: seis medios de pago, cuatro tipos de gasto, seis tipos de novedad, los dos planes, los dos tramos de la planillera y los diecinueve parámetros (incluido `motorista.retiene_ahorro`, SRS v1.4), con vigencia desde el 7-dic-2026. Las cinco motos y sus dueños, el personal y los usuarios se cargan con los datos reales que entrega el cliente en la semana 1 (S-08); en desarrollo se usan datos ficticios.
+Los de la sección 6.5 del SRS: seis medios de pago, cuatro tipos de gasto, seis tipos de novedad, los dos planes, el tramo de la planillera, las dos razones de cambio de moto y los diecinueve parámetros (incluido `motorista.retiene_ahorro`, SRS v1.4), con vigencia desde el 7-dic-2026. Las cinco motos y sus dueños, el personal y los usuarios se cargan con los datos reales que entrega el cliente en la semana 1 (S-08); en desarrollo se usan datos ficticios.

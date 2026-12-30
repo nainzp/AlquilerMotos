@@ -8,6 +8,7 @@ import { diferenciaGasolina } from './gasolina.js';
 import { huella } from './hash.js';
 import { liquidarMoto, type SalidaMoto, type ServicioLiquidacion } from './liquidacion-moto.js';
 import type { ParametrosJornada } from './parametros.js';
+import { pagoPlanillera, repartirPlanillera } from './planillera.js';
 import { repartirBolsa } from './reparto-motoristas.js';
 
 export type TipoBeneficiario =
@@ -153,6 +154,26 @@ export function almuerzoAutomatico(p: {
   return new Decimal(p['almuerzo.valor_motorista'] ?? 0).gt(0);
 }
 
+/** RN-07: parte de cada moto en el pago del día, o `null` si la planillera se paga por moto. */
+function planilleraDelDia(e: EntradaJornada): string[] | null {
+  const p = e.snapshot.parametros;
+  if (p['planillera.base'] !== 'jornada') return null;
+  const minutos = e.motos.map((m) =>
+    m.servicios.reduce((t, s) => t + s.minutosContratados + s.minutosExceso, 0),
+  );
+  return repartirPlanillera({
+    pago: pagoPlanillera({
+      minutosFacturados: minutos.reduce((t, m) => t + m, 0),
+      tramos: e.snapshot.tramos_planillera,
+      params: {
+        valorHoraAdicional: p['planillera.valor_hora_adicional'],
+        redondeoHora: p['planillera.redondeo_hora'],
+      },
+    }),
+    minutos,
+  });
+}
+
 export function liquidarJornada(e: EntradaJornada): SalidaJornada {
   const p = e.snapshot.parametros;
   const tramos = e.snapshot.tramos_planillera;
@@ -166,6 +187,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
         servicios: e.motos.map((m) => m.servicios.length),
       })
     : e.motos.map((m) => m.almuerzo);
+  const planilleras = planilleraDelDia(e);
 
   const porMoto = e.motos.map((m, i) =>
     liquidarMoto({
@@ -175,6 +197,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
       otrosPlaya: m.otrosPlaya,
       almuerzo: almuerzos[i]!,
       comisionEnBolsa: enBolsa,
+      ...(planilleras ? { planillera: planilleras[i]! } : {}),
       params: {
         pctEmpresa: e.snapshot.porcentaje_empresa_por_moto[m.motoId] ?? p['empresa.porcentaje'],
         pctMotorista: p['motorista.porcentaje'],

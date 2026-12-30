@@ -9,7 +9,8 @@ import type {
 } from '@malibu/contratos';
 import { TZDate } from '@date-fns/tz';
 import { Decimal, recargoDe, valorContratado } from '@malibu/dominio';
-import { ZONA_NEGOCIO } from '../comun/formato.js';
+import { formatearMonto, ZONA_NEGOCIO } from '../comun/formato.js';
+import { nuevoId } from '../offline/cola.js';
 
 // Cronómetro (RF-018, RF-019) ----------------------------------------------------------------
 
@@ -259,7 +260,18 @@ export interface LineaCobro {
   referencia: string;
   recibido: string;
   comprobanteId: string | null;
+  /** La persona escribió el valor: ya no se recalcula. */
+  manual?: boolean;
 }
+
+export const lineaCobro = (medioId: number): LineaCobro => ({
+  clave: nuevoId(),
+  medioId,
+  valor: '',
+  referencia: '',
+  recibido: '',
+  comprobanteId: null,
+});
 
 const numero = (texto: string): Decimal | null => {
   const limpio = texto.replace(/\./g, '').replace(',', '.').trim();
@@ -296,11 +308,102 @@ export function saldoRestante(saldo: string, lineas: readonly LineaCobro[]): Dec
   return lineas.reduce((s, l) => s.minus(numero(l.valor) ?? 0), new Decimal(saldo));
 }
 
+const paraCampo = (d: Decimal) => (d.greaterThan(0) ? d.toFixed(0) : '');
+
+/** La última línea que nadie ha escrito toma lo que falta del saldo, salvo `excepto`. */
+function repartirResto(
+  saldo: string,
+  lineas: readonly LineaCobro[],
+  excepto?: string,
+): LineaCobro[] {
+  const automatica = lineas.filter((l) => !l.manual && l.clave !== excepto).at(-1);
+  if (!automatica) return [...lineas];
+  const otras = lineas.filter((l) => l !== automatica);
+  const valor = paraCampo(saldoRestante(saldo, otras));
+  return lineas.map((l) => (l === automatica ? { ...l, valor } : l));
+}
+
+/** Valores al agregar o quitar una forma de pago, o si cambia el saldo. Una sola cubre todo. */
+export function cuadrar(saldo: string, lineas: readonly LineaCobro[]): LineaCobro[] {
+  if (lineas.length === 1)
+    return [{ ...lineas[0]!, manual: false, valor: paraCampo(new Decimal(saldo)) }];
+  return repartirResto(saldo, lineas);
+}
+
+/** Escribir el valor de una línea; la que nadie ha escrito toma el resto. */
+export function conValor(
+  saldo: string,
+  lineas: readonly LineaCobro[],
+  clave: string,
+  valor: string,
+): LineaCobro[] {
+  return repartirResto(
+    saldo,
+    lineas.map((l) => (l.clave === clave ? { ...l, valor, manual: true } : l)),
+    clave,
+  );
+}
+
+/** Marca o desmarca una forma de pago al combinar; siempre queda al menos una. */
+export function alternarMedio(
+  saldo: string,
+  lineas: readonly LineaCobro[],
+  medioId: number,
+): LineaCobro[] {
+  const sin = lineas.filter((l) => l.medioId !== medioId);
+  if (sin.length === lineas.length) return cuadrar(saldo, [...lineas, lineaCobro(medioId)]);
+  return sin.length === 0 ? [...lineas] : cuadrar(saldo, sin);
+}
+
+/** Una parte del cobro quedó registrada y otra no: solo se reintenta la que falta. */
+export class CobroParcial extends Error {
+  constructor(
+    mensaje: string,
+    readonly registradas: readonly string[],
+  ) {
+    super(mensaje);
+  }
+}
+
+/**
+ * Envía las líneas una tras otra, porque el saldo de cada pago depende del anterior. Cada una lleva su
+ * identificador, así que reenviarla no la duplica.
+ */
+export async function enviarLineas<T>(
+  lineas: readonly LineaCobro[],
+  medios: readonly MedioPagoBreve[],
+  enviar: (linea: LineaCobro, medio: MedioPagoBreve, indice: number) => Promise<T>,
+): Promise<T[]> {
+  const hechas: T[] = [];
+  const registradas: LineaCobro[] = [];
+  const nombre = (l: LineaCobro) => medios.find((m) => m.id === l.medioId)?.nombre ?? '';
+  for (const [i, l] of lineas.entries()) {
+    try {
+      hechas.push(
+        await enviar(
+          l,
+          medios.find((m) => m.id === l.medioId)!,
+          i,
+        ),
+      );
+      registradas.push(l);
+    } catch (e) {
+      const motivo = e instanceof Error ? e.message : 'No se pudo registrar el cobro';
+      if (registradas.length === 0) throw new Error(motivo, { cause: e });
+      throw new CobroParcial(
+        `Ya quedó registrado ${registradas.map((x) => `${nombre(x)} ${formatearMonto(x.valor)}`).join(' y ')}. Falta ${nombre(l)}: ${motivo}`,
+        registradas.map((x) => x.clave),
+      );
+    }
+  }
+  return hechas;
+}
+
 /** Problema de una línea antes de enviarla, o `null`. */
 export function problemaLinea(linea: LineaCobro, medio: MedioPagoBreve | undefined): string | null {
   if (!medio) return 'Elija el medio de pago';
   const valor = numero(linea.valor);
-  if (!valor || !valor.greaterThan(0)) return 'Digite un valor mayor que cero';
+  if (!valor || !valor.greaterThan(0)) return `${medio.nombre}: digite un valor mayor que cero`;
   if (medio.requiere_referencia) {
     const ref = linea.referencia.trim();
     if (ref.length < 4 || ref.length > 60)
@@ -314,7 +417,7 @@ export function problemaLinea(linea: LineaCobro, medio: MedioPagoBreve | undefin
   return null;
 }
 
-/** Problemas del cobro completo: cada línea y que la suma no pase del saldo. */
+/** Problemas del cobro completo: cada línea, y que la suma sea igual al saldo. */
 export function problemasCobro(
   saldo: string,
   lineas: readonly LineaCobro[],
@@ -328,7 +431,11 @@ export function problemasCobro(
       ),
     )
     .filter((p): p is string => p !== null);
-  if (saldoRestante(saldo, lineas).isNegative()) problemas.push('Los pagos superan el saldo');
+  const restante = saldoRestante(saldo, lineas);
+  if (restante.isNegative())
+    problemas.push(`Los pagos suman ${formatearMonto(restante.abs())} más que el saldo`);
+  else if (!restante.isZero())
+    problemas.push(`Faltan ${formatearMonto(restante)} para completar el saldo`);
   return problemas;
 }
 

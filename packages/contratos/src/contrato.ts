@@ -201,6 +201,10 @@ export const ContratoRespuesta = z.object({
   /** Contratados al final (con las ampliaciones) y exceso al devolver la moto. */
   minutos_contratados: z.number().int(),
   minutos_exceso: z.number().int(),
+  /** Minutos de más que se decidió no cobrar. */
+  minutos_exonerados: z.number().int().default(0),
+  /** Cambios de moto durante el alquiler, en orden: «ESCORPION II → CELI». */
+  cambios_moto: z.array(z.string()).default([]),
   /** Suma de los dos: «tiempo total» del contrato cerrado; `null` mientras la moto no vuelva. */
   minutos_totales: z.number().int().nullable(),
   valor_total: Monto,

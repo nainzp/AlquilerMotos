@@ -299,5 +299,38 @@ export const TipoNovedadRespuesta = z.object({
 });
 export type TipoNovedadRespuesta = z.infer<typeof TipoNovedadRespuesta>;
 
+/** Por qué se cambia la moto de un alquiler que ya salió (RF-072). */
+const CamposMotivoCambioMoto = {
+  codigo: Codigo,
+  nombre: texto(2, 60),
+  /** Propone dejar en mantenimiento la moto que vuelve; quien registra el cambio lo puede quitar. */
+  a_mantenimiento: z.boolean(),
+};
+export const MotivoCambioMotoEntrada = z.strictObject({
+  ...CamposMotivoCambioMoto,
+  a_mantenimiento: CamposMotivoCambioMoto.a_mantenimiento.default(false),
+});
+export type MotivoCambioMotoEntrada = z.infer<typeof MotivoCambioMotoEntrada>;
+export const MotivoCambioMotoCambios = z
+  .strictObject({ ...CamposMotivoCambioMoto, activo: z.boolean() })
+  .omit({ codigo: true })
+  .partial();
+export type MotivoCambioMotoCambios = z.infer<typeof MotivoCambioMotoCambios>;
+export const MotivoCambioMotoRespuesta = z.object({
+  id: z.number().int(),
+  codigo: z.string(),
+  nombre: z.string(),
+  a_mantenimiento: z.boolean(),
+  activo: z.boolean(),
+});
+export type MotivoCambioMotoRespuesta = z.infer<typeof MotivoCambioMotoRespuesta>;
+/** Lo que necesita el formulario de playa. */
+export const MotivoCambioMotoBreve = MotivoCambioMotoRespuesta.pick({
+  id: true,
+  nombre: true,
+  a_mantenimiento: true,
+});
+export type MotivoCambioMotoBreve = z.infer<typeof MotivoCambioMotoBreve>;
+
 /** Identificador numérico de los catálogos simples (en la ruta). */
 export const IdCatalogo = z.coerce.number().int().positive();

@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react';
 import {
   type ClaveParametro,
   MedioPagoRespuesta,
+  MotivoCambioMotoRespuesta,
   type ParametroRespuesta,
   ParametrosRespuesta,
   PlanRespuesta,
@@ -400,8 +401,9 @@ function PestanaPlanillera({ edita }: { edita: boolean }) {
     <div className="space-y-3">
       <div className="flex justify-between gap-3">
         <p className="text-sm text-slate-500">
-          Pago fijo por moto según sus minutos cobrados en el día. Después del último tramo, cada
-          hora adicional suma el parámetro «Valor de cada hora adicional».
+          Pago del día según los minutos cobrados de todas las motos. Después del último tramo, cada
+          hora suma el parámetro «Valor de cada hora adicional», y la hora incompleta se paga por la
+          fracción. El total se reparte entre las motos según sus minutos.
         </p>
         {edita ? (
           <Boton
@@ -660,9 +662,34 @@ function RecargoMedio({ medio }: { medio: MedioPagoRespuesta }) {
   );
 }
 
+/** Con esa razón, la moto que vuelve se propone para mantenimiento. */
+function DejaEnMantenimiento({ motivo }: { motivo: MotivoCambioMotoRespuesta }) {
+  const consultas = useQueryClient();
+  const toast = useToast();
+  const guardar = useMutation({
+    mutationFn: (a_mantenimiento: boolean) =>
+      api.patch(`/motivos-cambio-moto/${motivo.id}`, { a_mantenimiento }),
+    onSuccess: () =>
+      void consultas.invalidateQueries({ queryKey: ['catalogo', 'motivos-cambio-moto'] }),
+    onError: (e) => toast('error', e instanceof ErrorApi ? e.message : 'No se pudo cambiar'),
+  });
+  return (
+    <label className="flex items-center gap-2 text-xs text-slate-600">
+      <input
+        type="checkbox"
+        className="rounded border-campo"
+        checked={motivo.a_mantenimiento}
+        disabled={guardar.isPending}
+        onChange={(e) => guardar.mutate(e.target.checked)}
+      />
+      A mantenimiento
+    </label>
+  );
+}
+
 function PestanaCatalogos({ edita }: { edita: boolean }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid gap-4 lg:grid-cols-2">
       <ListaCatalogo
         titulo="Medios de pago"
         ruta="medios-pago"
@@ -702,6 +729,14 @@ function PestanaCatalogos({ edita }: { edita: boolean }) {
             .filter(Boolean)
             .join(' · ')
         }
+      />
+      <ListaCatalogo
+        titulo="Razones para cambiar la moto en el agua"
+        ruta="motivos-cambio-moto"
+        esquema={MotivoCambioMotoRespuesta}
+        edita={edita}
+        extra={(m) => <DejaEnMantenimiento motivo={m} />}
+        detalle={(m) => (!edita && m.a_mantenimiento ? 'Deja la moto en mantenimiento' : '')}
       />
     </div>
   );

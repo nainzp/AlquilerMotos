@@ -139,7 +139,13 @@ export default function Servicios() {
       numerica: true,
       celda: (s) => (s.minutos_reales === null ? '—' : duracion(s.minutos_reales)),
     },
-    { clave: 'exceso', titulo: 'Exceso', numerica: true, celda: (s) => s.minutos_exceso },
+    {
+      clave: 'exceso',
+      titulo: 'Exceso',
+      numerica: true,
+      celda: (s) =>
+        s.minutos_exonerados > 0 ? `${s.minutos_exonerados} sin cobro` : s.minutos_exceso,
+    },
     {
       clave: 'alquiler',
       titulo: 'Alquiler',

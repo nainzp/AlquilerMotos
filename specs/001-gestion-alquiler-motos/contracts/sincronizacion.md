@@ -12,6 +12,7 @@
 | `pago.crear` | `POST /pagos` | Comprobante (opcional) |
 | `servicio.salida` | `POST /servicios/{id}/salida` | — |
 | `servicio.llegada` | `POST /servicios/{id}/llegada` | — |
+| `servicio.cambiar_moto` | `POST /servicios/{id}/cambio-moto` | — |
 | `tanqueo.crear` | `POST /tanqueos` | Recibo (opcional) |
 | `gasto.crear` | `POST /gastos` | Soporte (opcional) |
 | `novedad.crear` | `POST /novedades` | Hasta 5 fotos |

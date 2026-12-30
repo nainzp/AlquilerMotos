@@ -344,9 +344,19 @@ export class TableroService {
         UNION ALL
         SELECT 'llegada:' || id, llegada_en, 'llegada', moto,
                'Llegó · ' || coalesce(minutos_reales, 0) || ' min'
-                 || CASE WHEN minutos_exceso > 0 THEN ', exceso ' || minutos_exceso || ' min' ELSE '' END,
+                 || CASE WHEN minutos_exceso > 0 THEN ', exceso ' || minutos_exceso || ' min' ELSE '' END
+                 || CASE WHEN minutos_exonerados > 0
+                      THEN ', ' || minutos_exonerados || ' min de más sin cobrar' ELSE '' END,
                NULL
           FROM s WHERE llegada_en IS NOT NULL
+        UNION ALL
+        SELECT 'cambio_moto:' || c.id, c.cambiado_en, 'cambio_moto', ma.nombre::text,
+               'Cambió a ' || mn.nombre::text || ' · ' || mc.nombre, NULL
+          FROM alquiler.servicio_cambio_moto c
+          JOIN alquiler.moto ma ON ma.id = c.moto_anterior_id
+          JOIN alquiler.moto mn ON mn.id = c.moto_nueva_id
+          JOIN alquiler.motivo_cambio_moto mc ON mc.id = c.motivo_id
+         WHERE c.jornada_id = ${jornadaId}
         UNION ALL
         SELECT 'anulacion:' || id, anulado_en, 'anulacion', moto,
                'Servicio anulado: ' || coalesce(anulado_motivo, ''), NULL

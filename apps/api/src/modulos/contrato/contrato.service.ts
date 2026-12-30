@@ -127,6 +127,8 @@ export class ContratoService {
       valor_inicial: c.valor_inicial,
       minutos_contratados: s.minutos_contratados,
       minutos_exceso: s.minutos_exceso,
+      minutos_exonerados: s.minutos_exonerados,
+      cambios_moto: s.cambios_moto.map((x) => `${x.anterior.nombre} → ${x.nueva.nombre}`),
       minutos_totales: cerrado ? s.minutos_contratados + s.minutos_exceso : null,
       valor_total: s.valor_total ?? '0.00',
       usa_dron: c.usa_dron,

@@ -105,6 +105,10 @@ function servicioNuevo(e: EstadoJornadaActual, op: Operacion): ServicioRespuesta
     llegada_origen: null,
     minutos_reales: null,
     minutos_exceso: 0,
+    exceso_exonerado: false,
+    minutos_exonerados: 0,
+    exoneracion_motivo: null,
+    cambios_moto: [],
     con_novedad: false,
     anulado_motivo: null,
     // El número lo asigna el servidor al sincronizar.
@@ -184,6 +188,30 @@ export function aplicarAServicio(
         valor_exceso: r.valorExceso,
       });
     }
+    case 'servicio.cambiar_moto': {
+      if (!vigente || s.estado !== 'en_agua' || !s.moto) return s;
+      const nueva = e.motos.find((m) => m.moto_id === op.carga.moto_id);
+      if (!nueva) return s;
+      const moto = { id: nueva.moto_id, nombre: nueva.nombre };
+      return {
+        ...s,
+        version,
+        moto,
+        cambios_moto: [
+          ...(s.cambios_moto ?? []),
+          {
+            id: op.id,
+            anterior: s.moto,
+            nueva: moto,
+            motivo:
+              (e.motivos_cambio_moto ?? []).find((m) => m.id === op.carga.motivo_id)?.nombre ??
+              'Sin sincronizar',
+            nota: texto(op.carga.nota),
+            en: op.creada_en_disp,
+          },
+        ],
+      };
+    }
     case 'servicio.ampliar': {
       if (!vigente || s.llegada_en) return s;
       const adicionales = Number(op.carga.minutos_adicionales);
@@ -225,7 +253,12 @@ export function aplicarAServicio(
 }
 
 /** Estado y servicio que ocupa cada moto según los servicios (igual que GET /jornadas/actual/estado). */
-function conMotos(e: EstadoJornadaActual, tocadas: ReadonlySet<string>): EstadoJornadaActual {
+function conMotos(
+  e: EstadoJornadaActual,
+  tocadas: ReadonlySet<string>,
+  /** Las que se cambiaron por una falla: vuelven, pero no se ofrecen. */
+  enMantenimiento: ReadonlySet<string>,
+): EstadoJornadaActual {
   return {
     ...e,
     motos: e.motos.map((m) => {
@@ -237,7 +270,13 @@ function conMotos(e: EstadoJornadaActual, tocadas: ReadonlySet<string>): EstadoJ
         .sort((a, b) => a.creado_en.localeCompare(b.creado_en))[0];
       return {
         ...m,
-        estado: enAgua ? 'en_agua' : m.estado === 'en_agua' ? 'disponible' : m.estado,
+        estado: enAgua
+          ? 'en_agua'
+          : enMantenimiento.has(m.moto_id)
+            ? 'mantenimiento'
+            : m.estado === 'en_agua'
+              ? 'disponible'
+              : m.estado,
         servicio_actual_id: enAgua?.id ?? espera?.id ?? null,
         motorista: (enAgua ?? espera)?.motorista ?? null,
       };
@@ -255,6 +294,7 @@ export function aplicarOperaciones(
   if (ops.length === 0) return base;
   const servicios = new Map(base.servicios.map((s) => [s.id, s]));
   const tocadas = new Set<string>();
+  const enMantenimiento = new Set<string>();
   let cambio = false;
   for (const op of ops) {
     const id = servicioDe(op);
@@ -275,9 +315,11 @@ export function aplicarOperaciones(
     servicios.set(id, despues);
     cambio = true;
     for (const s of [antes, despues]) if (s.moto) tocadas.add(s.moto.id);
+    if (op.tipo === 'servicio.cambiar_moto' && op.carga.a_mantenimiento === true && antes.moto)
+      enMantenimiento.add(antes.moto.id);
   }
   if (!cambio) return base;
-  return conMotos({ ...base, servicios: [...servicios.values()] }, tocadas);
+  return conMotos({ ...base, servicios: [...servicios.values()] }, tocadas, enMantenimiento);
 }
 
 /** Lo que se muestra: las operaciones pendientes que sí se enviarán. */

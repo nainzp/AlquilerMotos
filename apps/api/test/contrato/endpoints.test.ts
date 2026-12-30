@@ -224,6 +224,7 @@ const EJEMPLOS_HISTORIA_1: Record<string, () => Promise<Response>> = {
     { nombre: 'Otro nombre' },
   ),
   ...catalogoSimple('tipos-novedad', { requiere_foto: true }, { permite_ajuste_valor: true }),
+  ...catalogoSimple('motivos-cambio-moto', { a_mantenimiento: true }, { nombre: 'Otro motivo' }),
   'GET /planes': async () => {
     await planEjemplo(await como('administrador'));
     return e
@@ -654,6 +655,51 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
         salida_en: new Date(Date.parse(s.salida_en) - 60_000).toISOString(),
         motivo: 'La salida se marcó un minuto tarde',
       });
+  },
+  'POST /servicios/:id/cambio-moto': async () => {
+    const fl = await laFlota();
+    const s = await enElAgua(4);
+    const { body: motivos } = await e
+      .http()
+      .get('/api/v1/motivos-cambio-moto')
+      .set(await como('administrador'));
+    const r = await e.http().post(`/api/v1/servicios/${s.id}/cambio-moto`).set(fl.jefe.auth).send({
+      id: randomUUID(),
+      version: s.version,
+      moto_id: fl.motos[5]!.id,
+      motivo_id: motivos[0].id,
+      a_mantenimiento: false,
+    });
+    // Se registra la llegada para dejar libres las dos motos.
+    await e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/llegada`)
+      .set(fl.jefe.auth)
+      .send({ version: r.body.version });
+    return r;
+  },
+  'PATCH /servicios/:id/exceso': async () => {
+    const fl = await laFlota();
+    const s = await enElAgua(4);
+    const horas = await e
+      .http()
+      .patch(`/api/v1/servicios/${s.id}/horas`)
+      .set(fl.jefe.auth)
+      .send({
+        version: s.version,
+        salida_en: new Date(Date.parse(s.salida_en) - 20 * 60_000).toISOString(),
+        motivo: 'La salida se marcó veinte minutos tarde',
+      });
+    const fin = await e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/llegada`)
+      .set(fl.jefe.auth)
+      .send({ version: horas.body.version });
+    return e.http().patch(`/api/v1/servicios/${s.id}/exceso`).set(fl.jefe.auth).send({
+      version: fin.body.version,
+      cobrar: false,
+      motivo: 'Se demoró porque ayudó a otra moto',
+    });
   },
   'POST /servicios/:id/anular': async () => {
     const s = await vendido(4);

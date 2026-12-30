@@ -318,33 +318,48 @@ export class JornadasService {
     const bd = this.unidad.bd;
     const vigente = await jornadaActual(bd, this.hoy());
     const alcanceServicios = alcanceDe(usuario.rol, 'M07', 'L') ?? 'propio';
-    const [jornada, motos, motoristas, servicios, medios, tiposGasto, tiposNovedad, plantilla] =
-      await Promise.all([
-        this.obtener(vigente.id),
-        motosDeJornada(bd, vigente.id),
-        motoristasDeJornada(bd, vigente.id),
-        this.lectura.deJornada(vigente.id, usuario, alcanceServicios),
-        bd
-          .selectFrom('medio_pago')
-          .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia', 'recargo_pct'])
-          .where('activo', '=', true)
-          .orderBy('orden')
-          .orderBy('id')
-          .execute(),
-        bd
-          .selectFrom('tipo_gasto')
-          .select(['id', 'codigo', 'nombre', 'columna_liquidacion'])
-          .where('activo', '=', true)
-          .orderBy('id')
-          .execute(),
-        bd
-          .selectFrom('tipo_novedad')
-          .select(['id', 'codigo', 'nombre', 'requiere_foto', 'permite_ajuste_valor'])
-          .where('activo', '=', true)
-          .orderBy('id')
-          .execute(),
-        alcanceDe(usuario.rol, 'M07', 'C') ? plantillaVigente(bd) : null,
-      ]);
+    const [
+      jornada,
+      motos,
+      motoristas,
+      servicios,
+      medios,
+      tiposGasto,
+      tiposNovedad,
+      motivosCambio,
+      plantilla,
+    ] = await Promise.all([
+      this.obtener(vigente.id),
+      motosDeJornada(bd, vigente.id),
+      motoristasDeJornada(bd, vigente.id),
+      this.lectura.deJornada(vigente.id, usuario, alcanceServicios),
+      bd
+        .selectFrom('medio_pago')
+        .select(['id', 'nombre', 'es_efectivo', 'requiere_referencia', 'recargo_pct'])
+        .where('activo', '=', true)
+        .orderBy('orden')
+        .orderBy('id')
+        .execute(),
+      bd
+        .selectFrom('tipo_gasto')
+        .select(['id', 'codigo', 'nombre', 'columna_liquidacion'])
+        .where('activo', '=', true)
+        .orderBy('id')
+        .execute(),
+      bd
+        .selectFrom('tipo_novedad')
+        .select(['id', 'codigo', 'nombre', 'requiere_foto', 'permite_ajuste_valor'])
+        .where('activo', '=', true)
+        .orderBy('id')
+        .execute(),
+      bd
+        .selectFrom('motivo_cambio_moto')
+        .select(['id', 'nombre', 'a_mantenimiento'])
+        .where('activo', '=', true)
+        .orderBy('id')
+        .execute(),
+      alcanceDe(usuario.rol, 'M07', 'C') ? plantillaVigente(bd) : null,
+    ]);
     const ahora = Date.now();
     const previos = vigente.snapshot.parametros['alerta.minutos_previos'];
     const alertas = servicios
@@ -375,6 +390,7 @@ export class JornadasService {
         columna_liquidacion: t.columna_liquidacion as 'otros_playa' | 'almuerzo' | null,
       })),
       tipos_novedad: tiposNovedad,
+      motivos_cambio_moto: motivosCambio,
       contrato_plantilla: plantilla,
       hora_servidor: new Date(ahora).toISOString(),
       version: jornada.version,

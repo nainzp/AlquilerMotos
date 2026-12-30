@@ -35,6 +35,7 @@ export const MovimientoTablero = z.object({
     'pago',
     'salida',
     'llegada',
+    'cambio_moto',
     'anulacion',
     'tanqueo',
     'gasto',

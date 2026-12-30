@@ -148,6 +148,17 @@ export class PdfCierreService {
           'rd.valor_producido as dron',
           's.minutos_contratados',
           's.minutos_exceso',
+          's.minutos_exonerados',
+          's.exoneracion_motivo',
+          sql<
+            string | null
+          >`(SELECT string_agg(ma.nombre::text || ' → ' || mn.nombre::text || ' (' || mc.nombre
+                 || CASE WHEN cm.nota IS NULL THEN '' ELSE ': ' || cm.nota END || ')', '; ' ORDER BY cm.cambiado_en)
+              FROM alquiler.servicio_cambio_moto cm
+              JOIN alquiler.moto ma ON ma.id = cm.moto_anterior_id
+              JOIN alquiler.moto mn ON mn.id = cm.moto_nueva_id
+              JOIN alquiler.motivo_cambio_moto mc ON mc.id = cm.motivo_id
+             WHERE cm.servicio_id = s.id)`.as('cambios'),
           sql<string>`s.valor_total::text`.as('valor'),
           's.estado',
         ])
@@ -215,6 +226,12 @@ export class PdfCierreService {
         llegada_en: s.llegada_en,
         minutos: s.minutos_contratados + s.minutos_exceso,
         minutos_reales: s.minutos_reales,
+        notas: [
+          ...(s.cambios ? [`Cambio de moto: ${s.cambios}`] : []),
+          ...(s.minutos_exonerados > 0
+            ? [`${s.minutos_exonerados} min de más sin cobrar: ${s.exoneracion_motivo ?? ''}`]
+            : []),
+        ],
         dron: s.dron,
         valor: s.valor,
         estado: s.estado,

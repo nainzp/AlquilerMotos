@@ -3,6 +3,7 @@
 import { Injectable } from '@nestjs/common';
 import { type ExpressionBuilder, type SelectQueryBuilder, sql } from 'kysely';
 import type {
+  CambioMoto,
   ConsultaServicios,
   KpisServicios,
   ListadoServicios,
@@ -79,6 +80,22 @@ function columnas(eb: ExpressionBuilder<Tablas, Alias>) {
     eb.ref('s.llegada_origen').as('llegada_origen'),
     eb.ref('s.minutos_reales').as('minutos_reales'),
     eb.ref('s.minutos_exceso').as('minutos_exceso'),
+    eb.ref('s.exceso_exonerado').as('exceso_exonerado'),
+    eb.ref('s.minutos_exonerados').as('minutos_exonerados'),
+    eb.ref('s.exoneracion_motivo').as('exoneracion_motivo'),
+    eb.ref('s.exonerado_en').as('exonerado_en'),
+    sql<CambioMoto[]>`(SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'id', cm.id,
+          'anterior', jsonb_build_object('id', ma.id, 'nombre', ma.nombre::text),
+          'nueva', jsonb_build_object('id', mn.id, 'nombre', mn.nombre::text),
+          'motivo', mc.nombre,
+          'nota', cm.nota,
+          'en', cm.cambiado_en) ORDER BY cm.cambiado_en, cm.registrado_en), '[]'::jsonb)
+        FROM alquiler.servicio_cambio_moto cm
+        JOIN alquiler.moto ma ON ma.id = cm.moto_anterior_id
+        JOIN alquiler.moto mn ON mn.id = cm.moto_nueva_id
+        JOIN alquiler.motivo_cambio_moto mc ON mc.id = cm.motivo_id
+       WHERE cm.servicio_id = s.id)`.as('cambios_moto'),
     sql<boolean>`EXISTS (SELECT 1 FROM alquiler.novedad n WHERE n.servicio_id = s.id)`.as(
       'con_novedad',
     ),
@@ -152,6 +169,10 @@ export function armarServicio(f: FilaServicio): ServicioRespuesta {
     llegada_origen: f.llegada_origen,
     minutos_reales: f.minutos_reales,
     minutos_exceso: f.minutos_exceso,
+    exceso_exonerado: f.exceso_exonerado,
+    minutos_exonerados: f.minutos_exonerados,
+    exoneracion_motivo: f.exoneracion_motivo,
+    cambios_moto: f.cambios_moto.map((c) => ({ ...c, en: iso(new Date(c.en))! })),
     con_novedad: f.con_novedad,
     anulado_motivo: f.anulado_motivo,
     contrato_numero: f.contrato_numero,
@@ -482,6 +503,13 @@ export class ServiciosLectura {
         });
     }
     if (servicio.salida_en) hitos.push({ tipo: 'salida', en: servicio.salida_en, detalle: null });
+    for (const c of servicio.cambios_moto) {
+      hitos.push({
+        tipo: 'cambio_moto',
+        en: c.en,
+        detalle: `${c.anterior.nombre} → ${c.nueva.nombre} · ${c.motivo}${c.nota ? `: ${c.nota}` : ''}`,
+      });
+    }
     if (servicio.llegada_en)
       hitos.push({ tipo: 'llegada', en: servicio.llegada_en, detalle: `${f.minutos_reales} min` });
     if (f.anulado_en)

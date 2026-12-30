@@ -3,6 +3,7 @@ import {
   DuenosController,
   EmpleadosController,
   MediosPagoController,
+  MotivosCambioMotoController,
   MotosController,
   TiposGastoController,
   TiposNovedadController,
@@ -20,6 +21,7 @@ import { MotosService } from './motos.service.js';
     MediosPagoController,
     TiposGastoController,
     TiposNovedadController,
+    MotivosCambioMotoController,
   ],
   providers: [DuenosService, MotosService, EmpleadosService, CatalogosSimplesService],
 })

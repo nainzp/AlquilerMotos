@@ -17,11 +17,17 @@ import {
   type LecturaForm,
   problemaLectura,
 } from '../src/playa/componentes/Horometro.js';
+import { decisionExceso } from '../src/playa/componentes/ExcesoSinCobro.js';
 import {
   accionDe,
+  alternarMedio,
   cambioDe,
+  CobroParcial,
   conceptoDe,
+  conValor,
+  cuadrar,
   cuerpoPago,
+  enviarLineas,
   estadoCronometro,
   fechaNegocio,
   instanteLocal,
@@ -241,8 +247,65 @@ describe('cobro de M-05 (RF-012, CP-08)', () => {
     expect(problemaLinea(linea({ valor: '' }), medios[0])).toMatch(/mayor que cero/);
     expect(problemaLinea(linea({ medioId: null, valor: '1' }), undefined)).toMatch(/medio/);
     expect(problemasCobro('80000.00', [linea({ valor: '90000' })], medios)).toEqual([
-      'Los pagos superan el saldo',
+      'Los pagos suman $10.000 más que el saldo',
     ]);
+    expect(problemasCobro('80000.00', [linea({ valor: '70000' })], medios)).toEqual([
+      'Faltan $10.000 para completar el saldo',
+    ]);
+  });
+
+  it('combinar: la forma que nadie ha escrito toma el resto, y una sola cubre todo', () => {
+    const una = cuadrar('120000.00', [linea({})]);
+    expect(una[0]!.valor).toBe('120000');
+    const dos = alternarMedio('120000.00', una, 2);
+    expect(dos.map((l) => [l.medioId, l.valor])).toEqual([
+      [1, '120000'],
+      [2, ''],
+    ]);
+    // 60 en efectivo: el resto queda por Nequi.
+    const mitad = conValor('120000.00', dos, 'p1', '60000');
+    expect(mitad.map((l) => l.valor)).toEqual(['60000', '60000']);
+    // Lo que la persona escribió no se toca.
+    const libre = conValor('120000.00', mitad, dos[1]!.clave, '50000');
+    expect(libre.map((l) => l.valor)).toEqual(['60000', '50000']);
+    expect(problemasCobro('120000.00', libre, medios)).toContain(
+      'Faltan $10.000 para completar el saldo',
+    );
+    // Al quitar una, la otra vuelve a cubrir el saldo; la última no se quita.
+    expect(alternarMedio('120000.00', libre, 1).map((l) => [l.medioId, l.valor])).toEqual([
+      [2, '120000'],
+    ]);
+    expect(alternarMedio('120000.00', una, 1)).toHaveLength(1);
+  });
+
+  it('si una parte falla, dice cuál quedó registrada para no cobrarla otra vez', async () => {
+    const lineas = [
+      linea({ valor: '60000' }),
+      linea({ clave: 'p2', medioId: 2, valor: '60000', referencia: 'M1234' }),
+    ];
+    const error = await enviarLineas(lineas, medios, (l) =>
+      l.clave === 'p2' ? Promise.reject(new Error('La referencia ya se usó')) : Promise.resolve(1),
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CobroParcial);
+    expect((error as CobroParcial).registradas).toEqual(['p1']);
+    expect((error as Error).message).toBe(
+      'Ya quedó registrado Efectivo $60.000. Falta Nequi: La referencia ya se usó',
+    );
+    await expect(
+      enviarLineas(lineas, medios, () => Promise.reject(new Error('Sin permiso'))),
+    ).rejects.toThrow(/^Sin permiso$/);
+    await expect(enviarLineas(lineas, medios, (_l, _m, i) => Promise.resolve(i))).resolves.toEqual([
+      0, 1,
+    ]);
+  });
+
+  it('el exceso se descarta después de la llegada y se puede volver a cobrar', () => {
+    const s = { estado: 'finalizado', minutos_exceso: 3, exceso_exonerado: false } as const;
+    expect(decisionExceso(s)).toBe('descartar');
+    expect(decisionExceso({ ...s, minutos_exceso: 0 })).toBeNull();
+    expect(decisionExceso({ ...s, minutos_exceso: 0, exceso_exonerado: true })).toBe('cobrar');
+    expect(decisionExceso({ ...s, estado: 'liquidado' })).toBeNull();
+    expect(decisionExceso({ ...s, estado: 'en_agua' })).toBeNull();
   });
 
   it('el saldo después de llegar se cobra como exceso', () => {

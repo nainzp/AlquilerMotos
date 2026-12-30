@@ -9,6 +9,7 @@ import {
   AhorroEntrada,
   AmpliacionServicio,
   ARCHIVO_PENDIENTE,
+  CambioMotoServicio,
   DESFASE_MAXIMO_MS,
   GastoEntrada,
   type LoteSync,
@@ -43,6 +44,7 @@ import { jornadaActual } from '../jornadas/jornada-actual.js';
 import { MotoristasService } from '../liquidacion/motoristas.service.js';
 import { NovedadesService } from '../novedades/novedades.service.js';
 import { PagosService } from '../pagos/pagos.service.js';
+import { CambioMotoService } from '../servicios/cambio-moto.service.js';
 import { ServiciosLectura } from '../servicios/lectura.service.js';
 import { MOTO_NO_DISPONIBLE } from '../servicios/reglas.js';
 import { ServiciosService } from '../servicios/servicios.service.js';
@@ -56,6 +58,7 @@ const PERMISO: Record<TipoOperacion, [Modulo, Accion]> = {
   'pago.crear': ['M08', 'C'],
   'servicio.salida': ['M09', 'C'],
   'servicio.llegada': ['M09', 'C'],
+  'servicio.cambiar_moto': ['M09', 'C'],
   'tanqueo.crear': ['M10', 'C'],
   'gasto.crear': ['M11', 'C'],
   'novedad.crear': ['M12', 'C'],
@@ -106,7 +109,7 @@ export function archivosDe(op: OperacionSync): string[] {
 /** Opciones que se ofrecen en M-10 para resolver un conflicto. */
 export function opcionesDe(tipo: string, codigo: string): OpcionResolucion[] {
   if (
-    (tipo === 'servicio.crear' || tipo === 'servicio.salida') &&
+    (tipo === 'servicio.crear' || tipo === 'servicio.salida' || tipo === 'servicio.cambiar_moto') &&
     codigo === 'MOTO_NO_DISPONIBLE'
   ) {
     return ['cambiar_moto', 'anular'];
@@ -125,6 +128,7 @@ export class SyncService {
     private readonly lectura: ServiciosLectura,
     private readonly servicios: ServiciosService,
     private readonly tiempo: TiempoService,
+    private readonly cambioMoto: CambioMotoService,
     private readonly pagos: PagosService,
     private readonly gasolina: GasolinaService,
     private readonly gastos: GastosService,
@@ -356,6 +360,17 @@ export class SyncService {
         return this.marcar(op, ctx, 'llegada', () =>
           this.tiempo.llegada(usuario, alcance, op.entidad_id, carga.datos, reloj),
         );
+      case 'servicio.cambiar_moto': {
+        const duplicada = await this.cambioMoto.registrado(carga.datos.id);
+        const s = await this.cambioMoto.cambiar(
+          usuario,
+          op.entidad_id,
+          carga.datos,
+          dispositivoId,
+          reloj,
+        );
+        return { entidad: s, duplicada };
+      }
       case 'pago.crear': {
         const r = await this.pagos.crear(usuario, alcance, carga.datos, dispositivoId);
         return { entidad: r.resultado, duplicada: !r.creado };
@@ -403,7 +418,7 @@ export class SyncService {
     };
     // La hora que se registra es la de la operación (contracts/sincronizacion.md §2).
     const enLinea = op.hora_origen === 'servidor';
-    const marca = (campo: 'salida_en' | 'llegada_en') => ({
+    const marca = (campo: 'salida_en' | 'llegada_en' | 'cambiado_en') => ({
       ...op.carga,
       hora_origen: op.hora_origen,
       [campo]: enLinea ? undefined : op.creada_en_disp,
@@ -421,6 +436,11 @@ export class SyncService {
         return { tipo, datos: leer(MarcaSalida, marca('salida_en')) } as const;
       case 'servicio.llegada':
         return { tipo, datos: leer(MarcaLlegada, marca('llegada_en')) } as const;
+      case 'servicio.cambiar_moto':
+        return {
+          tipo,
+          datos: mismoId(leer(CambioMotoServicio, marca('cambiado_en'))),
+        } as const;
       case 'tanqueo.crear':
         return { tipo, datos: mismoId(leer(TanqueoEntrada)) } as const;
       case 'gasto.crear':

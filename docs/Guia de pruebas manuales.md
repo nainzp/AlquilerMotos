@@ -134,7 +134,7 @@ Entra como `vendedor` (Edge InPrivate, vista de celular).
 
 1. **Nuevo alquiler** (no pide moto) → bloque **60 minutos**, sin minutos adicionales → **Continuar al contrato**. Llena los datos con información inventada, marca dron **No** e instrucciones **Sí**, y firma en el recuadro con el ratón (o el dedo). El aviso de privacidad muestra la razón social del paso 1.1.
 2. Toca **Guardar y cobrar**. Si falta algo, el botón dice qué. El total es **$400.000**. Con **Dejar en la fila** queda como reserva, sin cobrar.
-3. Cobra en dos partes: **$250.000 en efectivo** y **$150.000 por Nequi**. El servicio pasa a «Pagado».
+3. Marca **Combinar formas de pago**, elige Efectivo y Nequi, y escribe **$250.000 en efectivo**: Nequi toma los **$150.000** que faltan. Si la suma no da el total, el botón no se activa y dice cuánto falta. Al confirmar, el servicio pasa a «Pagado».
 4. Comprueba en la oficina del `admin` (Operación en vivo) que la tarjeta cambia en unos dos segundos, sin recargar.
 
 Haz una segunda venta de **15 minutos** ($120.000), con un acompañante menor de edad en el contrato (puede ir sin firma). En el cobro elige **Datáfono** para ver el recargo: el total pasa a **$129.600**. Cámbialo a efectivo y cobra $120.000.
@@ -159,6 +159,13 @@ Entra como `planillera`.
 4. Abre un alquiler en el agua y toca **Cambiar acompañantes**. Después de la llegada, el botón ya no aparece.
 5. En **Servicios** revisa la hora de salida y de llegada, el dron y el tiempo de uso de cada moto.
 6. En **Más → Probar el sonido de la alerta**, con el volumen al máximo. Los minutos de la primera alerta y de la repetición se cambian en **Configuración** y rigen desde la siguiente jornada.
+
+**Cambio de moto y exceso sin cobro** (como `jefe.playa`; hazlo con otra venta de 15 minutos, en una moto distinta de ESCORPION II):
+
+1. Con el alquiler en el agua, ábrelo y toca **Cambiar la moto**. Elige la nueva y la razón (**FALLA MECÁNICA** propone dejar la que vuelve en mantenimiento); la anotación es opcional. El tiempo sigue corriendo.
+2. Usa **Corregir horas** para atrasar la salida 25 minutos y marca la llegada: queda un exceso por cobrar.
+3. Toca **No cobrar el exceso** y escribe la nota. El saldo queda en $0 y la nota se ve en el detalle. Ya no aparece **Cambiar la moto**.
+4. Las razones se editan en la oficina, en **Configuración → Catálogos**.
 
 **Más tiempo y contrato cerrado** (como `jefe.playa`, con una venta de 15 minutos en CELI cobrada con **Datáfono** y en el agua):
 
@@ -243,7 +250,7 @@ Si alguien firma y después se cambia un dato del día, la firma deja de valer y
 
 ### 6.1 Comprobar las cifras de ESCORPION II
 
-En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 60 min, 2 galones y playa $10.000). El almuerzo de la tabla es de $15.000: sale así si, por ejemplo, hay 2 motoristas en la lista y salieron 2 motos (2 × $15.000 ÷ 2). Con otras cantidades cambia, y con él la base:
+En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 60 min, 2 galones y playa $10.000). La tabla supone que ese día hay **un motorista** en la lista y **solo salió ESCORPION II**. Con las demás ventas de esta guía cambian dos costos, y con ellos la base: el almuerzo ($15.000 por motorista, en partes iguales entre las motos que salieron) y la planillera ($35.000 por todo el día hasta 180 minutos, repartidos según los minutos de cada moto):
 
 | Concepto | Valor |
 |---|---|
@@ -252,7 +259,7 @@ En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 
 | Neto | $320.000 |
 | Gasolina (2 × $17.500) | $35.000 |
 | Otros gastos de playa | $10.000 |
-| Planillera (hasta 180 min) | $35.000 |
+| Planillera (hasta 180 min en el día) | $35.000 |
 | Almuerzo | $15.000 |
 | Base de cálculo | $225.000 |
 | Motorista 20 % | $45.000 |

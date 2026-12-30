@@ -13,6 +13,7 @@ import {
 import { api } from '../../comun/api/cliente.js';
 import { BarraFiltros } from '../../comun/componentes/BarraFiltros.js';
 import { Boton } from '../../comun/componentes/Boton.js';
+import { useFondo } from '../../comun/componentes/cierre.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { type Columna, Tabla, type TamanoPagina } from '../../comun/componentes/Tabla.js';
@@ -58,17 +59,17 @@ function ModalDiferencia({
   alCerrar: () => void;
 }) {
   const filas = diferencias(registro.antes, registro.despues);
+  const fondo = useFondo(alCerrar);
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-      onClick={alCerrar}
+      {...fondo}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Detalle del cambio"
         className="superficie max-h-[85vh] w-full max-w-3xl overflow-y-auto p-5"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>

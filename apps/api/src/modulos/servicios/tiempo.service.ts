@@ -2,11 +2,12 @@
 // dispositivo se aceptan ya corregidas por su desfase; si difieren más de 2 minutos de la hora del
 // servidor quedan como «revision» para el jefe de playa (RNF-23).
 import { Inject, Injectable } from '@nestjs/common';
-import { calcularExceso } from '@malibu/dominio';
+import { calcularExceso, Decimal } from '@malibu/dominio';
 import { DESFASE_MAXIMO_MS } from '@malibu/contratos';
 import type {
   CambioMotoristaServicio,
   CorreccionHoras,
+  DecisionExceso,
   MarcaLlegada,
   MarcaSalida,
   ServicioRespuesta,
@@ -22,7 +23,13 @@ import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { exigirAbierta, jornadaPorId, type JornadaVigente } from '../jornadas/jornada-actual.js';
 import { EventosOperacion } from './eventos.service.js';
-import { armarServicio, restar, saldoAlquiler, ServiciosLectura } from './lectura.service.js';
+import {
+  armarServicio,
+  type FilaServicio,
+  restar,
+  saldoAlquiler,
+  ServiciosLectura,
+} from './lectura.service.js';
 import {
   centavos,
   ESTADO_INVALIDO,
@@ -99,6 +106,16 @@ function exceso(
       redondeo: 'arriba',
     },
   });
+}
+
+/** La llegada no puede quedar antes del último cambio de moto, ni la salida después del primero (RF-072). */
+function exigirHorasConCambios(f: FilaServicio, salida: Date, llegada: Date | null): void {
+  const horas = f.cambios_moto.map((c) => Date.parse(c.en));
+  if (horas.length === 0) return;
+  if (salida.getTime() >= horas[0]!)
+    throw HORA_INVALIDA('La salida debe ser anterior al cambio de moto');
+  if (llegada && llegada.getTime() <= horas.at(-1)!)
+    throw HORA_INVALIDA('La llegada debe ser posterior al cambio de moto');
 }
 
 @Injectable()
@@ -208,6 +225,7 @@ export class TiempoService {
     const j = await jornadaPorId(bd, f.jornada_id);
     exigirAbierta(j);
     const { hora, origen } = horaDeMarca(marca.hora_origen, marca.llegada_en, Date.now(), reloj);
+    exigirHorasConCambios(f, f.salida_en, hora);
     const r = exceso(j, f.salida_en, hora, f.minutos_contratados, f.valor_minuto);
     if (r.minutosReales > MINUTOS_LARGA && !marca.confirmar_larga) {
       throw new ErrorNegocio(
@@ -316,14 +334,17 @@ export class TiempoService {
     };
     const salida = revisar(c.salida_en) ?? f.salida_en!;
     const llegada = revisar(c.llegada_en) ?? f.llegada_en;
+    exigirHorasConCambios(f, salida, llegada);
     const cambios: Record<string, unknown> = { salida_en: salida };
     if (llegada) {
       const r = exceso(j, salida, llegada, f.minutos_contratados, f.valor_minuto);
       Object.assign(cambios, {
         llegada_en: llegada,
         minutos_reales: r.minutosReales,
-        minutos_exceso: r.minutosExceso,
-        valor_exceso: r.valorExceso,
+        // Si se había decidido no cobrar el exceso, la decisión sigue en pie con las horas nuevas.
+        ...(f.exceso_exonerado
+          ? { minutos_exonerados: r.minutosExceso }
+          : { minutos_exceso: r.minutosExceso, valor_exceso: r.valorExceso }),
       });
     }
     const hecho = await bd
@@ -333,20 +354,76 @@ export class TiempoService {
       .where('version', '=', c.version)
       .executeTakeFirst();
     if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    return this.trasCambiarValor(usuario, j.id, id, 'tras corrección de horas');
+  }
+
+  /**
+   * RF-073: no cobrar los minutos de más, o volver a cobrarlos. El motivo queda en el servicio y en la auditoría.
+   * Los minutos exonerados no son venta ni minutos cobrados, así que tampoco entran en la liquidación.
+   */
+  async decidirExceso(
+    usuario: UsuarioSesion,
+    id: string,
+    d: DecisionExceso,
+  ): Promise<ServicioRespuesta> {
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(id);
+    exigirVersion(f, d.version);
+    if (f.estado !== 'finalizado') {
+      throw ESTADO_INVALIDO('El exceso se decide después de registrar la llegada');
+    }
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    if (d.cobrar !== f.exceso_exonerado) {
+      throw ESTADO_INVALIDO(
+        d.cobrar ? 'El exceso ya se está cobrando' : 'El exceso ya quedó sin cobro',
+      );
+    }
+    if (!d.cobrar && f.minutos_exceso === 0) {
+      throw new ErrorNegocio(422, 'SIN_EXCESO', 'Este servicio no tiene minutos de más por cobrar');
+    }
+    const minutos = d.cobrar ? f.minutos_exonerados : f.minutos_exceso;
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({
+        exceso_exonerado: !d.cobrar,
+        minutos_exceso: d.cobrar ? minutos : 0,
+        minutos_exonerados: d.cobrar ? 0 : minutos,
+        valor_exceso: d.cobrar ? new Decimal(f.valor_minuto).times(minutos).toFixed(2) : '0.00',
+        exoneracion_motivo: d.cobrar ? null : d.motivo,
+        exonerado_por: d.cobrar ? null : usuario.id,
+        exonerado_en: d.cobrar ? null : new Date(),
+        version: eb('version', '+', 1),
+        actualizado_por: usuario.id,
+      }))
+      .where('id', '=', id)
+      .where('version', '=', d.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    return this.trasCambiarValor(usuario, j.id, id, 'porque no se cobra el exceso');
+  }
+
+  /** Si el cliente ya había pagado más de lo que ahora vale, queda la devolución como novedad. */
+  private async trasCambiarValor(
+    usuario: UsuarioSesion,
+    jornadaId: string,
+    id: string,
+    causa: string,
+  ): Promise<ServicioRespuesta> {
     const actualizado = await this.lectura.fila(id);
     // El saldo a favor es solo del alquiler: el dron no cambia con las horas.
     const saldo = saldoAlquiler(actualizado);
     if (centavos(saldo) < 0n) {
-      await novedadDevolucion(bd, {
-        jornadaId: j.id,
-        motoId: f.moto_id,
+      await novedadDevolucion(this.unidad.bd, {
+        jornadaId,
+        motoId: actualizado.moto_id,
         servicioId: id,
         usuarioId: usuario.id,
-        descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', saldo))} tras corrección de horas`,
+        descripcion: `Saldo a favor del cliente por ${pesos(restar('0.00', saldo))} ${causa}`,
       });
     }
-    await this.cambios.registrar(j.id);
+    await this.cambios.registrar(jornadaId);
     await this.eventos.servicio(id);
-    return armarServicio(actualizado);
+    return this.lectura.obtener(id);
   }
 }

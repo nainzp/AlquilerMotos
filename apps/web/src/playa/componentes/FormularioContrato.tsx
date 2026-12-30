@@ -1,7 +1,7 @@
 // Contrato en la venta (M-04): los datos del cliente y de quienes usan la moto (con un
 // menor de edad, el motorista que lo acompaña), el dron, el texto para leerlo y
 // las firmas. Reemplaza el talonario de papel; el tiempo total lo pone el sistema al registrar la llegada.
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { PlantillaContrato, TipoDocumentoContrato } from '@malibu/contratos';
 import { Boton } from '../../comun/componentes/Boton.js';
 import { Icono } from '../../comun/componentes/Icono.js';
@@ -69,11 +69,14 @@ function SiNo({
 function Identidad({
   p,
   menores,
+  enfocar,
   alCambiar,
   children,
 }: {
   p: PersonaForm;
   menores: boolean;
+  /** Pone el cursor en el nombre al aparecer, para escribir de una vez. */
+  enfocar: boolean;
   alCambiar: (c: Partial<PersonaForm>) => void;
   children?: ReactNode;
 }) {
@@ -81,6 +84,7 @@ function Identidad({
     <>
       <Entrada
         etiqueta="Nombre completo"
+        autoFocus={enfocar}
         maxLength={120}
         value={p.nombre}
         onChange={(e) => alCambiar({ nombre: e.target.value })}
@@ -139,6 +143,7 @@ export function CamposAcompanantes({
   valor: AcompananteForm[];
   alCambiar: (lista: AcompananteForm[]) => void;
 }) {
+  const [agregado, setAgregado] = useState<string | null>(null);
   const cambiar = (clave: string, c: Partial<AcompananteForm>) =>
     alCambiar(lista.map((a) => (a.clave === clave ? { ...a, ...c } : a)));
   return (
@@ -160,7 +165,12 @@ export function CamposAcompanantes({
               <Icono nombre="close" />
             </button>
           </div>
-          <Identidad p={a} menores alCambiar={(c) => cambiar(a.clave, c)}>
+          <Identidad
+            p={a}
+            menores
+            enfocar={a.clave === agregado}
+            alCambiar={(c) => cambiar(a.clave, c)}
+          >
             <Entrada
               etiqueta="Edad"
               inputMode="numeric"
@@ -186,7 +196,11 @@ export function CamposAcompanantes({
           variante="secundario"
           icono="person_add"
           className="w-full"
-          onClick={() => alCambiar([...lista, acompananteNuevo(nuevoId())])}
+          onClick={() => {
+            const clave = nuevoId();
+            setAgregado(clave);
+            alCambiar([...lista, acompananteNuevo(clave)]);
+          }}
         >
           Agregar acompañante
         </Boton>
@@ -270,7 +284,12 @@ export function FormularioContrato({
 
       <section className="superficie space-y-3 p-4" aria-label="Datos del cliente">
         <h2 className="text-sm font-semibold">Cliente que contrata</h2>
-        <Identidad p={f.titular} menores={false} alCambiar={titular} />
+        <Identidad
+          p={f.titular}
+          menores={false}
+          enfocar={f.titular.nombre === ''}
+          alCambiar={titular}
+        />
         <Entrada
           etiqueta="Dirección (opcional)"
           maxLength={160}

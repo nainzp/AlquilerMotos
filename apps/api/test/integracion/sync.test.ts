@@ -198,6 +198,42 @@ describe('lote e idempotencia (RF-062)', () => {
     await liberar(0);
   });
 
+  it('el cambio de moto sin señal se aplica una vez; con la moto ya devuelta queda en conflicto', async () => {
+    const c = await celular(f.planillero);
+    const { rows } = await e.db.query<{ id: number }>(
+      `SELECT id FROM alquiler.motivo_cambio_moto WHERE codigo = 'otra'`,
+    );
+    const cambio = (servicioId: string, version: number, moto: number, extra = {}) =>
+      op(
+        c,
+        'servicio.cambiar_moto',
+        { id: randomUUID(), version, moto_id: f.motos[moto]!.id, motivo_id: rows[0]!.id },
+        { entidad_id: servicioId, ...extra },
+      );
+    const v = venta(c, 0, { creada_en_disp: hace(30 * MIN) });
+    const operaciones = [
+      v,
+      cobro(c, v.id, { creada_en_disp: hace(29 * MIN) }),
+      salida(c, v.id, 2, { creada_en_disp: hace(14 * MIN) }),
+      cambio(v.id, 3, 1, { creada_en_disp: hace(10 * MIN) }),
+      llegada(c, v.id, 4, { creada_en_disp: hace(2 * MIN) }),
+    ];
+    expect((await enviar(c, ...operaciones)).map((r) => r.resultado)).toEqual(
+      Array(5).fill('aplicada'),
+    );
+    const s = await ver(v.id);
+    expect(s.moto?.id).toBe(f.motos[1]!.id);
+    expect(Date.parse(s.cambios_moto[0]!.en)).toBe(
+      Date.parse(operaciones[3]!.creada_en_disp as string),
+    );
+    expect((await enviar(c, operaciones[3]!))[0]!.resultado).toBe('duplicada');
+    expect((await enviar(c, cambio(v.id, s.version, 0)))[0]).toMatchObject({
+      resultado: 'conflicto',
+      codigo: 'ESTADO_INVALIDO',
+      opciones: ['reintentar', 'anular'],
+    });
+  });
+
   it('el mismo lote enviado dos veces a la vez se aplica una sola vez', async () => {
     const c = await celular(f.jefe);
     const v = venta(c, 0);

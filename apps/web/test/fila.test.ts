@@ -38,6 +38,7 @@ const servicio = (id: string, cambios: Partial<ServicioRespuesta> = {}): Servici
     salida_en: null,
     llegada_en: null,
     minutos_reales: null,
+    cambios_moto: [],
     creado_en: hace(30),
     ...cambios,
   }) as ServicioRespuesta;
@@ -149,6 +150,7 @@ describe('totales y tiempo de uso', () => {
           moto: derek,
           estado: 'finalizado',
           salida_en: hace(100),
+          llegada_en: hace(37),
           minutos_reales: 63,
         }),
         servicio('b', { moto: derek, estado: 'en_agua', salida_en: hace(12) }),
@@ -156,6 +158,7 @@ describe('totales y tiempo de uso', () => {
           moto: celi,
           estado: 'finalizado',
           salida_en: hace(50),
+          llegada_en: hace(34),
           minutos_reales: 16,
         }),
         servicio('d', { moto: celi, estado: 'anulado', salida_en: hace(50), minutos_reales: 16 }),
@@ -166,6 +169,24 @@ describe('totales y tiempo de uso', () => {
     expect(usos).toEqual([
       { ...derek, salidas: 2, minutos: 75, enAgua: true },
       { ...celi, salidas: 1, minutos: 16, enAgua: false },
+    ]);
+    // Si cambió de moto en el agua, cada una responde por su tramo.
+    const cambio = { id: 'c', anterior: derek, nueva: celi, motivo: 'OTRA', nota: null };
+    expect(
+      usoPorMoto(
+        [
+          servicio('f', {
+            moto: celi,
+            estado: 'en_agua',
+            salida_en: hace(12),
+            cambios_moto: [{ ...cambio, en: hace(7) }],
+          }),
+        ],
+        AHORA,
+      ),
+    ).toEqual([
+      { ...celi, salidas: 1, minutos: 7, enAgua: true },
+      { ...derek, salidas: 1, minutos: 5, enAgua: false },
     ]);
     expect([duracion(16), duracion(60), duracion(75)]).toEqual(['16 min', '1 h', '1 h 15 min']);
   });

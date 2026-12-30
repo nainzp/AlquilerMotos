@@ -7,6 +7,12 @@ const MontoNoNegativo = Monto.refine((v) => !v.startsWith('-'), 'El monto no pue
 
 const RepetirMinutos = z.number().int().min(1).max(60);
 
+/** Hora incompleta de la planillera: se paga la fracción, la hora completa o nada. */
+export const RedondeoPlanillera = z.enum(['proporcional', 'arriba', 'abajo']);
+
+/** Minutos con los que se paga la planillera: los de todas las motos del día o los de cada una. */
+export const BasePlanillera = z.enum(['jornada', 'por_moto']);
+
 /** Bolsa común en partes iguales entre los motoristas del día, o a quien atendió cada servicio. */
 export const RepartoMotoristas = z.enum(['partes_iguales', 'por_servicio']);
 
@@ -28,7 +34,9 @@ export const ParametrosVigentes = z.strictObject({
   'gasolina.precio_fijo_galon': MontoNoNegativo,
   'dron.porcentaje_empresa': Pct,
   'dron.recaudo_en_caja': z.boolean(),
-  'planillera.redondeo_hora': z.enum(['arriba', 'abajo']),
+  'planillera.redondeo_hora': RedondeoPlanillera,
+  /** RN-07. Opcional: falta en las jornadas abiertas antes del 30-dic-2026, que pagan por moto. */
+  'planillera.base': BasePlanillera.optional(),
   'planillera.valor_hora_adicional': MontoNoNegativo,
   'liquidacion.base_negativa': z.literal('cargo_dueno'),
   'caja.tolerancia': MontoNoNegativo,
@@ -95,7 +103,8 @@ export const ParametrosEstadoJornada = z.strictObject({
   'gasolina.precio_fijo_galon': MontoNoNegativo.optional(),
   'dron.porcentaje_empresa': Pct.optional(),
   'dron.recaudo_en_caja': z.boolean().optional(),
-  'planillera.redondeo_hora': z.enum(['arriba', 'abajo']).optional(),
+  'planillera.redondeo_hora': RedondeoPlanillera.optional(),
+  'planillera.base': BasePlanillera.optional(),
   'planillera.valor_hora_adicional': MontoNoNegativo.optional(),
   'liquidacion.base_negativa': z.literal('cargo_dueno').optional(),
   'caja.tolerancia': MontoNoNegativo.optional(),

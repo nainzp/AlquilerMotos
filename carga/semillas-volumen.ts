@@ -197,13 +197,15 @@ for (let desde = DIAS; desde > 0; desde -= LOTE_DIAS) {
            now()
       FROM (SELECT s.jornada_id, s.moto_id, count(*)::int AS servicios,
                    sum(s.minutos_contratados + s.minutos_exceso)::int AS minutos,
+                   (sum(sum(s.minutos_contratados + s.minutos_exceso))
+                      OVER (PARTITION BY s.jornada_id))::int AS minutos_dia,
                    sum(s.valor_total) AS venta
               FROM alquiler.servicio s JOIN vol_jornada j ON j.id = s.jornada_id
              GROUP BY s.jornada_id, s.moto_id) a
       CROSS JOIN LATERAL (SELECT round(a.venta * 0.2, 0) AS empresa,
-                                 CASE WHEN a.minutos <= 180 THEN 35000
-                                      WHEN a.minutos <= 240 THEN 50000
-                                      ELSE 50000 + ceil((a.minutos - 240) / 60.0) * 15000 END AS planillera) e
+                                 -- RN-07: por el total del día, repartido según los minutos de cada moto.
+                                 round((35000 + greatest(a.minutos_dia - 180, 0) / 60.0 * 15000)
+                                       * a.minutos / a.minutos_dia, 0) AS planillera) e
       CROSS JOIN LATERAL (SELECT a.venta - e.empresa - e.planillera - 15000 AS base) b
       CROSS JOIN LATERAL (SELECT e.empresa, e.planillera, b.base,
                                  greatest(round(b.base * 0.2, 0), 0) AS motorista,

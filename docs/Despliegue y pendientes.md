@@ -30,6 +30,8 @@ contratar.
 | C-18 | Reservas: si el que sigue no está listo, ¿pierde el turno o lo conserva? Hoy lo conserva, y quien atiende puede dar la salida a otro. | No |
 | C-19 | ¿El motorista que acompaña a un menor recibe algo adicional? Hoy no: solo queda anotado. | No |
 | C-20 | Horómetro: si el recorrido no coincide con los minutos cobrados, ¿qué diferencia se acepta y qué se hace? Hoy solo se muestra. | No |
+| C-21 | Exceso sin cobro: hoy lo deciden el jefe de playa y el administrador. ¿También la planillera o la secretaria? | No |
+| C-22 | Cambio de moto: el tiempo contratado sigue corriendo mientras se hace el cambio. ¿Se le repone al cliente el tiempo perdido por la falla? Hoy se puede ampliar o no cobrar el exceso. | No |
 
 ### Para el desarrollador
 

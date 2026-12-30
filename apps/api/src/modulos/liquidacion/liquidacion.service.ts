@@ -534,6 +534,7 @@ export class LiquidacionService {
         : [];
       respuesta.planillero = {
         por_moto: porMoto,
+        minutos: porMoto.reduce((t, m) => t + m.minutos, 0),
         total: aTexto(porMoto.reduce((t, m) => t.plus(m.pago), new Decimal(0))),
         pago: pago?.get('planillero') ?? null,
       };

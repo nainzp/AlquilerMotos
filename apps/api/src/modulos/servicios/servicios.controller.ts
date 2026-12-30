@@ -17,9 +17,11 @@ import type { Response } from 'express';
 import {
   AmpliacionServicio,
   AnulacionServicio,
+  CambioMotoServicio,
   CambioMotoristaServicio,
   ConsultaServicios,
   CorreccionHoras,
+  DecisionExceso,
   ListadoServicios,
   MarcaLlegada,
   MarcaSalida,
@@ -46,6 +48,7 @@ import { ValidacionZod } from '../../comun/validacion.pipe.js';
 import { origen } from '../auth/auth.controller.js';
 import { type ColumnaExcel, exportarListado } from '../reportes/exportar-listado.js';
 import { AnulacionService } from './anulacion.service.js';
+import { CambioMotoService } from './cambio-moto.service.js';
 import { armarServicio, exigirRango, ServiciosLectura } from './lectura.service.js';
 import { propiedadEnPlaya } from './reglas.js';
 import { ServiciosService } from './servicios.service.js';
@@ -76,6 +79,16 @@ const COLUMNAS: ColumnaExcel<ServicioRespuesta>[] = [
   { titulo: 'Llegada', valor: (s) => s.llegada_en, tipo: 'instante', ancho: 20 },
   { titulo: 'Min. reales', valor: (s) => s.minutos_reales, tipo: 'numero' },
   { titulo: 'Exceso (min)', valor: (s) => s.minutos_exceso, tipo: 'numero' },
+  { titulo: 'Exceso sin cobrar (min)', valor: (s) => s.minutos_exonerados, tipo: 'numero' },
+  { titulo: 'Por qué no se cobró', valor: (s) => s.exoneracion_motivo, ancho: 36 },
+  {
+    titulo: 'Cambio de moto',
+    valor: (s) =>
+      s.cambios_moto
+        .map((c) => `${c.anterior.nombre} → ${c.nueva.nombre} (${c.motivo})`)
+        .join('; '),
+    ancho: 36,
+  },
   { titulo: 'Valor total', valor: (s) => s.valor_total, tipo: 'monto' },
   { titulo: 'Dron', valor: (s) => s.dron?.valor, tipo: 'monto' },
   { titulo: 'Pagado', valor: (s) => s.pagado, tipo: 'monto' },
@@ -90,6 +103,7 @@ export class ServiciosController {
     private readonly servicios: ServiciosService,
     private readonly tiempo: TiempoService,
     private readonly anulacion: AnulacionService,
+    private readonly cambioMoto: CambioMotoService,
     private readonly lectura: ServiciosLectura,
     private readonly unidad: UnidadDeTrabajo,
   ) {}
@@ -204,6 +218,34 @@ export class ServiciosController {
     @Req() req: PeticionConSesion,
   ) {
     return this.tiempo.corregir(yo(req), id, c);
+  }
+
+  /**
+   * Cambiar la moto en el agua (RF-072): quien marca salidas y llegadas, y el administrador, que en M09 solo
+   * tiene A. El servicio niega a los demás.
+   */
+  @Post(':id/cambio-moto')
+  @HttpCode(200)
+  @Permiso('M09', 'L')
+  @Respuesta(ServicioRespuesta)
+  cambiarMoto(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(CambioMotoServicio)) c: CambioMotoServicio,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.cambioMoto.cambiar(yo(req), id, c, req.header('x-dispositivo-id') ?? null);
+  }
+
+  /** No cobrar el exceso, o volver a cobrarlo (RF-073): JP y ADM, como la corrección de horas. */
+  @Patch(':id/exceso')
+  @Permiso('M09', 'A')
+  @Respuesta(ServicioRespuesta)
+  decidirExceso(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(DecisionExceso)) d: DecisionExceso,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.tiempo.decidirExceso(yo(req), id, d);
   }
 
   /** Definir o corregir quién atendió el alquiler: JP y ADM, como la corrección de horas. */

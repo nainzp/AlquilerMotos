@@ -1,32 +1,41 @@
 // T055 · Hoja inferior de la playa (SRS 7.3): formulario a pantalla completa en móvil, botones de 48 px y
 // confirmación con resumen. En pantallas medianas se muestra como panel centrado.
-import { type ReactNode, useEffect, useId } from 'react';
+import { type ReactNode, useId } from 'react';
+import { useCierreProtegido } from './cierre.js';
 import { Icono } from './Icono.js';
 
 export function HojaInferior({
   abierta,
   titulo,
   alCerrar,
+  conCambios = false,
+  formulario,
   children,
   pie,
 }: {
   abierta: boolean;
   titulo: string;
   alCerrar: () => void;
+  /** Hay cambios que no pasan por un campo (una firma, un botón): se pregunta antes de cerrar. */
+  conCambios?: boolean;
+  /** Cuando cambia, lo anterior ya se guardó: se vuelve a cerrar sin preguntar. */
+  formulario?: string;
   children: ReactNode;
   pie?: ReactNode;
 }) {
   const idTitulo = useId();
-  useEffect(() => {
-    if (!abierta) return;
-    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && alCerrar();
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
-  }, [abierta, alCerrar]);
+  const cierre = useCierreProtegido<HTMLElement>({
+    activo: abierta,
+    alCerrar,
+    conCambios,
+    formulario,
+  });
   if (!abierta) return null;
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
       <section
+        ref={cierre.raiz}
+        onChangeCapture={cierre.alCambiar}
         role="dialog"
         aria-modal="true"
         aria-labelledby={idTitulo}
@@ -38,7 +47,7 @@ export function HojaInferior({
           </h2>
           <button
             type="button"
-            onClick={alCerrar}
+            onClick={cierre.intentar}
             aria-label="Cerrar"
             className="flex min-h-tactil min-w-[48px] items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
           >
@@ -52,6 +61,7 @@ export function HojaInferior({
           </footer>
         ) : null}
       </section>
+      {cierre.modal}
     </div>
   );
 }

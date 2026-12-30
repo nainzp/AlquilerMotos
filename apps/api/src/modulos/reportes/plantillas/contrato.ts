@@ -78,6 +78,9 @@ export function plantillaContrato(d: DatosContratoPdf): string {
       'Moto',
       `${esc(c.moto ?? 'Se asigna al salir')}${c.moto_al_firmar ? ` (firmado con ${esc(c.moto_al_firmar)})` : ''}`,
     ],
+    ...(c.cambios_moto.length > 0
+      ? ([['Cambio de moto', c.cambios_moto.map(esc).join('<br>')]] as [string, string][])
+      : []),
     ...(c.motorista ? ([['Motorista', esc(c.motorista)]] as [string, string][]) : []),
     ...(c.con_menor
       ? ([['Menor acompañado por', esc(c.motorista_menor ?? 'Por definir')]] as [string, string][])
@@ -92,6 +95,9 @@ export function plantillaContrato(d: DatosContratoPdf): string {
       : []),
     ...(c.minutos_exceso > 0
       ? ([['Exceso al regresar', `+${c.minutos_exceso} min`]] as [string, string][])
+      : []),
+    ...(c.minutos_exonerados > 0
+      ? ([['Exceso sin cobro', `${c.minutos_exonerados} min`]] as [string, string][])
       : []),
     [
       'Tiempo total',

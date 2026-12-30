@@ -12,6 +12,7 @@ import {
 } from '@malibu/contratos';
 import { api } from '../../comun/api/cliente.js';
 import { Boton } from '../../comun/componentes/Boton.js';
+import { useCierreProtegido, useFondo } from '../../comun/componentes/cierre.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { useToast } from '../../comun/componentes/Toast.js';
@@ -26,8 +27,24 @@ import { AmpliarTiempo } from '../../playa/componentes/AmpliarTiempo.js';
 import { EditarAcompanantes } from '../../playa/componentes/EditarAcompanantes.js';
 import { RetirarDeLaFila, retirable } from '../../playa/componentes/RetirarDeLaFila.js';
 import { nombreServicio, totalDe } from '../../playa/fila.js';
-import { AvisoRecargo } from '../../playa/componentes/AvisoRecargo.js';
-import { fechaNegocio, montoDigitado, recargoDePago } from '../../playa/logica.js';
+import { CambiarMoto } from '../../playa/componentes/CambiarMoto.js';
+import { CamposCobro } from '../../playa/componentes/CamposCobro.js';
+import {
+  decisionExceso,
+  ExcesoSinCobro,
+  NotasServicio,
+  TEXTO_DECISION,
+} from '../../playa/componentes/ExcesoSinCobro.js';
+import {
+  CobroParcial,
+  cuadrar,
+  cuerpoPago,
+  enviarLineas,
+  fechaNegocio,
+  type LineaCobro,
+  lineaCobro,
+  problemasCobro,
+} from '../../playa/logica.js';
 
 export const TEXTO_ESTADO: Record<ServicioRespuesta['estado'], string> = {
   vendido: 'Vendido',
@@ -47,6 +64,7 @@ const HITO: Record<
   pago_anulado: { texto: 'Pago anulado', icono: 'money_off' },
   salida: { texto: 'Salida', icono: 'directions_boat' },
   llegada: { texto: 'Llegada', icono: 'anchor' },
+  cambio_moto: { texto: 'Cambio de moto', icono: 'swap_horiz' },
   anulacion: { texto: 'Anulación', icono: 'block' },
 };
 
@@ -186,81 +204,54 @@ function FormularioCobro({
 }) {
   const toast = useToast();
   const consultas = useQueryClient();
-  const [id] = useState(() => crypto.randomUUID());
-  const [medioId, setMedioId] = useState(medios[0]?.id ?? 0);
-  const [valor, setValor] = useState(String(Math.round(Number(servicio.saldo))));
-  const [referencia, setReferencia] = useState('');
+  // El identificador de cada pago se conserva entre reintentos: el servidor no lo repite.
+  const [lineas, setLineas] = useState<LineaCobro[]>([]);
+  const primero = medios[0]?.id;
   useEffect(() => {
-    if (medioId === 0 && medios[0]) setMedioId(medios[0].id);
-  }, [medioId, medios]);
-  const medio = medios.find((m) => m.id === medioId);
-  const conRecargo = recargoDePago(valor, medio);
+    if (primero !== undefined)
+      setLineas((ls) => (ls.length > 0 ? ls : cuadrar(servicio.saldo, [lineaCobro(primero)])));
+  }, [primero, servicio.saldo]);
+  const problemas = problemasCobro(servicio.saldo, lineas, medios);
+  const invalidar = () => {
+    void consultas.invalidateQueries({ queryKey: ['servicios'] });
+    void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+  };
   const cobrar = useMutation({
     mutationFn: () =>
-      api.post(
-        '/pagos',
-        {
-          id,
-          servicio_id: servicio.id,
-          concepto:
-            servicio.estado === 'finalizado' && servicio.minutos_exceso > 0 ? 'exceso' : 'plan',
-          medio_pago_id: medioId,
-          valor: montoDigitado(valor),
-          referencia: medio?.requiere_referencia ? referencia.trim() : null,
-        },
-        { esquema: ResultadoPago },
+      enviarLineas(lineas, medios, (l, medio) =>
+        api.post('/pagos', cuerpoPago(servicio, l, medio), { esquema: ResultadoPago }),
       ),
-    onSuccess: () => {
-      toast('exito', 'Pago registrado');
-      void consultas.invalidateQueries({ queryKey: ['servicios'] });
-      void consultas.invalidateQueries({ queryKey: CLAVE_JORNADA });
+    onSuccess: (hechas) => {
+      toast('exito', hechas.length > 1 ? 'Pagos registrados' : 'Pago registrado');
+      invalidar();
       alTerminar();
     },
-    onError: (e) => toast('error', e instanceof Error ? e.message : 'No se pudo registrar el pago'),
+    onError: (e) => {
+      invalidar();
+      if (e instanceof CobroParcial) {
+        const quedan = lineas.filter((l) => !e.registradas.includes(l.clave));
+        setLineas(quedan.map((l) => ({ ...l, manual: quedan.length > 1 })));
+      }
+      toast('error', e.message);
+    },
   });
   return (
-    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-      <div className="grid grid-cols-2 gap-2">
-        <select
-          aria-label="Medio de pago"
-          className="rounded-lg border-campo text-sm"
-          value={medioId}
-          onChange={(e) => setMedioId(Number(e.target.value))}
-        >
-          {medios.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.nombre}
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label="Valor"
-          inputMode="numeric"
-          className="cifra rounded-lg border-campo text-sm"
-          value={valor}
-          onChange={(e) => setValor(e.target.value.replace(/[^\d]/g, ''))}
-        />
-      </div>
-      {conRecargo ? <AvisoRecargo medio={medio!} {...conRecargo} /> : null}
-      {medio?.requiere_referencia ? (
-        <input
-          aria-label="Referencia"
-          placeholder="Referencia"
-          maxLength={60}
-          className="w-full rounded-lg border-campo text-sm"
-          value={referencia}
-          onChange={(e) => setReferencia(e.target.value)}
-        />
-      ) : null}
+    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+      <CamposCobro
+        saldo={servicio.saldo}
+        lineas={lineas}
+        medios={medios}
+        ocupado={cobrar.isPending || cobrar.isSuccess}
+        alCambiar={setLineas}
+      />
+      {problemas[0] ? <p className="text-sm text-amber-700">{problemas[0]}</p> : null}
       <div className="flex justify-end gap-2">
         <Boton variante="secundario" onClick={alTerminar}>
           Cancelar
         </Boton>
         <Boton
           cargando={cobrar.isPending}
-          disabled={
-            !montoDigitado(valor) || (medio?.requiere_referencia && referencia.trim().length < 4)
-          }
+          disabled={lineas.length === 0 || problemas.length > 0}
           onClick={() => cobrar.mutate()}
         >
           Registrar pago
@@ -375,7 +366,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
   const consultas = useQueryClient();
   const { data: estado } = useJornada();
   const [accion, setAccion] = useState<
-    'cobrar' | 'plan' | 'horas' | 'ampliar' | 'acompanantes' | 'retirar' | null
+    'cobrar' | 'plan' | 'horas' | 'ampliar' | 'acompanantes' | 'retirar' | 'moto' | 'exceso' | null
   >(null);
   const [anulando, setAnulando] = useState<Anulando | null>(null);
   const [errorAnulacion, setErrorAnulacion] = useState<string | null>(null);
@@ -383,11 +374,15 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
     queryKey: ['servicios', 'detalle', id],
     queryFn: () => api.get(`/servicios/${id}`, { esquema: ServicioDetalle }),
   });
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && !anulando && alCerrar();
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
-  }, [alCerrar, anulando]);
+  const cierre = useCierreProtegido<HTMLElement>({
+    activo: true,
+    alCerrar,
+    formulario: accion ?? '',
+  });
+  // Consultando se cierra con un clic afuera; con un formulario abierto, no.
+  const fondo = useFondo(() => {
+    if (accion === null && !anulando) alCerrar();
+  });
 
   const anular = useMutation({
     mutationFn: ({
@@ -420,15 +415,17 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
   const s = consulta.data;
   const abierto = s && !['anulado', 'liquidado'].includes(s.estado);
   const conSaldo = s && Number(s.saldo) > 0;
+  const decision = s ? decisionExceso(s) : null;
   const medios = estado?.medios_pago ?? [];
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onClick={alCerrar}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" {...fondo}>
       <aside
+        ref={cierre.raiz}
+        onChangeCapture={cierre.alCambiar}
         role="dialog"
         aria-modal="true"
         aria-label="Detalle del servicio"
-        onClick={(e) => e.stopPropagation()}
         className="flex h-full w-full max-w-lg flex-col bg-white shadow-xl"
       >
         <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
@@ -447,7 +444,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
           <button
             type="button"
             aria-label="Cerrar"
-            onClick={alCerrar}
+            onClick={cierre.intentar}
             className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
           >
             <Icono nombre="close" />
@@ -476,7 +473,12 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                 ['Llegada', s.llegada_en ? formatearHora(s.llegada_en) : '—'],
                 ['Contratados', `${s.minutos_contratados} min`],
                 ['Tiempo de uso', s.minutos_reales !== null ? `${s.minutos_reales} min` : '—'],
-                ['Exceso', `${s.minutos_exceso} min`],
+                [
+                  'Exceso',
+                  s.exceso_exonerado
+                    ? `${s.minutos_exonerados} min sin cobro`
+                    : `${s.minutos_exceso} min`,
+                ],
                 ...(s.dron
                   ? [
                       ['Alquiler', formatearMonto(s.valor_total)],
@@ -493,6 +495,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                 </div>
               ))}
             </dl>
+            <NotasServicio servicio={s} />
             <QuienAtiende servicio={s} />
             {s.vendedor || s.cliente_nombre ? (
               <p className="text-sm text-slate-600">
@@ -524,6 +527,22 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                     onClick={() => setAccion('ampliar')}
                   >
                     Ampliar tiempo
+                  </Boton>
+                ) : null}
+                {s.estado === 'en_agua' &&
+                estado?.jornada.id === s.jornada_id &&
+                (tienePermiso('M09', 'C') || tienePermiso('M09', 'A')) ? (
+                  <Boton variante="secundario" icono="swap_horiz" onClick={() => setAccion('moto')}>
+                    Cambiar la moto
+                  </Boton>
+                ) : null}
+                {decision && tienePermiso('M09', 'A') ? (
+                  <Boton
+                    variante="secundario"
+                    icono={decision === 'descartar' ? 'money_off' : 'payments'}
+                    onClick={() => setAccion('exceso')}
+                  >
+                    {TEXTO_DECISION[decision]}
                   </Boton>
                 ) : null}
                 {s.contrato_numero !== null &&
@@ -581,6 +600,12 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                 snapshot={estado.snapshot}
                 alCerrar={() => setAccion(null)}
               />
+            ) : null}
+            {accion === 'moto' && s.estado === 'en_agua' ? (
+              <CambiarMoto servicio={s} alCerrar={() => setAccion(null)} />
+            ) : null}
+            {accion === 'exceso' ? (
+              <ExcesoSinCobro servicio={s} alCerrar={() => setAccion(null)} />
             ) : null}
             {accion === 'acompanantes' ? (
               <EditarAcompanantes servicio={s} alCerrar={() => setAccion(null)} />
@@ -700,7 +725,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
         )}
       </aside>
       {anulando && s ? (
-        <div onClick={(e) => e.stopPropagation()}>
+        <div>
           <ModalAnulacion
             titulo={anulando.tipo === 'pago' ? 'Anular pago' : 'Anular servicio'}
             resumen={
@@ -716,6 +741,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
           />
         </div>
       ) : null}
+      {cierre.modal}
     </div>
   );
 }

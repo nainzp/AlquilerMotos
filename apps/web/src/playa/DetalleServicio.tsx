@@ -17,6 +17,13 @@ import { useSesion } from '../comun/sesion/ContextoSesion.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { ContratoServicio } from '../comun/contrato/ContratoServicio.js';
 import { AmpliarTiempo } from './componentes/AmpliarTiempo.js';
+import { CambiarMoto } from './componentes/CambiarMoto.js';
+import {
+  decisionExceso,
+  ExcesoSinCobro,
+  NotasServicio,
+  TEXTO_DECISION,
+} from './componentes/ExcesoSinCobro.js';
 import { ModalMarca } from './componentes/ModalMarca.js';
 import { EditarAcompanantes } from './componentes/EditarAcompanantes.js';
 import { QuienAtiende } from './componentes/QuienAtiende.js';
@@ -158,6 +165,8 @@ export default function DetalleServicio() {
   const [ampliando, setAmpliando] = useState(false);
   const [acompanantes, setAcompanantes] = useState(false);
   const [retirando, setRetirando] = useState(false);
+  const [cambiando, setCambiando] = useState(false);
+  const [decidiendo, setDecidiendo] = useState(false);
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const crono = useCronometro(
     s?.estado === 'en_agua' ? s.salida_en : null,
@@ -173,6 +182,8 @@ export default function DetalleServicio() {
 
   const ampliable =
     tienePermiso('M07', 'C') && fecha && ['vendido', 'pagado', 'en_agua'].includes(s.estado);
+
+  const decision = fecha ? decisionExceso(s) : null;
 
   return (
     <div className="space-y-4 pb-8">
@@ -220,7 +231,11 @@ export default function DetalleServicio() {
         />
         <Dato
           rotulo="Exceso"
-          valor={`${s.minutos_exceso} min · ${formatearMonto(s.valor_exceso)}`}
+          valor={
+            s.exceso_exonerado
+              ? `${s.minutos_exonerados} min sin cobro`
+              : `${s.minutos_exceso} min · ${formatearMonto(s.valor_exceso)}`
+          }
         />
         {s.dron ? (
           <>
@@ -232,6 +247,7 @@ export default function DetalleServicio() {
         <Dato rotulo="Pagado" valor={formatearMonto(s.pagado)} />
         <Dato rotulo="Saldo" valor={formatearMonto(s.saldo)} />
       </dl>
+      <NotasServicio servicio={s} />
       <QuienAtiende servicio={s} pendiente={pendiente} />
       {s.salida_origen === 'revision' || s.llegada_origen === 'revision' ? (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
@@ -278,6 +294,26 @@ export default function DetalleServicio() {
           >
             {TEXTO_ACCION[accion]}
           </Boton>
+        ) : null}
+        {/* Hasta que se registra la llegada. */}
+        {s.estado === 'en_agua' && fecha && tienePermiso('M09', 'C') ? (
+          <Boton tactil variante="secundario" icono="swap_horiz" onClick={() => setCambiando(true)}>
+            Cambiar la moto
+          </Boton>
+        ) : null}
+        {decision && tienePermiso('M09', 'A') ? (
+          <>
+            <Boton
+              tactil
+              variante="secundario"
+              icono={decision === 'descartar' ? 'money_off' : 'payments'}
+              disabled={!enLinea || pendiente}
+              onClick={() => setDecidiendo(true)}
+            >
+              {TEXTO_DECISION[decision]}
+            </Boton>
+            <SoloConSenal accion={TEXTO_DECISION[decision]} />
+          </>
         ) : null}
         {ampliable ? (
           <Boton tactil variante="secundario" icono="more_time" onClick={() => setAmpliando(true)}>
@@ -358,6 +394,12 @@ export default function DetalleServicio() {
       ) : null}
       {corrigiendo && fecha ? (
         <CorregirHoras servicio={s} fecha={fecha} alCerrar={() => setCorrigiendo(false)} />
+      ) : null}
+      {cambiando && s.estado === 'en_agua' ? (
+        <CambiarMoto servicio={s} alCerrar={() => setCambiando(false)} />
+      ) : null}
+      {decidiendo && decision ? (
+        <ExcesoSinCobro servicio={s} alCerrar={() => setDecidiendo(false)} />
       ) : null}
       <ModalMarca marcas={marcas} />
     </div>

@@ -13,6 +13,7 @@ export const TipoOperacion = z.enum([
   'pago.crear',
   'servicio.salida',
   'servicio.llegada',
+  'servicio.cambiar_moto',
   'tanqueo.crear',
   'gasto.crear',
   'novedad.crear',

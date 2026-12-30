@@ -442,8 +442,13 @@ function FirmarDia({
 function DiaPlanillera({ p }: { p: MiDiaPlanillero }) {
   return (
     <>
-      <Cifra rotulo="Total del día" valor={p.total} destacado />
-      <Seccion titulo="Pago por moto">
+      <Cifra
+        rotulo="Total del día"
+        valor={p.total}
+        destacado
+        detalle={`${p.minutos} min cobrados entre todas las motos`}
+      />
+      <Seccion titulo="Lo que aporta cada moto">
         {p.por_moto.length === 0 ? (
           <p className="text-sm text-slate-500">Aún no hay minutos cobrados hoy.</p>
         ) : (

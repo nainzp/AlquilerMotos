@@ -215,7 +215,14 @@ export function HorometrosDelDia({ estado }: { estado: EstadoJornadaActual }) {
       </Boton>
       <SoloConSenal accion="Anotar el horómetro" />
       {abierto ? (
-        <HojaInferior abierta titulo="Horómetros de hoy" alCerrar={() => setAbierto(false)}>
+        <HojaInferior
+          abierta
+          titulo="Horómetros de hoy"
+          alCerrar={() => setAbierto(false)}
+          formulario={estado.motos
+            .map((m) => `${m.horometro?.inicial ?? ''}/${m.horometro?.final ?? ''}`)
+            .join()}
+        >
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
               Al terminar el día se anota el horómetro de cada moto con su foto.

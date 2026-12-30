@@ -44,6 +44,17 @@ export const ServicioEntrada = z.strictObject({
 export type ServicioEntrada = z.input<typeof ServicioEntrada>;
 export type ServicioEntradaValida = z.output<typeof ServicioEntrada>;
 
+/** Cambio de moto con el servicio en el agua (RF-072), en el orden en que se hicieron. */
+export const CambioMoto = z.object({
+  id: Uuid,
+  anterior: Breve,
+  nueva: Breve,
+  motivo: z.string(),
+  nota: z.string().nullable(),
+  en: Instante,
+});
+export type CambioMoto = z.infer<typeof CambioMoto>;
+
 export const DronServicio = z.object({ registro_id: Uuid, valor: Monto, pagado: Monto });
 export type DronServicio = z.infer<typeof DronServicio>;
 
@@ -84,7 +95,14 @@ export const ServicioRespuesta = z.object({
   salida_origen: OrigenHora.nullable(),
   llegada_origen: OrigenHora.nullable(),
   minutos_reales: z.number().int().nullable(),
+  /** Solo los que se cobran. */
   minutos_exceso: z.number().int(),
+  /** Exceso que se decidió no cobrar (RF-073) y por qué. */
+  exceso_exonerado: z.boolean().default(false),
+  minutos_exonerados: z.number().int().default(0),
+  exoneracion_motivo: z.string().nullable().default(null),
+  /** Motos que tuvo antes de la actual; vacío si no hubo cambios. */
+  cambios_moto: z.array(CambioMoto).default([]),
   con_novedad: z.boolean(),
   anulado_motivo: z.string().nullable(),
   /** Número del contrato firmado; `null` si la venta no tiene. */
@@ -94,7 +112,7 @@ export const ServicioRespuesta = z.object({
 export type ServicioRespuesta = z.infer<typeof ServicioRespuesta>;
 
 export const HitoServicio = z.object({
-  tipo: z.enum(['venta', 'pago', 'pago_anulado', 'salida', 'llegada', 'anulacion']),
+  tipo: z.enum(['venta', 'pago', 'pago_anulado', 'salida', 'cambio_moto', 'llegada', 'anulacion']),
   en: Instante,
   detalle: z.string().nullable(),
 });
@@ -207,6 +225,34 @@ export const CorreccionHoras = z
     path: ['salida_en'],
   });
 export type CorreccionHoras = z.infer<typeof CorreccionHoras>;
+
+/** RF-072: entre la salida y la llegada. El identificador lo genera el dispositivo; repetir no duplica. */
+export const CambioMotoServicio = z
+  .strictObject({
+    id: Uuid,
+    version: z.number().int(),
+    /** Moto disponible con la que sigue el cliente. */
+    moto_id: Uuid,
+    motivo_id: z.number().int().positive(),
+    nota: z.string().trim().max(300, 'La nota admite hasta 300 caracteres').nullable().optional(),
+    /** ¿La moto que vuelve queda en mantenimiento? Si falta, lo que diga el motivo. */
+    a_mantenimiento: z.boolean().optional(),
+    cambiado_en: Instante.optional(),
+    hora_origen: OrigenDeclarado.default('servidor'),
+  })
+  .refine((m) => m.hora_origen === 'servidor' || !!m.cambiado_en, {
+    message: 'La hora del dispositivo es obligatoria',
+    path: ['cambiado_en'],
+  });
+export type CambioMotoServicio = z.input<typeof CambioMotoServicio>;
+
+/** RF-073: no cobrar el exceso al regresar, o volver a cobrarlo. Siempre con el porqué. */
+export const DecisionExceso = z.strictObject({
+  version: z.number().int(),
+  cobrar: z.boolean(),
+  motivo: Motivo,
+});
+export type DecisionExceso = z.infer<typeof DecisionExceso>;
 
 /** Usuario y contraseña de un administrador activo, digitados en el mismo dispositivo (RF-014). */
 export const AutorizacionAdministrador = z.strictObject({

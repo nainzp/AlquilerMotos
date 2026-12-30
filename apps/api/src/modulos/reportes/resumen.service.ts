@@ -172,6 +172,9 @@ export class ResumenService {
         { titulo: 'En el agua (min)', tipo: 'numero', sumar: true },
         { titulo: 'Contratados', tipo: 'numero', sumar: true },
         { titulo: 'Exceso', tipo: 'numero', sumar: true },
+        { titulo: 'Exceso sin cobrar', tipo: 'numero', sumar: true },
+        { titulo: 'Por qué no se cobró', ancho: 36 },
+        { titulo: 'Cambio de moto', ancho: 36 },
         { titulo: 'Valor plan', tipo: 'monto', sumar: true },
         { titulo: 'Adicional', tipo: 'monto', sumar: true },
         { titulo: 'Valor exceso', tipo: 'monto', sumar: true },
@@ -190,6 +193,11 @@ export class ResumenService {
         s.minutos_reales,
         s.minutos_contratados,
         s.minutos_exceso,
+        s.minutos_exonerados,
+        s.exoneracion_motivo ?? '',
+        s.cambios_moto
+          .map((c) => `${c.anterior.nombre} → ${c.nueva.nombre} (${c.motivo})`)
+          .join('; '),
         s.valor_plan,
         s.valor_adicional,
         s.valor_exceso,

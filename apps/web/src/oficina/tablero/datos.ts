@@ -91,6 +91,7 @@ export const ICONO_MOVIMIENTO: Record<MovimientoTablero['tipo'], string> = {
   pago: 'payments',
   salida: 'directions_boat',
   llegada: 'anchor',
+  cambio_moto: 'swap_horiz',
   anulacion: 'block',
   tanqueo: 'local_gas_station',
   gasto: 'receipt_long',

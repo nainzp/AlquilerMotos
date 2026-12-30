@@ -2,12 +2,14 @@
 // campo de motivo cuando aplica (mínimo 10 caracteres) y Cancelar / Confirmar.
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Boton, type VarianteBoton } from './Boton.js';
+import { useEscape } from './cierre.js';
 
 export interface PropsModalConfirmacion {
   abierto: boolean;
   titulo: string;
   resumen: string;
   textoConfirmar?: string;
+  textoCancelar?: string;
   variante?: VarianteBoton;
   pedirMotivo?: boolean;
   /** Mínimo de caracteres del motivo (por defecto 10; las anulaciones de RN-18 piden 15). */
@@ -30,6 +32,7 @@ export function ModalConfirmacion({
   titulo,
   resumen,
   textoConfirmar = 'Confirmar',
+  textoCancelar = 'Cancelar',
   variante = 'primario',
   pedirMotivo,
   motivoMinimo = MOTIVO_MINIMO,
@@ -43,16 +46,12 @@ export function ModalConfirmacion({
   const [motivo, setMotivo] = useState('');
   const idTitulo = useId();
   const dialogo = useRef<HTMLDivElement>(null);
-  const alCancelarRef = useRef(alCancelar);
-  alCancelarRef.current = alCancelar;
+  useEscape(dialogo, abierto, alCancelar);
 
   useEffect(() => {
     if (!abierto) return;
     setMotivo('');
     dialogo.current?.focus();
-    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && alCancelarRef.current();
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
   }, [abierto]);
 
   if (!abierto) return null;
@@ -86,7 +85,7 @@ export function ModalConfirmacion({
         ) : null}
         <div className="mt-6 flex justify-end gap-2">
           <Boton variante="secundario" onClick={alCancelar}>
-            Cancelar
+            {textoCancelar}
           </Boton>
           <Boton
             variante={variante}

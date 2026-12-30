@@ -120,3 +120,32 @@ export function recargoDe(e: { valor: EntradaDecimal; pct: EntradaDecimal }): {
   const recargo = porcentaje(valor, aPct(e.pct, 'pct'));
   return { recargo: aTexto(recargo), total: aTexto(valor.plus(recargo)) };
 }
+
+/**
+ * Tiempo de cada moto en un servicio (RF-072). Si la moto se cambió en el agua, cada una responde por su tramo:
+ * los anteriores se cuentan por minutos completos y la última se queda con el resto, así que las partes suman
+ * ⌈fin − salida⌉, los minutos reales del servicio. Una moto que sale, se cambia y vuelve suma sus dos tramos.
+ */
+export function minutosPorMoto(e: {
+  salidaEn: string;
+  /** La llegada, o la hora actual si sigue en el agua. */
+  finEn: string;
+  /** Moto que tiene al final. */
+  motoId: string;
+  /** En orden: la moto que se dejó y cuándo. */
+  cambios: readonly { anteriorId: string; en: string }[];
+}): { motoId: string; minutos: number }[] {
+  const salida = instante(e.salidaEn, 'salidaEn');
+  const total = Math.max(0, Math.ceil((instante(e.finEn, 'finEn') - salida) / 60_000));
+  const partes = new Map<string, number>();
+  const cargar = (id: string, minutos: number) => partes.set(id, (partes.get(id) ?? 0) + minutos);
+  let contados = 0;
+  e.cambios.forEach((c, i) => {
+    const hasta = Math.floor((instante(c.en, `cambios[${i}].en`) - salida) / 60_000);
+    const acumulado = Math.min(total, Math.max(contados, hasta));
+    cargar(c.anteriorId, acumulado - contados);
+    contados = acumulado;
+  });
+  cargar(e.motoId, total - contados);
+  return [...partes].map(([motoId, minutos]) => ({ motoId, minutos }));
+}

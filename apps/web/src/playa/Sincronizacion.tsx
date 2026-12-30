@@ -210,7 +210,9 @@ function ConProblema({ op, todas, estado }: PropsOperacion) {
       <p className="text-sm text-rose-700">{op.mensaje ?? 'El servidor no pudo aplicarla.'}</p>
       {eligiendo ? (
         <div className="space-y-2" role="group" aria-label="Otra moto">
-          <p className="text-sm text-slate-700">¿En cuál moto salió?</p>
+          <p className="text-sm text-slate-700">
+            {op.tipo === 'servicio.cambiar_moto' ? '¿A cuál moto cambió?' : '¿En cuál moto salió?'}
+          </p>
           {libres.length === 0 ? (
             <p className="text-sm text-slate-500">No hay otra moto disponible ahora.</p>
           ) : (

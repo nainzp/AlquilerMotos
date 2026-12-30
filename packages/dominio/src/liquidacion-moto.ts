@@ -13,7 +13,7 @@ import {
 } from './decimal.js';
 import { EntradaInvalida, entero } from './errores.js';
 import { huella } from './hash.js';
-import { pagoPlanillera, type TramoPlanillera } from './planillera.js';
+import { pagoPlanillera, type RedondeoHora, type TramoPlanillera } from './planillera.js';
 import {
   repartirMotoristas,
   type ParteMotorista,
@@ -42,7 +42,7 @@ export interface ParametrosMoto {
   baseNegativa: 'cargo_dueno';
   tramos: readonly TramoPlanillera[];
   valorHoraAdicional: EntradaDecimal;
-  redondeoHora: 'arriba' | 'abajo';
+  redondeoHora: RedondeoHora;
 }
 
 export interface EntradaMotoLiquidacion {
@@ -54,6 +54,8 @@ export interface EntradaMotoLiquidacion {
   otrosPlaya: EntradaDecimal;
   /** Σ gastos no anulados de la moto de tipo «almuerzo». */
   almuerzo: EntradaDecimal;
+  /** Parte de la moto en el pago de la planillera del día. Sin ella, se calcula con los minutos de la moto. */
+  planillera?: EntradaDecimal;
   /** La comisión va a la bolsa del día: la moto no la reparte entre quienes la atendieron. */
   comisionEnBolsa?: boolean;
   params: ParametrosMoto;
@@ -167,14 +169,17 @@ export function liquidarMoto(e: EntradaMotoLiquidacion): SalidaMoto {
   const gasolina = R(galones.times(aMonto(e.params.precioFijoGalon, 'precioFijoGalon')));
   const otrosPlaya = aMonto(e.otrosPlaya, 'otrosPlaya');
   const almuerzo = aMonto(e.almuerzo, 'almuerzo');
-  const planillera = pagoPlanillera({
-    minutosFacturados,
-    tramos: e.params.tramos,
-    params: {
-      valorHoraAdicional: e.params.valorHoraAdicional,
-      redondeoHora: e.params.redondeoHora,
-    },
-  });
+  const planillera =
+    e.planillera !== undefined
+      ? aTexto(aMonto(e.planillera, 'planillera'))
+      : pagoPlanillera({
+          minutosFacturados,
+          tramos: e.params.tramos,
+          params: {
+            valorHoraAdicional: e.params.valorHoraAdicional,
+            redondeoHora: e.params.redondeoHora,
+          },
+        });
   const pctEmpresa = aPct(e.params.pctEmpresa, 'pctEmpresa');
 
   const reparto = repartirLiquidacion({

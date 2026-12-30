@@ -66,16 +66,15 @@ describe('snapshot vigente', () => {
       'tarifa.repite_bloque_60': true,
       'motorista.retiene_ahorro': true,
       'exceso.redondeo': 'arriba',
+      'planillera.base': 'jornada',
+      'planillera.redondeo_hora': 'proporcional',
       'alerta.minutos_previos': 3,
     });
     expect(snapshot.planes.map((p) => [p.minutos, p.valor])).toEqual([
       [15, '120000.00'],
       [60, '400000.00'],
     ]);
-    expect(snapshot.tramos_planillera).toEqual([
-      { desde: 1, hasta: 180, valor: '35000.00' },
-      { desde: 181, hasta: 240, valor: '50000.00' },
-    ]);
+    expect(snapshot.tramos_planillera).toEqual([{ desde: 1, hasta: 180, valor: '35000.00' }]);
     expect(snapshot.porcentaje_empresa_por_moto[m[0]!.id]).toBe('25.00');
     expect(snapshot.porcentaje_empresa_por_moto[m[1]!.id]).toBe('20');
   });

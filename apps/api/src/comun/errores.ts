@@ -82,6 +82,7 @@ const POR_RESTRICCION_UNICA: Record<string, [string, string]> = {
   medio_pago_nombre_key: ['NOMBRE_DUPLICADO', 'Ya existe un medio de pago con ese nombre'],
   tipo_gasto_codigo_key: ['CODIGO_DUPLICADO', 'Ya existe un tipo de gasto con ese código'],
   tipo_novedad_codigo_key: ['CODIGO_DUPLICADO', 'Ya existe un tipo de novedad con ese código'],
+  motivo_cambio_moto_codigo_key: ['CODIGO_DUPLICADO', 'Ya existe un motivo con ese código'],
 };
 
 const POR_ESTADO_HTTP: Record<number, string> = {

@@ -1,7 +1,7 @@
 // Fila de espera: los alquileres con contrato que todavía no tienen moto, en orden de llegada. La moto se elige
 // al marcar la salida; cuando una queda libre, sigue el primero (probado en apps/web/test/fila.test.ts).
 import type { EstadoJornadaActual, MotoJornada, ServicioRespuesta } from '@malibu/contratos';
-import { Decimal } from '@malibu/dominio';
+import { Decimal, minutosPorMoto } from '@malibu/dominio';
 
 const MIN = 60_000;
 
@@ -70,12 +70,32 @@ export function usoPorMoto(servicios: readonly ServicioRespuesta[], ahoraMs: num
   const usos = new Map<string, UsoDeMoto>();
   for (const s of servicios) {
     if (!s.moto || !s.salida_en || s.estado === 'anulado') continue;
-    const u = usos.get(s.moto.id) ?? { ...s.moto, salidas: 0, minutos: 0, enAgua: false };
-    u.salidas += 1;
-    u.minutos +=
-      s.minutos_reales ?? Math.max(0, Math.ceil((ahoraMs - Date.parse(s.salida_en)) / MIN));
-    u.enAgua ||= s.estado === 'en_agua';
-    usos.set(s.moto.id, u);
+    // Una copia guardada por una versión anterior de la aplicación no trae los cambios.
+    const cambios = s.cambios_moto ?? [];
+    const nombres = new Map([
+      [s.moto.id, s.moto.nombre],
+      ...cambios.map((c) => [c.anterior.id, c.anterior.nombre] as const),
+    ]);
+    // Si cambió de moto en el agua, cada una responde por su tramo.
+    const tramos = minutosPorMoto({
+      salidaEn: s.salida_en,
+      finEn: s.llegada_en ?? new Date(ahoraMs).toISOString(),
+      motoId: s.moto.id,
+      cambios: cambios.map((c) => ({ anteriorId: c.anterior.id, en: c.en })),
+    });
+    for (const t of tramos) {
+      const u = usos.get(t.motoId) ?? {
+        id: t.motoId,
+        nombre: nombres.get(t.motoId) ?? '',
+        salidas: 0,
+        minutos: 0,
+        enAgua: false,
+      };
+      u.salidas += 1;
+      u.minutos += t.minutos;
+      u.enAgua ||= s.estado === 'en_agua' && t.motoId === s.moto.id;
+      usos.set(t.motoId, u);
+    }
   }
   return [...usos.values()].sort(
     (a, b) => b.minutos - a.minutos || a.nombre.localeCompare(b.nombre, 'es'),

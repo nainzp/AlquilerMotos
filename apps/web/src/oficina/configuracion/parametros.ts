@@ -70,7 +70,13 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
     rotulo: 'Hora incompleta de la planillera',
     tipo: 'opcion',
     grupo: 'Planillera',
-    opciones: ['arriba', 'abajo'],
+    opciones: ['proporcional', 'arriba', 'abajo'],
+  },
+  'planillera.base': {
+    rotulo: 'Minutos con los que se paga la planillera',
+    tipo: 'opcion',
+    grupo: 'Planillera',
+    opciones: ['jornada', 'por_moto'],
   },
   'planillera.valor_hora_adicional': {
     rotulo: 'Valor de cada hora adicional',
@@ -145,6 +151,9 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
 const OPCIONES_TEXTO: Record<string, string> = {
   arriba: 'Hacia arriba',
   abajo: 'Hacia abajo',
+  proporcional: 'Por la fracción de la hora',
+  jornada: 'El total del día, entre todas las motos',
+  por_moto: 'Los de cada moto por aparte',
   cargo_dueno: 'La asume el dueño',
   partes_iguales: 'En partes iguales entre los del día',
   por_servicio: 'A quien atendió cada alquiler',

@@ -33,6 +33,7 @@ function Editor({
   const consultas = useQueryClient();
   const { data: estado } = useJornada();
   const [lista, setLista] = useState<AcompananteForm[]>(() => acompanantesDe(contrato, nuevoId));
+  const [inicial] = useState(lista);
   const [menorId, setMenorId] = useState(servicio.motorista_menor?.id ?? '');
   const [intento, setIntento] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +79,7 @@ function Editor({
       abierta
       titulo="Acompañantes"
       alCerrar={alCerrar}
+      conCambios={lista !== inicial}
       pie={
         <>
           {aviso ? (
