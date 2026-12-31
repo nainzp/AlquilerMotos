@@ -185,7 +185,7 @@ Los requerimientos no funcionales son RNF-01 a RNF-25 (sección 8 del SRS).
 Ver SRS 2.8.1 (v1.4) y `docs/Respuestas Preguntas Pendientes (P-I a P-L).pdf`.
 
 - **P-I**: cada 60 minutos completos contratados se cobran como otro bloque de $400.000 (`tarifa.repite_bloque_60 = true`).
-- **P-J**: la hora incompleta de la planillera cuenta completa y se usan los minutos cobrados (`planillera.redondeo_hora = 'arriba'`). **Reemplazada el 30-dic-2026** (SRS v1.8, RN-07): se paga por el total de minutos del día y la hora incompleta, por la fracción.
+- **P-J**: la hora incompleta de la planillera cuenta completa y se usan los minutos cobrados (`planillera.redondeo_hora = 'arriba'`). **Reemplazada el 30-dic-2026** (SRS v1.8, RN-07): se paga por el total de minutos del día. Desde el 31-dic-2026 (SRS v1.10, RN-07 y RN-28), después de las tres primeras horas se cuenta por medias horas y se reparte por igual entre las motos que trabajaron.
 - **P-K**: el fondo de mantenimiento es una bolsa común de la flota; si no alcanza para una reparación, la diferencia la asume el ingreso del dueño.
 - **P-L**: la empresa retiene el ahorro de la transferencia del motorista y se lo entrega a solicitud, con un día de anticipación (`motorista.retiene_ahorro = true`).
 

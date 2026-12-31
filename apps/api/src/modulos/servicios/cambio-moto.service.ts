@@ -2,7 +2,7 @@
 // mecánica. Se puede hasta que se registre la llegada. El tiempo contratado sigue corriendo y toda la venta queda
 // en la moto que termina; el tiempo de uso de cada una se separa para compararlo con su horómetro.
 import { Injectable } from '@nestjs/common';
-import type { CambioMotoServicio, ServicioRespuesta } from '@malibu/contratos';
+import type { CambioMotoServicio, CorreccionMoto, ServicioRespuesta } from '@malibu/contratos';
 import type { z } from 'zod';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { exigirAlcance } from '../../comun/alcance.js';
@@ -154,6 +154,63 @@ export class CambioMotoService {
       .set({ estado: 'en_agua' })
       .where('jornada_id', '=', j.id)
       .where('moto_id', '=', c.moto_id)
+      .execute();
+    await this.cambios.registrar(j.id);
+    await this.eventos.servicio(servicioId);
+    await this.eventos.moto(j.id, f.moto_id);
+    await this.eventos.moto(j.id, c.moto_id);
+    return this.lectura.obtener(servicioId);
+  }
+
+  /**
+   * RF-075: el alquiler ya terminó y quedó en la moto equivocada. La venta, los minutos y las novedades del
+   * servicio pasan a la moto correcta; el motivo queda en la auditoría. Las horas y los pagos no cambian, y el
+   * estado de las motos tampoco: lo de hoy en el agua es de otros servicios.
+   */
+  async corregir(
+    usuario: UsuarioSesion,
+    servicioId: string,
+    c: CorreccionMoto,
+  ): Promise<ServicioRespuesta> {
+    const bd = this.unidad.bd;
+    const f = await this.lectura.fila(servicioId);
+    exigirVersion(f, c.version);
+    if (f.estado !== 'finalizado') {
+      throw ESTADO_INVALIDO(
+        f.estado === 'en_agua'
+          ? 'El servicio sigue en el agua: use «Cambiar la moto»'
+          : 'La moto se corrige cuando el servicio ya terminó',
+      );
+    }
+    const j = await jornadaPorId(bd, f.jornada_id);
+    exigirAbierta(j);
+    const rechazo = (codigo: string, mensaje: string) =>
+      new ErrorNegocio(422, codigo, mensaje, [{ campo: 'moto_id', mensaje }]);
+    if (c.moto_id === f.moto_id) throw rechazo('MISMA_MOTO', 'El servicio ya está en esa moto');
+    const asignada = await bd
+      .selectFrom('jornada_moto')
+      .select('id')
+      .where('jornada_id', '=', j.id)
+      .where('moto_id', '=', c.moto_id)
+      .executeTakeFirst();
+    if (!asignada) throw rechazo('MOTO_SIN_JORNADA', 'Esa moto no trabajó en esta jornada');
+
+    const hecho = await bd
+      .updateTable('servicio')
+      .set((eb) => ({
+        moto_id: c.moto_id,
+        version: eb('version', '+', 1),
+        actualizado_por: usuario.id,
+      }))
+      .where('id', '=', servicioId)
+      .where('version', '=', c.version)
+      .executeTakeFirst();
+    if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
+    await bd
+      .updateTable('novedad')
+      .set({ moto_id: c.moto_id })
+      .where('servicio_id', '=', servicioId)
+      .where('moto_id', '=', f.moto_id)
       .execute();
     await this.cambios.registrar(j.id);
     await this.eventos.servicio(servicioId);

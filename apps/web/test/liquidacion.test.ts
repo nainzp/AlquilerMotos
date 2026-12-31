@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { LiquidacionMoto } from '@malibu/contratos';
 import {
   accionesLinea,
+  cuadreReparto,
   marcaVersion,
+  soloPesos,
   totalesPorMoto,
   validarAhorro,
 } from '../src/oficina/liquidaciones/liquidacion.js';
@@ -16,6 +18,15 @@ describe('marcaVersion', () => {
     expect(marcaVersion({ tipo: 'definitiva', version: 1, vigente: false })).toBe(
       'Definitiva v1 (sin efecto)',
     );
+  });
+});
+
+describe('reparto a mano entre las motos (RF-076)', () => {
+  it('dice cuánto falta o sobra para el total, con los valores como se escriban', () => {
+    expect(soloPesos('$15.000')).toBe('15000');
+    expect(cuadreReparto('50000.00', ['15.000', '15000', '10000', '10000'])).toBe(0);
+    expect(cuadreReparto('50000.00', ['15000', '', '10000'])).toBe(25000);
+    expect(cuadreReparto('50000.00', ['60000'])).toBe(-10000);
   });
 });
 

@@ -181,6 +181,11 @@ describe('resumen preliminar (RF-049)', () => {
     expect(r.headers['content-disposition']).toContain(`malibu-sky_resumen_${hoy}_PRELIMINAR.xlsx`);
     const l = await libro(r.body);
     expect(l.worksheets.map((h) => h.name)).toEqual([
+      'Planilla',
+      'Planilla - Control de tiempo',
+      'Planilla - Funcionarios',
+      'Planilla - Resumen',
+      'Planilla - Resumen final',
       'Liquidación por moto',
       'Servicios',
       'Uso por moto',

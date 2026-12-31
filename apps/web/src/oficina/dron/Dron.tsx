@@ -179,7 +179,7 @@ export default function Dron() {
             />
             <TarjetaKpi
               rotulo="Empresa"
-              icono="business"
+              icono="storefront"
               tono="exito"
               valor={kpis ? formatearMonto(kpis.empresa) : '—'}
             />

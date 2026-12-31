@@ -36,6 +36,7 @@ import {
   firmable,
   sinRepartir,
 } from './cargador.service.js';
+import { mensajeRepartoVencido, repartosVencidos } from './reparto.service.js';
 import type { DetalleMotoInstantanea, MotoristaInstantanea } from './definitiva.service.js';
 import {
   COLUMNAS_LINEA,
@@ -152,6 +153,7 @@ export class LiquidacionService {
       motoristas,
       bolsa: propio && usuario.rol !== 'motorista' ? null : bolsa,
       almuerzos: propio ? null : this.almuerzos(calculo, v),
+      repartos: propio || v.tipo === 'definitiva' ? null : this.repartos(calculo),
       fondos: propio ? null : await this.fondos(calculo, v),
       beneficiarios: await armarLineas(this.unidad.bd, usuario.rol, lineas),
       resumen_final: propio ? null : (v.instantanea?.resumenFinal ?? this.resumen(calculo)),
@@ -320,6 +322,26 @@ export class LiquidacionService {
     };
   }
 
+  /** Reparto de la planillera y los almuerzos entre las motos (RN-28). */
+  private repartos({ datos, salida }: Calculo): LiquidacionJornada['repartos'] {
+    const { planillera, almuerzo } = salida.repartos;
+    if (!planillera && !almuerzo) return null;
+    const armar = (r: NonNullable<typeof planillera>) => ({
+      total: r.total,
+      estado: r.estado,
+      por_moto: salida.porMoto.map((m, i) => ({
+        moto: { id: m.motoId, nombre: datos.motos.find((x) => x.id === m.motoId)?.nombre ?? '' },
+        activa: m.servicios > 0,
+        valor: r.valores[i]!,
+        propuesto: r.propuestos[i]!,
+      })),
+    });
+    return {
+      planillera: planillera && armar(planillera),
+      almuerzo: almuerzo && armar(almuerzo),
+    };
+  }
+
   private async saldosAhorro(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
     const filas = await this.unidad.bd
@@ -432,6 +454,10 @@ export class LiquidacionService {
         mensaje:
           'Los almuerzos ya se descuentan por motorista: los anotados como gasto salen de la caja, pero no se restan otra vez',
       });
+    }
+    const vencidos = repartosVencidos(c);
+    if (vencidos.length > 0) {
+      lista.push({ codigo: 'REPARTO_POR_REVISAR', mensaje: mensajeRepartoVencido(vencidos) });
     }
     if (sinRepartir(c)) {
       lista.push({ codigo: 'COMISION_SIN_REPARTIR', mensaje: MENSAJE_SIN_REPARTIR(c) });

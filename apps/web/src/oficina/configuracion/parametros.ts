@@ -70,7 +70,18 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
     rotulo: 'Hora incompleta de la planillera',
     tipo: 'opcion',
     grupo: 'Planillera',
-    opciones: ['proporcional', 'arriba', 'abajo'],
+    opciones: ['media_hora', 'proporcional', 'arriba', 'abajo'],
+  },
+  'planillera.reparto': {
+    rotulo: 'Cómo asumen las motos el pago de la planillera',
+    tipo: 'opcion',
+    grupo: 'Planillera',
+    opciones: ['iguales_por_moto', 'por_minutos'],
+  },
+  'planillera.reparto_multiplo': {
+    rotulo: 'Partes de la planillera en múltiplos de',
+    tipo: 'monto',
+    grupo: 'Planillera',
   },
   'planillera.base': {
     rotulo: 'Minutos con los que se paga la planillera',
@@ -116,6 +127,12 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
     tipo: 'monto',
     grupo: 'Reglas',
   },
+  'almuerzo.reparto': {
+    rotulo: 'Cómo asumen las motos los almuerzos',
+    tipo: 'opcion',
+    grupo: 'Reglas',
+    opciones: ['uno_por_moto', 'iguales_por_moto'],
+  },
   'horometro.obligatorio': {
     rotulo: 'Exigir el horómetro con foto al abrir y al cerrar',
     tipo: 'booleano',
@@ -151,7 +168,11 @@ export const PARAMETROS: Record<ClaveParametro, DescripcionParametro> = {
 const OPCIONES_TEXTO: Record<string, string> = {
   arriba: 'Hacia arriba',
   abajo: 'Hacia abajo',
+  media_hora: 'Por medias horas, hacia arriba',
   proporcional: 'Por la fracción de la hora',
+  iguales_por_moto: 'En partes iguales entre las motos que salieron',
+  por_minutos: 'Según los minutos de cada moto',
+  uno_por_moto: 'Un almuerzo por moto, en el orden de la lista',
   jornada: 'El total del día, entre todas las motos',
   por_moto: 'Los de cada moto por aparte',
   cargo_dueno: 'La asume el dueño',

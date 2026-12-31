@@ -11,6 +11,7 @@ import { LiquidacionController } from './liquidacion.controller.js';
 import { LiquidacionService } from './liquidacion.service.js';
 import { MotoristasService } from './motoristas.service.js';
 import { PreliminarPublicador } from './preliminar.publicador.js';
+import { RepartoService } from './reparto.service.js';
 import { TransferenciasController } from './transferencias.controller.js';
 import { TransferenciasService } from './transferencias.service.js';
 
@@ -24,6 +25,7 @@ import { TransferenciasService } from './transferencias.service.js';
     PreliminarPublicador,
     LiquidacionService,
     MotoristasService,
+    RepartoService,
     TransferenciasService,
     DefinitivaService,
   ],

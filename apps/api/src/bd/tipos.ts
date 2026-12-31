@@ -348,6 +348,7 @@ export interface Jornada {
 
 export interface JornadaMoto {
   actualizado_en: Generated<Timestamp>;
+  almuerzo_ajuste: Numeric | null;
   estado: Generated<EstadoMotoJornada>;
   gasolina_inicial_pct: number;
   horometro_final: Numeric | null;
@@ -359,6 +360,7 @@ export interface JornadaMoto {
   moto_id: string;
   motorista_id: string | null;
   observacion: string | null;
+  planillera_ajuste: Numeric | null;
 }
 
 export interface JornadaMotorista {

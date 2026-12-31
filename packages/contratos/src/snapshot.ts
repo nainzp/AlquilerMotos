@@ -7,8 +7,19 @@ const MontoNoNegativo = Monto.refine((v) => !v.startsWith('-'), 'El monto no pue
 
 const RepetirMinutos = z.number().int().min(1).max(60);
 
-/** Hora incompleta de la planillera: se paga la fracción, la hora completa o nada. */
-export const RedondeoPlanillera = z.enum(['proporcional', 'arriba', 'abajo']);
+/** Hora incompleta de la planillera: por medias horas hacia arriba, la fracción, la hora completa o nada. */
+export const RedondeoPlanillera = z.enum(['media_hora', 'proporcional', 'arriba', 'abajo']);
+
+/** Lo que asume cada moto de la planillera: partes iguales en múltiplos de un valor, o según sus minutos. */
+export const RepartoPlanillera = z.enum(['iguales_por_moto', 'por_minutos']);
+
+/** Lo que asume cada moto de los almuerzos: uno completo por moto, en orden, o partes iguales. */
+export const RepartoAlmuerzo = z.enum(['uno_por_moto', 'iguales_por_moto']);
+
+const MultiploReparto = MontoNoNegativo.refine(
+  (v) => Number.isInteger(Number(v)) && Number(v) >= 1,
+  'El múltiplo va en pesos enteros, desde 1',
+);
 
 /** Minutos con los que se paga la planillera: los de todas las motos del día o los de cada una. */
 export const BasePlanillera = z.enum(['jornada', 'por_moto']);
@@ -37,6 +48,10 @@ export const ParametrosVigentes = z.strictObject({
   'planillera.redondeo_hora': RedondeoPlanillera,
   /** RN-07. Opcional: falta en las jornadas abiertas antes del 30-dic-2026, que pagan por moto. */
   'planillera.base': BasePlanillera.optional(),
+  // RN-28. Faltan en las jornadas abiertas antes del 31-dic-2026, que terminan con el reparto de entonces.
+  'planillera.reparto': RepartoPlanillera.optional(),
+  'planillera.reparto_multiplo': MultiploReparto.optional(),
+  'almuerzo.reparto': RepartoAlmuerzo.optional(),
   'planillera.valor_hora_adicional': MontoNoNegativo,
   'liquidacion.base_negativa': z.literal('cargo_dueno'),
   'caja.tolerancia': MontoNoNegativo,
@@ -105,6 +120,9 @@ export const ParametrosEstadoJornada = z.strictObject({
   'dron.recaudo_en_caja': z.boolean().optional(),
   'planillera.redondeo_hora': RedondeoPlanillera.optional(),
   'planillera.base': BasePlanillera.optional(),
+  'planillera.reparto': RepartoPlanillera.optional(),
+  'planillera.reparto_multiplo': MultiploReparto.optional(),
+  'almuerzo.reparto': RepartoAlmuerzo.optional(),
   'planillera.valor_hora_adicional': MontoNoNegativo.optional(),
   'liquidacion.base_negativa': z.literal('cargo_dueno').optional(),
   'caja.tolerancia': MontoNoNegativo.optional(),

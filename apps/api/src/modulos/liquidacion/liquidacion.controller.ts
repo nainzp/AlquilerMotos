@@ -10,6 +10,7 @@ import {
   LiquidacionJornada,
   MiDia,
   MotoristaJornada,
+  RepartoCostosEntrada,
   Uuid,
 } from '@malibu/contratos';
 import { Permiso, SoloSesion } from '../../comun/permisos.js';
@@ -20,6 +21,7 @@ import { ValidacionZod } from '../../comun/validacion.pipe.js';
 import { origen } from '../auth/auth.controller.js';
 import { LiquidacionService } from './liquidacion.service.js';
 import { MotoristasService } from './motoristas.service.js';
+import { RepartoService } from './reparto.service.js';
 
 const yo = (req: PeticionConSesion) => req.usuario as UsuarioSesion;
 
@@ -28,6 +30,7 @@ export class LiquidacionController {
   constructor(
     private readonly liquidacion: LiquidacionService,
     private readonly motoristas: MotoristasService,
+    private readonly reparto: RepartoService,
   ) {}
 
   @Get('jornadas/:id/liquidacion')
@@ -39,6 +42,19 @@ export class LiquidacionController {
     @Req() req: PeticionConSesion,
   ) {
     return this.liquidacion.obtener(yo(req), req.alcance, id, c.version);
+  }
+
+  /** Cuánto asume cada moto de la planillera y de los almuerzos (RF-076): ADM, SEC y JP. */
+  @Put('jornadas/:id/reparto-costos')
+  @Permiso('M16', 'A')
+  @Respuesta(LiquidacionJornada)
+  async repartir(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(RepartoCostosEntrada)) r: RepartoCostosEntrada,
+    @Req() req: PeticionConSesion,
+  ) {
+    await this.reparto.ajustar(req.alcance, id, r);
+    return this.liquidacion.obtener(yo(req), req.alcance, id);
   }
 
   @Get('yo/mi-dia')

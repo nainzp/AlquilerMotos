@@ -22,13 +22,20 @@ export interface ParametrosJornada {
     'gasolina.precio_fijo_galon': string;
     'dron.porcentaje_empresa': string;
     'dron.recaudo_en_caja': boolean;
-    'planillera.redondeo_hora': 'arriba' | 'abajo' | 'proporcional';
+    'planillera.redondeo_hora': 'arriba' | 'abajo' | 'proporcional' | 'media_hora';
     /**
      * Sobre qué minutos se paga la planillera (respuesta del cliente, 30-dic-2026): `jornada` suma los de todas
      * las motos y reparte el pago entre ellas según sus minutos; `por_moto` paga cada moto por separado. Falta en
      * las jornadas abiertas antes de esa fecha, que se liquidan por moto.
      */
     'planillera.base'?: 'jornada' | 'por_moto';
+    /**
+     * Cómo asumen las motos el pago del día (RN-28): `iguales_por_moto`, en partes iguales y múltiplos de
+     * `planillera.reparto_multiplo`, o `por_minutos`. Falta en las jornadas abiertas antes del 31-dic-2026, que
+     * reparten por minutos.
+     */
+    'planillera.reparto'?: 'iguales_por_moto' | 'por_minutos';
+    'planillera.reparto_multiplo'?: string;
     'planillera.valor_hora_adicional': string;
     'liquidacion.base_negativa': 'cargo_dueno';
     'caja.tolerancia': string;
@@ -39,6 +46,8 @@ export interface ParametrosJornada {
      * abiertas antes del 27-dic-2026, el almuerzo es el que se anote como gasto de cada moto.
      */
     'almuerzo.valor_motorista'?: string;
+    /** `uno_por_moto`: un almuerzo completo a cada moto, en orden; si falta, el total en partes iguales. */
+    'almuerzo.reparto'?: 'uno_por_moto' | 'iguales_por_moto';
     'horometro.obligatorio'?: boolean;
     'salida.permite_sin_pago': boolean;
     'dueno.ve_preliminar': boolean;

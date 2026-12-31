@@ -75,6 +75,7 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `PATCH /servicios/{id}/horas` | JP, ADM | `{version, salida_en?, llegada_en?, motivo (≥ 15)}` | RF-022 |
 | `POST /servicios/{id}/cambio-moto` | PLA, JP, ADM; MOT (p) | Solo `en_agua`: `{id, version, moto_id, motivo_id, nota?, a_mantenimiento?, cambiado_en?, hora_origen}`; idempotente por `id`; 409 `ESTADO_INVALIDO`, `MOTO_NO_DISPONIBLE`; 422 `MISMA_MOTO`, `MOTIVO_INVALIDO`, `HORA_INVALIDA` | RF-072 |
 | `PATCH /servicios/{id}/exceso` | JP, ADM | Solo `finalizado`: `{version, cobrar, motivo (15 a 500)}`; `cobrar: false` descarta el exceso y `true` lo vuelve a cobrar; 422 `SIN_EXCESO` | RF-073 |
+| `PATCH /servicios/{id}/moto` | JP, ADM | Solo `finalizado` y con la jornada abierta: `{version, moto_id, motivo (15 a 500)}`; pasa la venta y las novedades a la moto correcta; 409 `ESTADO_INVALIDO`; 422 `MISMA_MOTO`, `MOTO_SIN_JORNADA` | RF-075 |
 | `POST /servicios/{id}/devolucion` | ADM, o quien cobra con `autorizacion` de ADM | `{id, valor, medio_pago_id, referencia?, nota (5 a 500), autorizacion?}`; idempotente por `id`; 409 `SIN_SALDO_A_FAVOR`, `DEVOLUCION_CAMBIO` o `JORNADA_CERRADA`. Deja un pago con valor negativo y resuelve las novedades de devolución del servicio | RF-074 |
 | `POST /servicios/{id}/anular` | ADM, o cualquiera con `autorizacion` | `{version, motivo (15 a 500), autorizacion?: {usuario, contrasena}}`; anula sus pagos en cascada | RF-014 |
 | `POST /pagos` | VEN (p), PLA, JP, SEC, ADM | `{id, servicio_id | registro_dron_id, concepto, medio_pago_id, valor, referencia?, comprobante_id?, recibido?}` → pago y saldo; `cambio` si es efectivo | RF-012, RF-021 |
@@ -98,7 +99,8 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 
 | Método y ruta | Roles | Notas | Origen |
 |---|---|---|---|
-| `GET /jornadas/{id}/liquidacion?version=` | ADM, SEC, JP; MOT, PLA, DUE (p) | Sin `version`: la vigente (preliminar si la jornada no está cerrada). `{tipo: preliminar | definitiva, version, por_moto, motoristas, fondos, beneficiarios, resumen_final}` | RF-032, RF-033, RF-036 |
+| `GET /jornadas/{id}/liquidacion?version=` | ADM, SEC, JP; MOT, PLA, DUE (p) | Sin `version`: la vigente (preliminar si la jornada no está cerrada). `{tipo: preliminar | definitiva, version, por_moto, motoristas, fondos, beneficiarios, resumen_final, repartos}`; `repartos` trae la planillera y los almuerzos propuestos y vigentes por moto | RF-032, RF-033, RF-036 |
+| `PUT /jornadas/{id}/reparto-costos` | ADM, SEC, JP | `{planillera?, almuerzo?}`, cada uno una lista `{moto_id, valor}` en pesos enteros, o `null` para volver al propuesto; 409 `JORNADA_CERRADA`; 422 `REPARTO_INVALIDO` si no suma el total. Un reparto que deja de cuadrar bloquea el cierre con `REPARTO_POR_REVISAR` | RF-076 |
 | `GET /yo/mi-dia` | MOT, PLA, VEN | Motorista: servicios que atendió, bolsa del día y su parte, mantenimiento, pago neto, ahorro, firma, transferencia. Planillera: pago por moto. Vendedor: sus ventas | M-11 |
 | `PUT /jornadas/{id}/motoristas/{empleado_id}/ahorro` | MOT (el propio), JP, SEC, ADM | `{valor}` en pesos enteros; invalida la firma si cambia | RF-064 |
 | `POST /jornadas/{id}/motoristas/{empleado_id}/firma` | MOT (el propio) | `{pin, hash}`; el servidor recalcula la huella y debe coincidir. Con la bolsa común, desde que inicia el cierre (409 `FIRMA_ANTES_DEL_CIERRE`) | RF-065 |

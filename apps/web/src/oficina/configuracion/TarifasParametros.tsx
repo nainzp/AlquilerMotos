@@ -402,8 +402,8 @@ function PestanaPlanillera({ edita }: { edita: boolean }) {
       <div className="flex justify-between gap-3">
         <p className="text-sm text-slate-500">
           Pago del día según los minutos cobrados de todas las motos. Después del último tramo, cada
-          hora suma el parámetro «Valor de cada hora adicional», y la hora incompleta se paga por la
-          fracción. El total se reparte entre las motos según sus minutos.
+          hora suma el parámetro «Valor de cada hora adicional», y la hora incompleta se paga según
+          su parámetro. El total se reparte entre las motos que salieron.
         </p>
         {edita ? (
           <Boton

@@ -29,6 +29,7 @@ import {
   sinRepartir,
 } from '../liquidacion/cargador.service.js';
 import { resumenFinal } from '../liquidacion/liquidacion.service.js';
+import { mensajeRepartoVencido, repartosVencidos } from '../liquidacion/reparto.service.js';
 
 export type Etapa = 'revision_jefe' | 'conciliacion' | 'aprobacion';
 
@@ -369,6 +370,16 @@ export class VerificacionService {
       );
     }
 
+    const vencidos = calculo ? repartosVencidos(calculo) : [];
+    if (vencidos.length > 0) {
+      punto(
+        bloqueantes,
+        'REPARTO_POR_REVISAR',
+        mensajeRepartoVencido(vencidos),
+        vencidos,
+        en('/admin/liquidaciones'),
+      );
+    }
     if (calculo && sinRepartir(calculo)) {
       punto(
         bloqueantes,

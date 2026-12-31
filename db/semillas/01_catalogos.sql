@@ -66,7 +66,9 @@ FROM (VALUES
   ('dron.porcentaje_empresa', '20', DATE '2026-12-07'),
   ('dron.recaudo_en_caja', 'true', DATE '2026-12-07'),
   ('planillera.base', '"jornada"', DATE '2026-12-07'),
-  ('planillera.redondeo_hora', '"proporcional"', DATE '2026-12-07'),
+  ('planillera.redondeo_hora', '"media_hora"', DATE '2026-12-07'),
+  ('planillera.reparto', '"iguales_por_moto"', DATE '2026-12-07'),
+  ('planillera.reparto_multiplo', '5000', DATE '2026-12-07'),
   ('planillera.valor_hora_adicional', '15000', DATE '2026-12-07'),
   ('liquidacion.base_negativa', '"cargo_dueno"', DATE '2026-12-07'),
   ('caja.tolerancia', '0', DATE '2026-12-07'),
@@ -78,6 +80,7 @@ FROM (VALUES
   ('contrato.obligatorio', 'true', DATE '2026-12-07'),
   ('alerta.repetir_minutos', '1', DATE '2026-12-07'),
   ('almuerzo.valor_motorista', '15000', DATE '2026-12-07'),
+  ('almuerzo.reparto', '"uno_por_moto"', DATE '2026-12-07'),
   ('horometro.obligatorio', 'true', DATE '2026-12-07')
 ) AS v(clave, valor, vigente_desde)
 WHERE NOT EXISTS (

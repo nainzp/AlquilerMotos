@@ -4,7 +4,7 @@ import { type EntradaDecimal, Decimal, R, aMonto, aTexto, sumar } from './decima
 import { EntradaInvalida, entero } from './errores.js';
 
 /** Qué se hace con la hora incompleta después del último tramo. */
-export type RedondeoHora = 'arriba' | 'abajo' | 'proporcional';
+export type RedondeoHora = 'arriba' | 'abajo' | 'proporcional' | 'media_hora';
 
 export interface TramoPlanillera {
   desde: number;
@@ -31,8 +31,8 @@ function validarTramos(tramos: readonly TramoPlanillera[]): TramoPlanillera[] {
 
 /**
  * RN-07: 0 minutos → $0; dentro de un tramo → su valor; después del último tramo → valor del último más
- * `valorHoraAdicional` por cada hora siguiente. La hora incompleta se paga por la fracción (`proporcional`), o
- * completa o nada según `planillera.redondeo_hora`. Se aplica a los minutos facturados de todas las motos del
+ * `valorHoraAdicional` por cada hora siguiente. La hora incompleta se paga por medias horas hacia arriba
+ * (`media_hora`), por la fracción (`proporcional`), completa o nada, según `planillera.redondeo_hora`. Se aplica a los minutos facturados de todas las motos del
  * día o a los de cada moto, según `planillera.base`.
  */
 export function pagoPlanillera(e: {
@@ -51,8 +51,14 @@ export function pagoPlanillera(e: {
   const siguientes = minutos - ultimo.hasta;
   const valorHora = aMonto(e.params.valorHoraAdicional, 'valorHoraAdicional');
   const adicional =
-    e.params.redondeoHora === 'proporcional'
-      ? R(valorHora.times(siguientes).dividedBy(60))
+    e.params.redondeoHora === 'proporcional' || e.params.redondeoHora === 'media_hora'
+      ? R(
+          valorHora
+            .times(
+              e.params.redondeoHora === 'media_hora' ? Math.ceil(siguientes / 30) * 30 : siguientes,
+            )
+            .dividedBy(60),
+        )
       : valorHora.times(
           e.params.redondeoHora === 'arriba'
             ? Math.ceil(siguientes / 60)

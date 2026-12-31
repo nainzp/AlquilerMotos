@@ -701,6 +701,20 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
       motivo: 'Se demoró porque ayudó a otra moto',
     });
   },
+  'PATCH /servicios/:id/moto': async () => {
+    const fl = await laFlota();
+    const s = await enElAgua(4);
+    const fin = await e
+      .http()
+      .post(`/api/v1/servicios/${s.id}/llegada`)
+      .set(fl.jefe.auth)
+      .send({ version: s.version });
+    return e.http().patch(`/api/v1/servicios/${s.id}/moto`).set(fl.jefe.auth).send({
+      version: fin.body.version,
+      moto_id: fl.motos[5]!.id,
+      motivo: 'Se marcó otra moto en la salida',
+    });
+  },
   'POST /servicios/:id/anular': async () => {
     const s = await vendido(4);
     return e
@@ -1008,6 +1022,12 @@ const EJEMPLOS_HISTORIA_4: Record<string, () => Promise<Response>> = {
     await laJornada();
     return e.http().get('/api/v1/yo/mi-dia').set(fl.motoristas[0]!.auth);
   },
+  'PUT /jornadas/:id/reparto-costos': async () =>
+    e
+      .http()
+      .put(`/api/v1/jornadas/${await jornadaId()}/reparto-costos`)
+      .set((await laFlota()).jefe.auth)
+      .send({ planillera: null }),
   'PUT /jornadas/:id/motoristas/:empleado_id/ahorro': async () => {
     const fl = await laFlota();
     return e

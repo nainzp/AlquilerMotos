@@ -13,6 +13,7 @@ import {
   MotoristaJornada,
 } from '@malibu/contratos';
 import { api } from '../../comun/api/cliente.js';
+import { Boton } from '../../comun/componentes/Boton.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../../comun/componentes/EstadoVacio.js';
 import { Icono } from '../../comun/componentes/Icono.js';
@@ -30,6 +31,7 @@ import { AccionFila, Encabezado } from '../comun/Encabezado.js';
 import { erroresDe } from '../comun/formularios.js';
 import { Pestanas, SelectorFecha, useJornadaDelDia } from '../comun/jornada.js';
 import { PanelLateral } from '../comun/PanelLateral.js';
+import { AjustarReparto } from './AjustarReparto.js';
 import { CompartirDueno } from './CompartirDueno.js';
 import {
   accionesLinea,
@@ -146,7 +148,7 @@ export default function Liquidaciones() {
               { valor: 'beneficiarios', texto: 'Por beneficiario' },
             ]}
           />
-          {pestana === 'motos' ? <PorMoto l={l} /> : null}
+          {pestana === 'motos' ? <PorMoto l={l} alCambiar={refrescar} /> : null}
           {pestana === 'motoristas' ? <Motoristas l={l} alCambiar={refrescar} /> : null}
           {pestana === 'fondos' ? <Fondos l={l} /> : null}
           {pestana === 'beneficiarios' ? <Beneficiarios l={l} alCambiar={refrescar} /> : null}
@@ -171,7 +173,7 @@ function Kpis({ l }: { l: LiquidacionJornada }) {
       />
       <TarjetaKpi
         rotulo="Empresa"
-        icono="business"
+        icono="storefront"
         valor={formatearMonto(empresa)}
         detalle={`Diferencia de gasolina ${formatearMonto(r.diferencia_gasolina)}`}
       />
@@ -262,7 +264,14 @@ function TablaPlanilla<T>({
 const monto = (v: string) => formatearMonto(v);
 const negativo = (v: string) => (v.startsWith('-') ? 'text-rose-700' : '');
 
-function PorMoto({ l }: { l: LiquidacionJornada }) {
+function PorMoto({ l, alCambiar }: { l: LiquidacionJornada; alCambiar: () => void }) {
+  const { tienePermiso } = useSesion();
+  const [ajustando, setAjustando] = useState(false);
+  const repartos = l.jornada.estado === 'cerrada' ? null : l.repartos;
+  const aMano = [repartos?.planillera, repartos?.almuerzo].some((r) => r?.estado === 'ajustado');
+  const repartible = [repartos?.planillera, repartos?.almuerzo].some((r) =>
+    r?.por_moto.some((p) => p.activa),
+  );
   const t = totalesPorMoto(l.por_moto);
   type Fila = LiquidacionJornada['por_moto'][number];
   const col = (clave: keyof Fila & string, titulo: string) => ({
@@ -345,6 +354,26 @@ function PorMoto({ l }: { l: LiquidacionJornada }) {
           repartidos entre las motos que salieron y descontados antes de la comisión de los
           motoristas.
         </p>
+      ) : null}
+      {repartos && repartible && tienePermiso('M16', 'A') ? (
+        <div className="superficie flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-slate-600">
+          <p>
+            {aMano
+              ? 'La planillera o los almuerzos están repartidos a mano entre las motos.'
+              : 'La planillera y los almuerzos se reparten solos entre las motos que salieron.'}
+          </p>
+          <Boton variante="secundario" icono="tune" onClick={() => setAjustando(true)}>
+            Ajustar el reparto
+          </Boton>
+        </div>
+      ) : null}
+      {ajustando && repartos ? (
+        <AjustarReparto
+          jornadaId={l.jornada.id}
+          repartos={repartos}
+          alCerrar={() => setAjustando(false)}
+          alGuardar={alCambiar}
+        />
       ) : null}
       {r ? (
         <section className="superficie p-4">

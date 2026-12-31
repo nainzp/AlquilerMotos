@@ -126,7 +126,11 @@ export class CargadorLiquidacion {
         .where('estado', '<>', 'anulado')
         .orderBy('creado_en')
         .execute(),
-      bd.selectFrom('jornada_moto').select('moto_id').where('jornada_id', '=', jornadaId).execute(),
+      bd
+        .selectFrom('jornada_moto')
+        .select(['moto_id', 'planillera_ajuste', 'almuerzo_ajuste'])
+        .where('jornada_id', '=', jornadaId)
+        .execute(),
       bd
         .selectFrom('tanqueo')
         .select([
@@ -219,6 +223,7 @@ export class CargadorLiquidacion {
 
     const gastoDe = (motoId: string, columna: string) =>
       texto(gastos.find((g) => g.moto_id === motoId && g.columna_liquidacion === columna)?.valor);
+    const ajustes = new Map(asignadas.map((a) => [a.moto_id, a]));
     const registrados = new Map(
       motoristas.map((m) => [
         m.empleado_id,
@@ -243,6 +248,8 @@ export class CargadorLiquidacion {
         galones: texto(tanqueos.find((t) => t.moto_id === m.id)?.galones),
         otrosPlaya: gastoDe(m.id, 'otros_playa'),
         almuerzo: gastoDe(m.id, 'almuerzo'),
+        planilleraAjustada: ajustes.get(m.id)?.planillera_ajuste ?? null,
+        almuerzoAjustado: ajustes.get(m.id)?.almuerzo_ajuste ?? null,
       })),
       drones: drones.map((d) => ({
         operadorNombre: d.operador_nombre,

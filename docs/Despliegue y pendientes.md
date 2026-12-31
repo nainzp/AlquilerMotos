@@ -26,7 +26,7 @@ contratar.
 | C-14 | ¿Qué son «Acompañamiento» y «30 video», anotados a mano en el contrato? ¿Se cobran aparte? El sistema ya anota el motorista que acompaña a un menor (27-dic-2026), sin cobrarlo. | No |
 | C-15 | Bolsa de comisiones: ¿quien trabaja medio día o llega tarde recibe la misma parte que los demás? Hoy sí: cuentan todos los de la lista del día. | No |
 | C-16 | ¿Se puede sacar de la lista del día a un motorista que ya atendió un alquiler (por ejemplo, si se va)? Hoy no: sigue contando en el reparto. | No |
-| C-17 | Almuerzos: ¿el valor por motorista es $15.000? ¿Se reparte por igual entre las motos que salieron (hoy sí) o según lo que vendió cada una? | Primera liquidación real |
+| C-17 | Almuerzos: ¿el valor por motorista es $15.000? ¿Cómo lo asumen las motos? (ver C-26) | Primera liquidación real |
 | C-18 | Reservas: si el que sigue no está listo, ¿pierde el turno o lo conserva? Hoy lo conserva, y quien atiende puede dar la salida a otro. | No |
 | C-19 | ¿El motorista que acompaña a un menor recibe algo adicional? Hoy no: solo queda anotado. | No |
 | C-20 | Horómetro: si el recorrido no coincide con los minutos cobrados, ¿qué diferencia se acepta y qué se hace? Hoy solo se muestra. | No |
@@ -34,6 +34,10 @@ contratar.
 | C-22 | Cambio de moto: el tiempo contratado sigue corriendo mientras se hace el cambio. ¿Se le repone al cliente el tiempo perdido por la falla? Hoy se puede ampliar o no cobrar el exceso. | No |
 | C-23 | Devoluciones al cliente: hoy el administrador las registra solo, sin segunda aprobación, y los demás necesitan su contraseña. ¿Está bien así, o por encima de cierto valor debe aprobar otra persona? | No |
 | C-24 | Si el cliente pagó con datáfono y se le devuelve una parte, ¿se le devuelve también el 8 % de recargo de esa parte? Hoy no: se devuelve solo lo abonado al alquiler. | No |
+| C-25 | Planillera: después de las tres primeras horas, ¿la media hora empezada se paga completa? Hoy sí: 225 minutos pagan $50.000, como en la planilla del 27 de diciembre. | Primera liquidación real |
+| C-26 | Planillera y almuerzos: ¿se reparten entre las motos como en las dos planillas revisadas (partes de $5.000 y un almuerzo por moto, en el orden de la lista)? Con ese orden, las primeras motos asumen siempre un poco más. Hoy el sistema propone eso y la oficina lo puede cambiar antes del cierre. | Primera liquidación real |
+| C-27 | En la planilla del 27 de diciembre, MISS NATALY II marcó 48 minutos en el horómetro y se cobraron 15. ¿Qué pasó con los otros 33? | No |
+| C-28 | La moto de un alquiler terminado solo se corrige con la jornada abierta. Si el error se ve ya en el cierre, hay que devolver la jornada a operación. ¿Está bien así? | No |
 
 ### Para el desarrollador
 

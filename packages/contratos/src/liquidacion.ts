@@ -177,6 +177,25 @@ export const ResumenFinalLiquidacion = z.object({
 });
 export type ResumenFinalLiquidacion = z.infer<typeof ResumenFinalLiquidacion>;
 
+/**
+ * RN-28: cómo quedó repartido un costo del día entre las motos. `ajustado`: a mano; `vencido`: ese ajuste ya no
+ * suma el total, rige la propuesta y hay que revisarlo antes de cerrar.
+ */
+export const RepartoCosto = z.object({
+  total: Monto,
+  estado: z.enum(['propuesto', 'ajustado', 'vencido']),
+  por_moto: z.array(
+    z.object({
+      moto: Referencia,
+      /** Trabajó ese día: solo estas motos asumen el costo. */
+      activa: z.boolean(),
+      valor: Monto,
+      propuesto: Monto,
+    }),
+  ),
+});
+export type RepartoCosto = z.infer<typeof RepartoCosto>;
+
 export const AdvertenciaLiquidacion = z.object({ codigo: z.string(), mensaje: z.string() });
 export type AdvertenciaLiquidacion = z.infer<typeof AdvertenciaLiquidacion>;
 
@@ -200,6 +219,11 @@ export const LiquidacionJornada = z.object({
   /** Almuerzos calculados por motorista; `null` si se anotan como gasto de cada moto. */
   almuerzos: z
     .object({ valor_motorista: Monto, motoristas: z.number().int(), total: Monto })
+    .nullable()
+    .default(null),
+  /** Reparto ajustable de la preliminar; `null` en la definitiva, con alcance propio o sin nada que repartir. */
+  repartos: z
+    .object({ planillera: RepartoCosto.nullable(), almuerzo: RepartoCosto.nullable() })
     .nullable()
     .default(null),
   fondos: FondosLiquidacion.nullable(),
@@ -296,6 +320,31 @@ export const AhorroEntrada = z.strictObject({
     .regex(/^\d{1,9}$/, 'El ahorro va en pesos enteros, sin decimales'),
 });
 export type AhorroEntrada = z.infer<typeof AhorroEntrada>;
+
+const PartesPorMoto = z
+  .array(
+    z.strictObject({
+      moto_id: Uuid,
+      valor: z
+        .string()
+        .trim()
+        .regex(/^\d{1,9}$/, 'El valor va en pesos enteros, sin decimales'),
+    }),
+  )
+  .max(100)
+  .refine((v) => new Set(v.map((x) => x.moto_id)).size === v.length, 'Hay una moto repetida');
+
+/** RF-076: lo que asume cada moto. `null` vuelve a la propuesta; lo que no se envía no cambia. */
+export const RepartoCostosEntrada = z
+  .strictObject({
+    planillera: PartesPorMoto.nullable().optional(),
+    almuerzo: PartesPorMoto.nullable().optional(),
+  })
+  .refine((r) => r.planillera !== undefined || r.almuerzo !== undefined, {
+    message: 'Indique el reparto de la planillera o el de los almuerzos',
+    path: ['planillera'],
+  });
+export type RepartoCostosEntrada = z.infer<typeof RepartoCostosEntrada>;
 
 /** RF-065: firma del motorista con su PIN y la huella de lo que vio. */
 export const FirmaMotoristaEntrada = z.strictObject({

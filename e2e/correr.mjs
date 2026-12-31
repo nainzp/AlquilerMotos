@@ -32,6 +32,7 @@ const PRUEBAS = [
   'fila',
   'ajustes',
   'devolucion',
+  'planilla',
   'reloj',
   'sincronizacion-volumen',
   'descuadre',

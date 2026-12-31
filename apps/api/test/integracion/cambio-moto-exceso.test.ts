@@ -334,25 +334,23 @@ describe('no cobrar el exceso (RF-073)', () => {
 });
 
 describe('planillera por el total del día (RN-07)', () => {
-  it('suma los minutos cobrados de todas las motos y reparte según los de cada una', async () => {
+  it('suma los minutos cobrados de todas las motos y reparte en partes iguales de $5.000', async () => {
     const l = await liquidacion();
     const minutos = l.por_moto.reduce((t, m) => t + m.minutos_facturados, 0);
     // Cinco servicios de 15 minutos: el exceso que no se cobró no cuenta.
     expect(minutos).toBe(75);
     const pagos = l.por_moto.map((m) => Number(m.planillera));
     expect(pagos.reduce((t, x) => t + x, 0)).toBe(35_000);
-    for (const m of l.por_moto) {
-      expect(
-        Math.abs(Number(m.planillera) - (35_000 * m.minutos_facturados) / minutos),
-      ).toBeLessThanOrEqual(1);
-    }
+    const activas = l.por_moto.filter((m) => m.minutos_facturados > 0).map((m) => +m.planillera);
+    expect(activas.every((x) => x % 5000 === 0)).toBe(true);
+    expect(Math.max(...activas) - Math.min(...activas)).toBeLessThanOrEqual(5000);
     const mia = MiDia.parse(
       (await http().get('/api/v1/yo/mi-dia').set(f.planillero.auth).expect(200)).body,
     );
     expect(mia.planillero).toMatchObject({ total: '35000.00', minutos: 75 });
   });
 
-  it('después de tres horas paga $15.000 por hora, por la fracción', async () => {
+  it('después de tres horas paga $15.000 por hora, por medias horas', async () => {
     // 75 + 195 = 270 minutos, como la planilla del 15 de diciembre.
     const id = randomUUID();
     await http()

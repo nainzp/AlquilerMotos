@@ -19,6 +19,7 @@ import { porDevolver } from '../comun/resolucion/reglas.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { ContratoServicio } from '../comun/contrato/ContratoServicio.js';
 import { AmpliarTiempo } from './componentes/AmpliarTiempo.js';
+import { CorregirMoto } from './componentes/CorregirMoto.js';
 import { CambiarMoto } from './componentes/CambiarMoto.js';
 import {
   decisionExceso,
@@ -170,6 +171,7 @@ export default function DetalleServicio() {
   const [cambiando, setCambiando] = useState(false);
   const [decidiendo, setDecidiendo] = useState(false);
   const [devolviendo, setDevolviendo] = useState(false);
+  const [moviendo, setMoviendo] = useState(false);
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const crono = useCronometro(
     s?.estado === 'en_agua' ? s.salida_en : null,
@@ -390,6 +392,20 @@ export default function DetalleServicio() {
             <SoloConSenal accion="Corregir horas" />
           </>
         ) : null}
+        {tienePermiso('M09', 'A') && fecha && s.estado === 'finalizado' ? (
+          <>
+            <Boton
+              tactil
+              variante="secundario"
+              icono="swap_horiz"
+              disabled={!enLinea || pendiente}
+              onClick={() => setMoviendo(true)}
+            >
+              Corregir la moto
+            </Boton>
+            <SoloConSenal accion="Corregir la moto" />
+          </>
+        ) : null}
       </div>
 
       {ampliando && ampliable && estado ? (
@@ -414,6 +430,9 @@ export default function DetalleServicio() {
       ) : null}
       {cambiando && s.estado === 'en_agua' ? (
         <CambiarMoto servicio={s} alCerrar={() => setCambiando(false)} />
+      ) : null}
+      {moviendo && s.estado === 'finalizado' ? (
+        <CorregirMoto servicio={s} alCerrar={() => setMoviendo(false)} />
       ) : null}
       {decidiendo && decision ? (
         <ExcesoSinCobro servicio={s} alCerrar={() => setDecidiendo(false)} />

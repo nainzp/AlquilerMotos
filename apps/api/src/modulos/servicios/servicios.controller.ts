@@ -21,6 +21,7 @@ import {
   CambioMotoristaServicio,
   ConsultaServicios,
   CorreccionHoras,
+  CorreccionMoto,
   DecisionExceso,
   DevolucionCliente,
   ListadoServicios,
@@ -249,6 +250,18 @@ export class ServiciosController {
     @Req() req: PeticionConSesion,
   ) {
     return this.tiempo.decidirExceso(yo(req), id, d);
+  }
+
+  /** La moto quedó mal marcada y el alquiler ya terminó (RF-075): JP y ADM, como la corrección de horas. */
+  @Patch(':id/moto')
+  @Permiso('M09', 'A')
+  @Respuesta(ServicioRespuesta)
+  corregirMoto(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(CorreccionMoto)) c: CorreccionMoto,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.cambioMoto.corregir(yo(req), id, c);
   }
 
   /** Definir o corregir quién atendió el alquiler: JP y ADM, como la corrección de horas. */

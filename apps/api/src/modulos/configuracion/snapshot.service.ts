@@ -16,6 +16,7 @@ export const DECIMALES: ReadonlySet<string> = new Set([
   'gasolina.precio_fijo_galon',
   'dron.porcentaje_empresa',
   'planillera.valor_hora_adicional',
+  'planillera.reparto_multiplo',
   'caja.tolerancia',
   'almuerzo.valor_motorista',
 ]);

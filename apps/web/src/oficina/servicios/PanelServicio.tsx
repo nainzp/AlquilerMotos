@@ -37,6 +37,7 @@ import { AmpliarTiempo } from '../../playa/componentes/AmpliarTiempo.js';
 import { EditarAcompanantes } from '../../playa/componentes/EditarAcompanantes.js';
 import { RetirarDeLaFila, retirable } from '../../playa/componentes/RetirarDeLaFila.js';
 import { nombreServicio, totalDe } from '../../playa/fila.js';
+import { CorregirMoto } from '../../playa/componentes/CorregirMoto.js';
 import { CambiarMoto } from '../../playa/componentes/CambiarMoto.js';
 import { CamposCobro } from '../../playa/componentes/CamposCobro.js';
 import {
@@ -371,6 +372,7 @@ export function PanelServicio({
     | 'acompanantes'
     | 'retirar'
     | 'moto'
+    | 'corregir-moto'
     | 'exceso'
     | 'devolver'
     | null
@@ -584,6 +586,15 @@ export function PanelServicio({
                     Corregir hora
                   </Boton>
                 ) : null}
+                {tienePermiso('M09', 'A') && s.estado === 'finalizado' ? (
+                  <Boton
+                    variante="secundario"
+                    icono="swap_horiz"
+                    onClick={() => setAccion('corregir-moto')}
+                  >
+                    Corregir la moto
+                  </Boton>
+                ) : null}
                 {tienePermiso('M07', 'A') && ['vendido', 'pagado'].includes(s.estado) ? (
                   <Boton variante="secundario" icono="swap_horiz" onClick={() => setAccion('plan')}>
                     Cambiar plan o moto
@@ -645,6 +656,9 @@ export function PanelServicio({
             ) : null}
             {accion === 'moto' && s.estado === 'en_agua' ? (
               <CambiarMoto servicio={s} alCerrar={() => setAccion(null)} />
+            ) : null}
+            {accion === 'corregir-moto' && s.estado === 'finalizado' ? (
+              <CorregirMoto servicio={s} alCerrar={() => setAccion(null)} />
             ) : null}
             {accion === 'exceso' ? (
               <ExcesoSinCobro servicio={s} alCerrar={() => setAccion(null)} />

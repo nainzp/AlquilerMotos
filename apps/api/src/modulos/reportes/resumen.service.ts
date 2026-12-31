@@ -26,6 +26,7 @@ import {
   libroXlsx,
   nombreArchivo,
 } from './hojas.js';
+import { type VentaPorMedio, hojasPlanilla } from './planilla.js';
 
 export interface ArchivoListo {
   bytes: Uint8Array;
@@ -108,6 +109,7 @@ export class ResumenService {
 
   private async documento(l: LiquidacionJornada): Promise<DocumentoReporte> {
     const preliminar = l.tipo === 'preliminar';
+    const uso = await usoDeMotos(this.unidad.bd, l.jornada.id);
     return {
       titulo: 'Resumen diario',
       subtitulo: `Jornada del ${fechaCorta(l.jornada.fecha)} · ${
@@ -115,9 +117,10 @@ export class ResumenService {
       }`,
       preliminar,
       hojas: [
+        ...hojasPlanilla(l, uso, await this.ventaPorMedio(l.jornada.id)),
         this.hojaMotos(l),
         await this.hojaServicios(l.jornada.id),
-        await this.hojaUso(l.jornada.id),
+        this.hojaUso(uso),
         await this.hojaPagos(l.jornada.id),
         await this.hojaGastos(l.jornada.id),
         await this.hojaNovedades(l.jornada.id),
@@ -126,6 +129,37 @@ export class ResumenService {
         this.hojaResumen(l),
       ],
     };
+  }
+
+  /** Pagos de los alquileres por medio, aparte de los del dron y sin el recargo del datáfono. */
+  private async ventaPorMedio(jornadaId: string): Promise<VentaPorMedio[]> {
+    const filas = await this.unidad.bd
+      .selectFrom('medio_pago as m')
+      .leftJoin('pago as p', (j) =>
+        j
+          .onRef('p.medio_pago_id', '=', 'm.id')
+          .on('p.jornada_id', '=', jornadaId)
+          .on('p.anulado', '=', false),
+      )
+      .select([
+        'm.nombre',
+        'm.es_efectivo',
+        sql<string>`coalesce(sum(p.valor) FILTER (WHERE p.concepto <> 'dron'), 0)::text`.as(
+          'motos',
+        ),
+        sql<string>`coalesce(sum(p.valor) FILTER (WHERE p.concepto = 'dron'), 0)::text`.as('dron'),
+      ])
+      .groupBy(['m.id', 'm.nombre', 'm.es_efectivo', 'm.activo', 'm.orden'])
+      .having((eb) => eb.or([eb('m.activo', '=', true), eb(eb.fn.count('p.id'), '>', 0)]))
+      .orderBy('m.orden')
+      .orderBy('m.id')
+      .execute();
+    return filas.map((f) => ({
+      nombre: f.nombre,
+      esEfectivo: f.es_efectivo,
+      motos: f.motos,
+      dron: f.dron,
+    }));
   }
 
   private hojaMotos(l: LiquidacionJornada): Hoja {
@@ -219,8 +253,7 @@ export class ResumenService {
   }
 
   /** Tiempo de uso y horómetro de cada moto. */
-  private async hojaUso(jornadaId: string): Promise<Hoja> {
-    const uso = await usoDeMotos(this.unidad.bd, jornadaId);
+  private hojaUso(uso: Awaited<ReturnType<typeof usoDeMotos>>): Hoja {
     return {
       nombre: 'Uso por moto',
       columnas: [

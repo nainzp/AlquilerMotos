@@ -263,6 +263,14 @@ export const DecisionExceso = z.strictObject({
 });
 export type DecisionExceso = z.infer<typeof DecisionExceso>;
 
+/** RF-075: la moto de un alquiler que ya terminó quedó mal marcada. */
+export const CorreccionMoto = z.strictObject({
+  version: z.number().int(),
+  moto_id: Uuid,
+  motivo: Motivo,
+});
+export type CorreccionMoto = z.infer<typeof CorreccionMoto>;
+
 /** Usuario y contraseña de un administrador activo, digitados en el mismo dispositivo (RF-014). */
 export const AutorizacionAdministrador = z.strictObject({
   usuario: z.string().trim().min(1).max(60),

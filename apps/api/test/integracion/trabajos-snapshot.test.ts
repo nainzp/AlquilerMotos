@@ -67,7 +67,10 @@ describe('snapshot vigente', () => {
       'motorista.retiene_ahorro': true,
       'exceso.redondeo': 'arriba',
       'planillera.base': 'jornada',
-      'planillera.redondeo_hora': 'proporcional',
+      'planillera.redondeo_hora': 'media_hora',
+      'planillera.reparto': 'iguales_por_moto',
+      'planillera.reparto_multiplo': '5000',
+      'almuerzo.reparto': 'uno_por_moto',
       'alerta.minutos_previos': 3,
     });
     expect(snapshot.planes.map((p) => [p.minutos, p.valor])).toEqual([

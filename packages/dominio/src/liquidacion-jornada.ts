@@ -9,6 +9,12 @@ import { huella } from './hash.js';
 import { liquidarMoto, type SalidaMoto, type ServicioLiquidacion } from './liquidacion-moto.js';
 import type { ParametrosJornada } from './parametros.js';
 import { pagoPlanillera, repartirPlanillera } from './planillera.js';
+import {
+  type RepartoCosto,
+  almuerzosPorMoto,
+  aplicarAjuste,
+  repartirEnMultiplos,
+} from './reparto-costos.js';
 import { repartirBolsa } from './reparto-motoristas.js';
 
 export type TipoBeneficiario =
@@ -48,6 +54,9 @@ export interface EntradaMotoJornada {
   otrosPlaya: EntradaDecimal;
   /** Almuerzo anotado a mano. No cuenta si la jornada tiene `almuerzo.valor_motorista`: se calcula solo. */
   almuerzo: EntradaDecimal;
+  /** Lo que la oficina ajustó a mano para esta moto (RN-28), si lo hizo. */
+  planilleraAjustada?: EntradaDecimal | null;
+  almuerzoAjustado?: EntradaDecimal | null;
 }
 
 export interface EntradaDron {
@@ -129,6 +138,8 @@ export interface SalidaJornada {
   resumenFinal: ResumenFinal;
   /** Comisión que no le tocó a nadie (sin motoristas en el día o sin saber quién atendió): impide cerrar. */
   comisionSinRepartir: string;
+  /** Reparto entre las motos, en el orden de `porMoto`; `null` si ese costo no se reparte en la jornada. */
+  repartos: { planillera: RepartoCosto | null; almuerzo: RepartoCosto | null };
   hashCalculo: string;
 }
 
@@ -154,23 +165,50 @@ export function almuerzoAutomatico(p: {
   return new Decimal(p['almuerzo.valor_motorista'] ?? 0).gt(0);
 }
 
-/** RN-07: parte de cada moto en el pago del día, o `null` si la planillera se paga por moto. */
-function planilleraDelDia(e: EntradaJornada): string[] | null {
+/** RN-07 y RN-28: parte de cada moto en el pago del día, o `null` si la planillera se paga por moto. */
+function planilleraDelDia(e: EntradaJornada): RepartoCosto | null {
   const p = e.snapshot.parametros;
   if (p['planillera.base'] !== 'jornada') return null;
   const minutos = e.motos.map((m) =>
     m.servicios.reduce((t, s) => t + s.minutosContratados + s.minutosExceso, 0),
   );
-  return repartirPlanillera({
-    pago: pagoPlanillera({
-      minutosFacturados: minutos.reduce((t, m) => t + m, 0),
-      tramos: e.snapshot.tramos_planillera,
-      params: {
-        valorHoraAdicional: p['planillera.valor_hora_adicional'],
-        redondeoHora: p['planillera.redondeo_hora'],
-      },
-    }),
-    minutos,
+  const pago = pagoPlanillera({
+    minutosFacturados: minutos.reduce((t, m) => t + m, 0),
+    tramos: e.snapshot.tramos_planillera,
+    params: {
+      valorHoraAdicional: p['planillera.valor_hora_adicional'],
+      redondeoHora: p['planillera.redondeo_hora'],
+    },
+  });
+  const activas = minutos.map((m) => m > 0);
+  return aplicarAjuste({
+    propuestos:
+      p['planillera.reparto'] === 'iguales_por_moto'
+        ? repartirEnMultiplos({
+            total: pago,
+            multiplo: p['planillera.reparto_multiplo'] ?? '1',
+            activas,
+          })
+        : repartirPlanillera({ pago, minutos }),
+    ajustes: e.motos.map((m) => m.planilleraAjustada),
+    activas,
+  });
+}
+
+/** RN-26 y RN-28: almuerzos de los motoristas del día, o `null` si se anotan como gasto de cada moto. */
+function almuerzosDelDia(e: EntradaJornada, motoristas: number): RepartoCosto | null {
+  const p = e.snapshot.parametros;
+  if (!almuerzoAutomatico(p)) return null;
+  const valorPorMotorista = p['almuerzo.valor_motorista']!;
+  const servicios = e.motos.map((m) => m.servicios.length);
+  const activas = servicios.map((n) => n > 0);
+  return aplicarAjuste({
+    propuestos:
+      p['almuerzo.reparto'] === 'uno_por_moto'
+        ? almuerzosPorMoto({ valorPorMotorista, motoristas, activas })
+        : repartirAlmuerzos({ valorPorMotorista, motoristas, servicios }),
+    ajustes: e.motos.map((m) => m.almuerzoAjustado),
+    activas,
   });
 }
 
@@ -180,13 +218,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
   const enBolsa = p['motorista.reparto'] === 'partes_iguales';
 
   const motoristasDelDia = [...new Set(e.motoristasDelDia)];
-  const almuerzos = almuerzoAutomatico(p)
-    ? repartirAlmuerzos({
-        valorPorMotorista: p['almuerzo.valor_motorista']!,
-        motoristas: motoristasDelDia.length,
-        servicios: e.motos.map((m) => m.servicios.length),
-      })
-    : e.motos.map((m) => m.almuerzo);
+  const almuerzos = almuerzosDelDia(e, motoristasDelDia.length);
   const planilleras = planilleraDelDia(e);
 
   const porMoto = e.motos.map((m, i) =>
@@ -195,9 +227,9 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
       servicios: m.servicios,
       galones: m.galones,
       otrosPlaya: m.otrosPlaya,
-      almuerzo: almuerzos[i]!,
+      almuerzo: almuerzos ? almuerzos.valores[i]! : m.almuerzo,
       comisionEnBolsa: enBolsa,
-      ...(planilleras ? { planillera: planilleras[i]! } : {}),
+      ...(planilleras ? { planillera: planilleras.valores[i]! } : {}),
       params: {
         pctEmpresa: e.snapshot.porcentaje_empresa_por_moto[m.motoId] ?? p['empresa.porcentaje'],
         pctMotorista: p['motorista.porcentaje'],
@@ -438,6 +470,7 @@ export function liquidarJornada(e: EntradaJornada): SalidaJornada {
     beneficiarios,
     resumenFinal,
     comisionSinRepartir: aTexto(sinRepartir),
+    repartos: { planillera: planilleras, almuerzo: almuerzos },
     hashCalculo: huella({
       fecha: e.snapshot.fecha,
       porMoto,

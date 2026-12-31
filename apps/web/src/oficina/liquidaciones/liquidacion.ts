@@ -15,6 +15,13 @@ export function marcaVersion(l: Pick<LiquidacionJornada, 'tipo' | 'version' | 'v
   return `Definitiva v${l.version}${l.vigente ? '' : ' (sin efecto)'}`;
 }
 
+/** Solo los dígitos de un valor en pesos: «$15.000» → «15000». */
+export const soloPesos = (texto: string): string => texto.replace(/\D/g, '').slice(0, 9);
+
+/** Lo que falta (positivo) o sobra (negativo) para que las partes sumen el total del día. */
+export const cuadreReparto = (total: string, partes: readonly string[]): number =>
+  Number(total) - partes.reduce((t, p) => t + Number(soloPesos(p)), 0);
+
 /** Columnas numéricas de la liquidación por moto que se suman en el pie de la tabla. */
 export const COLUMNAS_SUMABLES = [
   'valor_venta',

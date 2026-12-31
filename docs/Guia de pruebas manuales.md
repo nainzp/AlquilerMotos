@@ -179,7 +179,7 @@ Entra como `planillera`.
 Como `planillera`, toca **Registrar**:
 
 1. **Tanqueo**: ESCORPION II, **2 galones**, con foto del recibo (cualquier imagen). Queda «por aprobar».
-2. Los almuerzos ya no se anotan: se calculan solos ($15.000 por cada motorista del día, repartidos entre las motos que salieron).
+2. Los almuerzos ya no se anotan: se calculan solos ($15.000 por cada motorista del día, uno por cada moto que salió).
 3. **Gasto**: ESCORPION II, «Otros gastos de playa», **$10.000**.
 4. **Novedad**: MELISSA I, «Daño», con una o dos fotos y una descripción corta.
 
@@ -254,13 +254,23 @@ Si alguien firma y después se cambia un dato del día, la firma deja de valer y
 6. Vuelve a la pantalla del administrador, pulsa **Aprobar aquí con su contraseña** y escribe el usuario y la contraseña del jefe: queda aprobada a su nombre y tu sesión sigue abierta.
 7. Repite la devolución como `secretaria`: pide el usuario y la contraseña del administrador.
 
+### 5.2 Comparar con la planilla de papel
+
+Necesita una jornada abierta **después** de instalar estos cambios: las que ya estaban abiertas terminan con las reglas anteriores.
+
+1. **Preparar** el día de la planilla del 27 de diciembre: tres motoristas en la lista y alquileres de 15 minutos: 4 en una moto, 5 en otra, 5 en otra y 1 en otra. Tanquea 3, 4, 4 y 1 galones y fija el precio real del galón en $16.230.
+2. **Corregir la moto**: da salida a uno de los alquileres en la moto equivocada. Cuando vuelva, abre el alquiler (en la playa o en **Servicios → Ver**), pulsa **Corregir la moto**, elige la correcta y escribe el motivo.
+3. En **Liquidaciones**, la planillera debe sumar $50.000 (225 minutos), en partes de $15.000 y $10.000, y los almuerzos $45.000, uno por moto en las tres primeras de la lista.
+4. **Ajustar el reparto**: cambia lo que asume una moto. Mientras la suma no sea igual al total, dice cuánto falta o sobra y no guarda. Prueba también **Usar lo propuesto**.
+5. En **Reportes**, descarga el **resumen diario**: los primeros cuadros son los de la planilla, en el mismo orden. Compara renglón por renglón.
+
 ---
 
 ## 6. Después del cierre
 
 ### 6.1 Comprobar las cifras de ESCORPION II
 
-En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 60 min, 2 galones y playa $10.000). La tabla supone que ese día hay **un motorista** en la lista y **solo salió ESCORPION II**. Con las demás ventas de esta guía cambian dos costos, y con ellos la base: el almuerzo ($15.000 por motorista, en partes iguales entre las motos que salieron) y la planillera ($35.000 por todo el día hasta 180 minutos, repartidos según los minutos de cada moto):
+En **Liquidaciones**, la línea de ESCORPION II debe dar (con una sola venta de 60 min, 2 galones y playa $10.000). La tabla supone que ese día hay **un motorista** en la lista y **solo salió ESCORPION II**. Con las demás ventas de esta guía cambian dos costos, y con ellos la base: el almuerzo ($15.000 por motorista, uno por moto en el orden de la lista) y la planillera ($35.000 por todo el día hasta 180 minutos, en partes iguales de a $5.000 entre las motos que salieron):
 
 | Concepto | Valor |
 |---|---|
@@ -351,8 +361,8 @@ No tocan tu base de desarrollo: levantan su propio entorno desechable con Docker
 
 | Qué | Comando | Duración aproximada |
 |---|---|---|
-| Lint, tipos y las 761 pruebas | `pnpm verificar` | 3 a 5 min |
-| Las 17 pruebas de punta a punta (flujos A, B y C, contrato, sin señal, bloqueo, reportes…) | `pnpm e2e:local` | 10 a 15 min |
+| Lint, tipos y las 780 pruebas | `pnpm verificar` | 3 a 5 min |
+| Las 18 pruebas de punta a punta (flujos A, B y C, contrato, sin señal, bloqueo, reportes…) | `pnpm e2e:local` | 10 a 15 min |
 | Carga con 20 usuarios (y con 5 años de datos) | `pnpm carga:local` y `pnpm carga:local --volumen` | 5 a 10 min cada una |
 | Rendimiento de la pantalla de playa | `pnpm lighthouse:local` | 3 a 5 min |
 
@@ -378,6 +388,7 @@ Las métricas de Prometheus (`GET /api/v1/metricas`) solo responden si pones `ME
 - [ ] Sin señal (rápido) y sincronización
 - [ ] Dron, precio real de la gasolina y anulación
 - [ ] Devolución al cliente, aviso y aprobación con la contraseña de otro (paso 5.1)
+- [ ] Corregir la moto, ajustar el reparto y comparar con la planilla (paso 5.2)
 - [ ] Cierre: arqueo, descuadre, tres firmas y aprobación
 - [ ] Cifras de ESCORPION II (paso 6.1)
 - [ ] Transferencias, PDF, reportes y enlace del dueño
