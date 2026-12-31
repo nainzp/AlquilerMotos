@@ -724,6 +724,21 @@ const EJEMPLOS_HISTORIA_2: Record<string, () => Promise<Response>> = {
         recibido: '150000',
       });
   },
+  'POST /servicios/:id/devolucion': async () => {
+    const s = await pagadoEjemplo(4);
+    const adm = await como('administrador');
+    // El valor contratado baja y el cliente queda con saldo a favor.
+    const detalle = await e.http().get(`/api/v1/servicios/${s.id}`).set(adm);
+    await e.db.query(`UPDATE alquiler.pago SET valor = valor + 20000 WHERE id = $1`, [
+      detalle.body.pagos[0].id,
+    ]);
+    return e.http().post(`/api/v1/servicios/${s.id}/devolucion`).set(adm).send({
+      id: randomUUID(),
+      valor: '20000',
+      medio_pago_id: detalle.body.pagos[0].medio_pago.id,
+      nota: 'Pagó de más al salir',
+    });
+  },
   'POST /pagos/:id/anular': async () => {
     const s = await pagadoEjemplo(4);
     const detalle = await e
@@ -900,6 +915,26 @@ const EJEMPLOS_HISTORIA_3: Record<string, () => Promise<Response>> = {
       .post(`/api/v1/novedades/${n.body.id}/resolver`)
       .set((await laFlota()).jefe.auth)
       .send({ decision: 'aprobar', comentario: 'Se repuso el chaleco' });
+  },
+  'POST /novedades/:id/autorizar': async () => {
+    const n = await novedadEjemplo();
+    const jefe = (await laFlota()).jefe;
+    return e
+      .http()
+      .post(`/api/v1/novedades/${n.body.id}/autorizar`)
+      .set(await como('secretaria'))
+      .send({
+        decision: 'aprobar',
+        comentario: 'Se repuso el chaleco',
+        autorizacion: { usuario: jefe.usuario, contrasena: jefe.clave },
+      });
+  },
+  'POST /novedades/:id/avisar': async () => {
+    const n = await novedadEjemplo();
+    return e
+      .http()
+      .post(`/api/v1/novedades/${n.body.id}/avisar`)
+      .set(await como('secretaria'));
   },
   'POST /registros-dron': () => dronEjemplo(),
   'GET /registros-dron': async () => {

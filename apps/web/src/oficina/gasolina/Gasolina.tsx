@@ -52,7 +52,11 @@ const galonesTexto = (v: string) =>
 
 export default function Gasolina() {
   const { fecha, setFecha, hoy, jornada, cargando } = useJornadaDelDia();
-  const [pestana, setPestana] = useState<Pestana>('tanqueos');
+  const [pestana, setPestana] = useState<Pestana>(() =>
+    new URLSearchParams(window.location.search).get('pestana') === 'compras'
+      ? 'compras'
+      : 'tanqueos',
+  );
   const resumen = useQuery({
     queryKey: ['gasolina', jornada?.id, 'resumen'],
     enabled: !!jornada,

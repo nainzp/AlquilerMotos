@@ -94,7 +94,12 @@ export function CampoHorometro({
   );
 }
 
-function LecturaDeMoto({ moto, jornadaId }: { moto: MotoJornada; jornadaId: string }) {
+/** Lo que se necesita de una moto para anotar su horómetro. */
+type MotoConHorometro = Pick<MotoJornada, 'moto_id' | 'nombre' | 'horometro'> & {
+  estado?: MotoJornada['estado'];
+};
+
+function LecturaDeMoto({ moto, jornadaId }: { moto: MotoConHorometro; jornadaId: string }) {
   const toast = useToast();
   const consultas = useQueryClient();
   const h = moto.horometro;
@@ -215,24 +220,46 @@ export function HorometrosDelDia({ estado }: { estado: EstadoJornadaActual }) {
       </Boton>
       <SoloConSenal accion="Anotar el horómetro" />
       {abierto ? (
-        <HojaInferior
-          abierta
+        <HojaHorometros
           titulo="Horómetros de hoy"
+          jornadaId={estado.jornada.id}
+          motos={estado.motos}
           alCerrar={() => setAbierto(false)}
-          formulario={estado.motos
-            .map((m) => `${m.horometro?.inicial ?? ''}/${m.horometro?.final ?? ''}`)
-            .join()}
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-slate-600">
-              Al terminar el día se anota el horómetro de cada moto con su foto.
-            </p>
-            {estado.motos.map((m) => (
-              <LecturaDeMoto key={m.moto_id} moto={m} jornadaId={estado.jornada.id} />
-            ))}
-          </div>
-        </HojaInferior>
+        />
       ) : null}
     </>
+  );
+}
+
+/** Hoja con la lectura de cada moto; también la abre el cierre de cualquier día (O-10). */
+export function HojaHorometros({
+  titulo,
+  jornadaId,
+  motos,
+  alCerrar,
+}: {
+  titulo: string;
+  jornadaId: string;
+  motos: readonly MotoConHorometro[];
+  alCerrar: () => void;
+}) {
+  return (
+    <HojaInferior
+      abierta
+      titulo={titulo}
+      alCerrar={alCerrar}
+      formulario={motos
+        .map((m) => `${m.horometro?.inicial ?? ''}/${m.horometro?.final ?? ''}`)
+        .join()}
+    >
+      <div className="space-y-3">
+        <p className="text-sm text-slate-600">
+          Al terminar el día se anota el horómetro de cada moto con su foto.
+        </p>
+        {motos.map((m) => (
+          <LecturaDeMoto key={m.moto_id} moto={m} jornadaId={jornadaId} />
+        ))}
+      </div>
+    </HojaInferior>
   );
 }

@@ -2,7 +2,7 @@
 // leída; se actualiza con `notificacion.nueva` y muestra como *toast* las novedades a JP y ADM.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import {
   ListadoNotificaciones,
   NotificacionesLeidas,
@@ -18,7 +18,9 @@ import { useToast } from './Toast.js';
 const ICONO: Record<string, string> = {
   vencido: 'alarm',
   novedad: 'report',
+  novedad_por_aprobar: 'report',
   novedad_resuelta: 'task_alt',
+  devolucion: 'undo',
   tanqueo_por_aprobar: 'local_gas_station',
   descuadre: 'point_of_sale',
   firma_pendiente: 'draw',
@@ -40,6 +42,7 @@ export function Campana() {
   const { tiempoReal } = useSesion();
   const consultas = useQueryClient();
   const navegar = useNavigate();
+  const { pathname } = useLocation();
   const toast = useToast();
   const [abierta, setAbierta] = useState(false);
   const contenedor = useRef<HTMLDivElement>(null);
@@ -89,7 +92,7 @@ export function Campana() {
 
   const abrir = (n: NotificacionRespuesta) => {
     if (!n.leida) leer.mutate(n.id);
-    const destino = destinoDe(n, yo.rol);
+    const destino = destinoDe(n, yo.rol, pathname.startsWith('/playa'));
     if (destino) {
       setAbierta(false);
       navegar(destino);

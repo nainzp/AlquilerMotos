@@ -22,6 +22,7 @@ import {
   ConsultaServicios,
   CorreccionHoras,
   DecisionExceso,
+  DevolucionCliente,
   ListadoServicios,
   MarcaLlegada,
   MarcaSalida,
@@ -49,6 +50,7 @@ import { origen } from '../auth/auth.controller.js';
 import { type ColumnaExcel, exportarListado } from '../reportes/exportar-listado.js';
 import { AnulacionService } from './anulacion.service.js';
 import { CambioMotoService } from './cambio-moto.service.js';
+import { DevolucionesService } from './devoluciones.service.js';
 import { armarServicio, exigirRango, ServiciosLectura } from './lectura.service.js';
 import { propiedadEnPlaya } from './reglas.js';
 import { ServiciosService } from './servicios.service.js';
@@ -103,6 +105,7 @@ export class ServiciosController {
     private readonly servicios: ServiciosService,
     private readonly tiempo: TiempoService,
     private readonly anulacion: AnulacionService,
+    private readonly devoluciones: DevolucionesService,
     private readonly cambioMoto: CambioMotoService,
     private readonly lectura: ServiciosLectura,
     private readonly unidad: UnidadDeTrabajo,
@@ -271,6 +274,28 @@ export class ServiciosController {
     @Req() req: PeticionConSesion,
   ) {
     return this.anulacion.retirarReserva(yo(req), req.alcance ?? null, id, r);
+  }
+
+  /** Devolver al cliente lo que pagó de más (RF-074): ADM, o quien cobra con la autorización de un administrador. */
+  @Post(':id/devolucion')
+  @HttpCode(200)
+  @Permiso('M08', 'L')
+  @LimiteIngreso()
+  @SinUnidadDeTrabajo()
+  @Respuesta(ServicioRespuesta)
+  devolver(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(DevolucionCliente)) d: DevolucionCliente,
+    @Req() req: PeticionConSesion,
+  ) {
+    return this.devoluciones.registrar(
+      yo(req),
+      id,
+      d,
+      origen(req),
+      req.header('x-dispositivo-id') ?? null,
+      contextoDePeticion(req),
+    );
   }
 
   /** ADM, o quien vende con la autorización de un administrador (RF-014). */

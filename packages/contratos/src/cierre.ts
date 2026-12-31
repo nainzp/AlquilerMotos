@@ -8,7 +8,11 @@ import { JornadaBreve, ResumenFinalLiquidacion } from './liquidacion.js';
 
 const Huella = z.string().regex(/^[0-9a-f]{64}$/, 'Huella SHA-256 en hexadecimal');
 
-/** Un punto de la lista de RF-042, con enlace a la pantalla donde se resuelve. */
+/** Un caso concreto de un punto (un servicio, una novedad), con el enlace que lo abre. */
+export const CasoVerificacion = z.object({ texto: z.string(), enlace: z.string() });
+export type CasoVerificacion = z.infer<typeof CasoVerificacion>;
+
+/** Un punto de la lista de RF-042, con enlace a la pantalla donde se resuelve, en la fecha de la jornada. */
 export const PuntoVerificacion = z.object({
   codigo: z.string(),
   mensaje: z.string(),
@@ -16,6 +20,8 @@ export const PuntoVerificacion = z.object({
   enlace: z.string().nullable(),
   /** Nombres de motos, motoristas o medios afectados. */
   detalle: z.array(z.string()),
+  /** Cada caso por separado, cuando se puede abrir directamente. */
+  casos: z.array(CasoVerificacion),
 });
 export type PuntoVerificacion = z.infer<typeof PuntoVerificacion>;
 

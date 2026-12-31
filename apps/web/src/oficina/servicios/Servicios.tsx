@@ -3,6 +3,7 @@
 // (≤ 366 días). Cada fila abre O-05 en un panel lateral.
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   ListadoServicios,
   MotoRespuesta,
@@ -18,6 +19,7 @@ import { type Columna, Tabla, type TamanoPagina } from '../../comun/componentes/
 import { TarjetaKpi } from '../../comun/componentes/TarjetaKpi.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
+import { regresoAlCierre } from '../../comun/resolucion/reglas.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
 import { UsoDeMotos } from '../../playa/componentes/UsoDeMotos.js';
 import { duracion } from '../../playa/fila.js';
@@ -26,6 +28,7 @@ import { useJornada } from '../../playa/hooks/useJornada.js';
 import { fechaNegocio } from '../../playa/logica.js';
 import { Encabezado } from '../comun/Encabezado.js';
 import { consulta } from '../comun/formularios.js';
+import { fechaInicial } from '../comun/jornada.js';
 import { exportar } from '../comun/listado.js';
 import { PanelServicio, TEXTO_ESTADO } from './PanelServicio.js';
 
@@ -61,9 +64,9 @@ export function problemaRango(
 }
 
 const hoy = () => fechaNegocio(new Date());
-const inicial = (): FiltrosServicios => ({
-  desde: hoy(),
-  hasta: hoy(),
+const inicial = (fecha = hoy()): FiltrosServicios => ({
+  desde: fecha,
+  hasta: fecha,
   moto_id: '',
   estado: '',
   con_novedad: '',
@@ -82,11 +85,17 @@ const ETIQUETAS: Record<keyof FiltrosServicios, string> = {
 export default function Servicios() {
   const { tienePermiso } = useSesion();
   const toast = useToast();
-  const [borrador, setBorrador] = useState<FiltrosServicios>(inicial);
-  const [filtros, setFiltros] = useState<FiltrosServicios>(inicial);
+  const navegar = useNavigate();
+  // `?fecha=…&servicio=…` abre un caso concreto (enlaces del cierre y de los avisos).
+  const [enlace] = useSearchParams();
+  const [filtros, setFiltros] = useState<FiltrosServicios>(() =>
+    inicial(fechaInicial(window.location.search, hoy())),
+  );
+  const [borrador, setBorrador] = useState<FiltrosServicios>(filtros);
   const [pagina, setPagina] = useState(1);
   const [tamano, setTamano] = useState<TamanoPagina>(25);
-  const [abierto, setAbierto] = useState<string | null>(null);
+  const [abierto, setAbierto] = useState<string | null>(() => enlace.get('servicio'));
+  const regreso = regresoAlCierre(`?${enlace.toString()}`);
 
   const motos = useQuery({
     queryKey: ['motos', 'opciones'],
@@ -354,7 +363,13 @@ export default function Servicios() {
           vacio={<EstadoVacio icono="receipt_long" titulo="No hay servicios con estos filtros" />}
         />
       )}
-      {abierto ? <PanelServicio id={abierto} alCerrar={() => setAbierto(null)} /> : null}
+      {abierto ? (
+        <PanelServicio
+          id={abierto}
+          alCerrar={() => setAbierto(null)}
+          alSaldar={regreso ? () => navegar(regreso.ruta) : undefined}
+        />
+      ) : null}
     </div>
   );
 }

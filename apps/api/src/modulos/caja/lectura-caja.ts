@@ -10,10 +10,12 @@ const dec = (v: string | number | null | undefined) => new Decimal(v ?? 0);
 export interface MedioLeido {
   medio: { id: number; nombre: string; esEfectivo: boolean; requiereSoporte: boolean };
   conMovimiento: boolean;
-  /** Lo que entró por el medio, con los recargos. */
+  /** Lo que entró por el medio, con los recargos y menos lo devuelto a los clientes. */
   ingresos: Decimal;
   /** Parte de los ingresos que es recargo (datáfono): no es venta. */
   recargos: Decimal;
+  /** Lo devuelto a los clientes, ya restado de los ingresos (RF-074). */
+  devoluciones: Decimal;
   egresos: Decimal;
   esperado: Decimal;
   contado: Decimal | null;
@@ -53,6 +55,7 @@ export async function leerCaja(bd: UnidadDeTrabajo['bd'], jornadaId: string): Pr
         'medio_pago_id',
         sql<string>`sum(valor + recargo)::text`.as('total'),
         sql<string>`sum(recargo)::text`.as('recargos'),
+        sql<string>`coalesce(-sum(valor) FILTER (WHERE valor < 0), 0)::text`.as('devoluciones'),
       ])
       .where('jornada_id', '=', jornadaId)
       .where('anulado', '=', false)
@@ -106,6 +109,7 @@ export async function leerCaja(bd: UnidadDeTrabajo['bd'], jornadaId: string): Pr
 
   const ingresoDe = new Map(ingresos.map((i) => [Number(i.medio_pago_id), dec(i.total)]));
   const recargoDe = new Map(ingresos.map((i) => [Number(i.medio_pago_id), dec(i.recargos)]));
+  const devueltoDe = new Map(ingresos.map((i) => [Number(i.medio_pago_id), dec(i.devoluciones)]));
   const egresoDe = new Map(egresos.rows.map((e) => [Number(e.medio_pago_id), dec(e.total)]));
   const arqueoDe = new Map(filas.map((f) => [Number(f.medio_pago_id), f]));
 
@@ -133,6 +137,7 @@ export async function leerCaja(bd: UnidadDeTrabajo['bd'], jornadaId: string): Pr
       conMovimiento,
       ingresos: ingreso,
       recargos: recargoDe.get(id) ?? dec(0),
+      devoluciones: devueltoDe.get(id) ?? dec(0),
       egresos: egreso,
       esperado: ingreso.minus(egreso),
       contado: arqueo && arqueo.valor_contado !== null ? dec(arqueo.valor_contado as string) : null,
@@ -195,14 +200,20 @@ export function totalRecargos(c: CajaLeida): Decimal {
   return c.medios.reduce((t, m) => t.plus(m.recargos), dec(0));
 }
 
-/** Servicios no anulados con saldo del alquiler o de su dron (RF-042), con su moto (o cliente) y estado. */
+/**
+ * Servicios no anulados con saldo del alquiler o de su dron (RF-042), con su moto (o cliente) y estado. El saldo es
+ * negativo si el cliente pagó de más.
+ */
 export async function serviciosConSaldo(
   bd: UnidadDeTrabajo['bd'],
   jornadaId: string,
-): Promise<{ id: string; moto: string; estado: string }[]> {
-  const r = await sql<{ id: string; moto: string; estado: string }>`
+): Promise<{ id: string; moto: string; estado: string; saldo: string }[]> {
+  const r = await sql<{ id: string; moto: string; estado: string; saldo: string }>`
     SELECT s.id, coalesce(m.nombre::text, 'En fila: ' || coalesce(s.cliente_nombre, 'sin nombre')) AS moto,
-           s.estado::text AS estado
+           s.estado::text AS estado,
+           (s.valor_total + coalesce(rd.valor_producido, 0)
+             - (SELECT coalesce(sum(pg.valor), 0) FROM alquiler.pago pg
+                 WHERE (pg.servicio_id = s.id OR pg.registro_dron_id = rd.id) AND NOT pg.anulado))::numeric(14,2)::text AS saldo
       FROM alquiler.servicio s
       LEFT JOIN alquiler.moto m ON m.id = s.moto_id
       LEFT JOIN alquiler.registro_dron rd ON rd.servicio_id = s.id AND NOT rd.anulado

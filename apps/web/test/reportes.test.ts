@@ -99,6 +99,13 @@ describe('campana', () => {
     expect(destinoDe({ enlace: '/admin/cierre' }, 'motorista')).toBeNull();
     expect(destinoDe({ enlace: 'https://ejemplo.co/admin' }, 'administrador')).toBeNull();
     expect(destinoDe({ enlace: null }, 'administrador')).toBeNull();
+    // Una novedad se abre en la playa si la persona está en la playa.
+    const novedad = '/admin/gastos-novedades?fecha=2026-12-29&novedad=1f0c';
+    expect(destinoDe({ enlace: novedad }, 'jefe_playa')).toBe(novedad);
+    expect(destinoDe({ enlace: novedad }, 'jefe_playa', true)).toBe(
+      '/playa/por-aprobar?novedad=1f0c',
+    );
+    expect(destinoDe({ enlace: novedad }, 'motorista', true)).toBeNull();
   });
 
   it('el contador tiene tope y la clave VAPID se decodifica de base64url', () => {

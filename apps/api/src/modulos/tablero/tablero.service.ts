@@ -240,7 +240,7 @@ export class TableroService {
       'novedades_por_resolver',
       novedades.map((n) => (n.moto ? `${n.tipo} · ${n.moto}` : n.tipo)),
       (n) => varios(n, 'novedad por resolver', 'novedades por resolver'),
-      '/admin/gastos-novedades',
+      '/admin/gastos-novedades?pestana=novedades',
     );
     agregar(
       'tanqueos_por_aprobar',
@@ -362,7 +362,8 @@ export class TableroService {
                'Servicio anulado: ' || coalesce(anulado_motivo, ''), NULL
           FROM s WHERE anulado_en IS NOT NULL
         UNION ALL
-        SELECT 'pago:' || p.id, p.registrado_en, 'pago', coalesce(s.moto, 'Dron'), mp.nombre,
+        SELECT 'pago:' || p.id, p.registrado_en, CASE WHEN p.valor < 0 THEN 'devolucion' ELSE 'pago' END,
+               coalesce(s.moto, 'Dron'), mp.nombre,
                (p.valor + p.recargo)::numeric(14,2)::text
           FROM alquiler.pago p
           JOIN alquiler.medio_pago mp ON mp.id = p.medio_pago_id

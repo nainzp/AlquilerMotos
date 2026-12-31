@@ -11,8 +11,19 @@ export function saleComoToast(tipo: string, rol: Rol): boolean {
   return tipo === 'novedad' && (rol === 'jefe_playa' || rol === 'administrador');
 }
 
-/** Pantalla a la que lleva la notificación, o `null` si el rol no entra a esa experiencia. */
-export function destinoDe(n: Pick<NotificacionRespuesta, 'enlace'>, rol: Rol): string | null {
+/**
+ * Pantalla a la que lleva la notificación, o `null` si el rol no entra a esa experiencia. Una novedad por aprobar se
+ * abre en la playa si la persona está en la playa.
+ */
+export function destinoDe(
+  n: Pick<NotificacionRespuesta, 'enlace'>,
+  rol: Rol,
+  enPlaya = false,
+): string | null {
+  const novedad = /^\/admin\/gastos-novedades\?.*\bnovedad=([0-9a-f-]+)/.exec(n.enlace ?? '')?.[1];
+  if (novedad && enPlaya && puedeEntrar(rol, 'playa') && puedeEntrar(rol, 'admin')) {
+    return `/playa/por-aprobar?novedad=${novedad}`;
+  }
   const raiz = /^\/(playa|admin|dueno)(\/|$)/.exec(n.enlace ?? '')?.[1];
   return raiz && puedeEntrar(rol, raiz as Experiencia) ? n.enlace : null;
 }

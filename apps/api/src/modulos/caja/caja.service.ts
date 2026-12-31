@@ -70,6 +70,7 @@ export class CajaService {
       con_movimiento: m.conMovimiento,
       ingresos: aTexto(m.ingresos),
       recargos: aTexto(m.recargos),
+      devoluciones: aTexto(m.devoluciones),
       egresos: aTexto(m.egresos),
       esperado: aTexto(m.esperado),
       contado: m.contado ? aTexto(m.contado) : null,

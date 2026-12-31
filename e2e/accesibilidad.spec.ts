@@ -150,6 +150,7 @@ test.describe('accesibilidad', () => {
       ['M-09', '/playa/registrar/novedad'],
       ['M-10', '/playa/sincronizacion'],
       ['M-12', '/playa/mas'],
+      ['Por aprobar', '/playa/por-aprobar'],
       ['Abrir jornada', '/playa/abrir'],
     ];
     const axe: string[] = [];
@@ -250,6 +251,7 @@ test.describe('accesibilidad', () => {
       '/admin/servicios',
       '/admin/gasolina',
       '/admin/gastos-novedades',
+      '/admin/gastos-novedades?pestana=novedades',
       '/admin/dron',
       '/admin/caja',
       '/admin/cierre',

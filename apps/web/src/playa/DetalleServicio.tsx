@@ -14,6 +14,8 @@ import { useToast } from '../comun/componentes/Toast.js';
 import { useEnLinea } from '../comun/conexion.js';
 import { formatearCronometro, formatearHora, formatearMonto } from '../comun/formato.js';
 import { useSesion } from '../comun/sesion/ContextoSesion.js';
+import { RegistrarDevolucion } from '../comun/resolucion/RegistrarDevolucion.js';
+import { porDevolver } from '../comun/resolucion/reglas.js';
 import { CLAVE_JORNADA } from '../comun/tiempo-real.js';
 import { ContratoServicio } from '../comun/contrato/ContratoServicio.js';
 import { AmpliarTiempo } from './componentes/AmpliarTiempo.js';
@@ -167,6 +169,7 @@ export default function DetalleServicio() {
   const [retirando, setRetirando] = useState(false);
   const [cambiando, setCambiando] = useState(false);
   const [decidiendo, setDecidiendo] = useState(false);
+  const [devolviendo, setDevolviendo] = useState(false);
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const crono = useCronometro(
     s?.estado === 'en_agua' ? s.salida_en : null,
@@ -184,6 +187,7 @@ export default function DetalleServicio() {
     tienePermiso('M07', 'C') && fecha && ['vendido', 'pagado', 'en_agua'].includes(s.estado);
 
   const decision = fecha ? decisionExceso(s) : null;
+  const devolver = porDevolver(s);
 
   return (
     <div className="space-y-4 pb-8">
@@ -295,6 +299,19 @@ export default function DetalleServicio() {
             {TEXTO_ACCION[accion]}
           </Boton>
         ) : null}
+        {devolver && tienePermiso('M08', 'C') ? (
+          <>
+            <Boton
+              tactil
+              icono="undo"
+              disabled={!enLinea || pendiente}
+              onClick={() => setDevolviendo(true)}
+            >
+              Registrar devolución de {formatearMonto(devolver)}
+            </Boton>
+            <SoloConSenal accion="Registrar la devolución" />
+          </>
+        ) : null}
         {/* Hasta que se registra la llegada. */}
         {s.estado === 'en_agua' && fecha && tienePermiso('M09', 'C') ? (
           <Boton tactil variante="secundario" icono="swap_horiz" onClick={() => setCambiando(true)}>
@@ -400,6 +417,9 @@ export default function DetalleServicio() {
       ) : null}
       {decidiendo && decision ? (
         <ExcesoSinCobro servicio={s} alCerrar={() => setDecidiendo(false)} />
+      ) : null}
+      {devolviendo ? (
+        <RegistrarDevolucion servicioId={s.id} alCerrar={() => setDevolviendo(false)} />
       ) : null}
       <ModalMarca marcas={marcas} />
     </div>

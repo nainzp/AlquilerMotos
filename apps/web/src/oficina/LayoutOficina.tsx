@@ -9,7 +9,10 @@ import { IndicadorConexion } from '../comun/componentes/IndicadorConexion.js';
 import { Avatar, NOMBRE_ROL } from '../comun/componentes/Perfil.js';
 import { useEnLinea } from '../comun/conexion.js';
 import { LogoEmpresa, nombreEmpresa, useEmpresa } from '../comun/empresa.js';
+import { formatearFecha } from '../comun/formato.js';
+import { regresoAlCierre } from '../comun/resolucion/reglas.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
+import { puedeEntrar } from '../comun/sesion/experiencias.js';
 import { entradaActiva, menuVisible } from './menu.js';
 
 export const VERSION = import.meta.env.VITE_VERSION ?? '0.1.0';
@@ -37,7 +40,8 @@ export function LayoutOficina({
   const yo = useYo();
   const { salir } = useSesion();
   const enLinea = useEnLinea();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const regreso = regresoAlCierre(search);
   const [menuAbierto, setMenuAbierto] = useState(false);
   const activa = entradaActiva(pathname);
 
@@ -74,6 +78,15 @@ export function LayoutOficina({
     <>
       <Marca />
       {navegacion}
+      {puedeEntrar(yo.rol, 'playa') ? (
+        <Link
+          to="/playa"
+          className="flex items-center gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-600 hover:bg-slate-50"
+        >
+          <Icono nombre="beach_access" />
+          Ir a la playa
+        </Link>
+      ) : null}
       <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
         <span>v{VERSION}</span>
         <IndicadorConexion estado={enLinea ? { tipo: 'en_linea' } : { tipo: 'sin_conexion' }} />
@@ -150,7 +163,18 @@ export function LayoutOficina({
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl p-4 lg:p-6">{children}</main>
+      <main className="mx-auto max-w-7xl p-4 lg:p-6">
+        {regreso ? (
+          <Link
+            to={regreso.ruta}
+            className="mb-4 flex items-center gap-2 rounded-lg bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-sky-100"
+          >
+            <Icono nombre="arrow_back" className="!text-base" />
+            Volver al cierre del {formatearFecha(regreso.fecha)}
+          </Link>
+        ) : null}
+        {children}
+      </main>
     </div>
   );
 }

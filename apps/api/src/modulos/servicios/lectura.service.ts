@@ -402,6 +402,7 @@ export class ServiciosLectura {
         'p.recargo',
         'p.referencia',
         'p.comprobante_id',
+        'p.nota',
         'p.anulado',
         'p.anulado_en',
         'p.anulado_motivo',
@@ -490,10 +491,11 @@ export class ServiciosLectura {
       },
     ];
     for (const p of pagosFilas) {
+      const devuelto = p.valor.startsWith('-');
       hitos.push({
-        tipo: 'pago',
+        tipo: devuelto ? 'devolucion' : 'pago',
         en: iso(p.registrado_en)!,
-        detalle: `${p.medio_nombre} ${p.valor}${p.concepto === 'dron' ? ' · dron' : ''}`,
+        detalle: `${p.medio_nombre} ${p.valor.replace('-', '')}${p.concepto === 'dron' ? ' · dron' : ''}${p.nota ? ` · ${p.nota}` : ''}`,
       });
       if (p.anulado_en)
         hitos.push({
@@ -544,6 +546,7 @@ export function armarPago(p: {
   recargo: string;
   referencia: string | null;
   comprobante_id: string | null;
+  nota: string | null;
   anulado: boolean;
   anulado_motivo: string | null;
   registrado_en: Date;
@@ -560,6 +563,7 @@ export function armarPago(p: {
     recargo: p.recargo,
     referencia: p.referencia,
     comprobante_id: p.comprobante_id,
+    nota: p.nota,
     anulado: p.anulado,
     anulado_motivo: p.anulado_motivo,
     registrado_en: iso(p.registrado_en)!,

@@ -32,6 +32,8 @@ contratar.
 | C-20 | Horómetro: si el recorrido no coincide con los minutos cobrados, ¿qué diferencia se acepta y qué se hace? Hoy solo se muestra. | No |
 | C-21 | Exceso sin cobro: hoy lo deciden el jefe de playa y el administrador. ¿También la planillera o la secretaria? | No |
 | C-22 | Cambio de moto: el tiempo contratado sigue corriendo mientras se hace el cambio. ¿Se le repone al cliente el tiempo perdido por la falla? Hoy se puede ampliar o no cobrar el exceso. | No |
+| C-23 | Devoluciones al cliente: hoy el administrador las registra solo, sin segunda aprobación, y los demás necesitan su contraseña. ¿Está bien así, o por encima de cierto valor debe aprobar otra persona? | No |
+| C-24 | Si el cliente pagó con datáfono y se le devuelve una parte, ¿se le devuelve también el 8 % de recargo de esa parte? Hoy no: se devuelve solo lo abonado al alquiler. | No |
 
 ### Para el desarrollador
 

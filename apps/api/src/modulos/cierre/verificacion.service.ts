@@ -1,10 +1,12 @@
-// T134 · Verificación del cierre (RF-042): bloqueantes con enlace a la pantalla donde se resuelven,
+// T134 · Verificación del cierre (RF-042): bloqueantes con enlace a la pantalla donde se resuelven, en la fecha de
+// la jornada, y a cada servicio o novedad cuando son pocos y concretos,
 // advertencias que no bloquean, dispositivos con pendientes, firmas de la versión en curso, huella del
 // resumen que se firma (D-5) y las acciones que puede hacer quien consulta. La lista depende de la
 // etapa: el arqueo completo y las novedades de descuadre aprobadas se exigen desde la conciliación.
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type {
+  CasoVerificacion,
   FirmaCierre,
   PuntoVerificacion,
   ResumenFinalLiquidacion,
@@ -120,7 +122,29 @@ export class VerificacionService {
       detalle: string[],
       enlace: string | null,
       cantidad = detalle.length,
-    ) => lista.push({ codigo, mensaje, cantidad, enlace, detalle });
+      casos: CasoVerificacion[] = [],
+    ) => lista.push({ codigo, mensaje, cantidad, enlace, detalle, casos });
+    const en = (ruta: string) => `${ruta}?fecha=${base.fecha}`;
+    const servicio = (id: string, texto: string): CasoVerificacion => ({
+      texto,
+      enlace: `${en('/admin/servicios')}&servicio=${id}`,
+    });
+    /** Un punto formado por servicios: cada uno se abre por separado. */
+    const deServicios = (
+      lista: PuntoVerificacion[],
+      codigo: string,
+      mensaje: string,
+      servicios: { id: string; nombre: string; texto?: string }[],
+    ) =>
+      punto(
+        lista,
+        codigo,
+        mensaje,
+        servicios.map((s) => s.nombre),
+        en('/admin/servicios'),
+        servicios.length,
+        servicios.map((s) => servicio(s.id, s.texto ?? s.nombre)),
+      );
 
     // Servicios sin finalizar.
     const activos = await bd
@@ -131,6 +155,7 @@ export class VerificacionService {
         sql<string>`coalesce(m.nombre::text, 'En fila: ' || coalesce(s.cliente_nombre, 'sin nombre'))`.as(
           'nombre',
         ),
+        's.id',
         's.estado',
       ])
       .where('s.jornada_id', '=', jornadaId)
@@ -138,14 +163,13 @@ export class VerificacionService {
       .orderBy('nombre')
       .execute();
     for (const estado of ['en_agua', 'pagado', 'vendido'] as const) {
-      const motos = activos.filter((a) => a.estado === estado).map((a) => a.nombre);
-      if (motos.length > 0) {
-        punto(
+      const enEstado = activos.filter((a) => a.estado === estado);
+      if (enEstado.length > 0) {
+        deServicios(
           bloqueantes,
           `SERVICIOS_${estado.toUpperCase()}`,
-          `${plural(motos.length, 'servicio', 'servicios')} ${ESTADOS_ACTIVOS[estado]}: ${motos.join(', ')}`,
-          motos,
-          '/admin/servicios',
+          `${plural(enEstado.length, 'servicio', 'servicios')} ${ESTADOS_ACTIVOS[estado]}: ${enEstado.map((a) => a.nombre).join(', ')}`,
+          enEstado,
         );
       }
     }
@@ -155,12 +179,17 @@ export class VerificacionService {
     );
     if (conSaldo.length > 0) {
       const motos = conSaldo.map((s) => s.moto);
-      punto(
+      deServicios(
         bloqueantes,
         'SALDOS_PENDIENTES',
         `${plural(motos.length, 'servicio finalizado', 'servicios finalizados')} con saldo distinto de $0: ${motos.join(', ')}`,
-        motos,
-        '/admin/servicios',
+        conSaldo.map((s) => ({
+          id: s.id,
+          nombre: s.moto,
+          texto: s.saldo.startsWith('-')
+            ? `${s.moto}: devolver ${pesos(s.saldo.slice(1))} al cliente`
+            : `${s.moto}: cobrar ${pesos(s.saldo)}`,
+        })),
       );
     }
     // Novedades reportadas (las de descuadre van con la caja).
@@ -168,10 +197,19 @@ export class VerificacionService {
       .selectFrom('novedad as n')
       .innerJoin('tipo_novedad as t', 't.id', 'n.tipo_novedad_id')
       .leftJoin('moto as m', 'm.id', 'n.moto_id')
-      .select(['t.nombre as tipo', 't.codigo', 'm.nombre as moto'])
+      .select(['n.id', 't.nombre as tipo', 't.codigo', 'm.nombre as moto', 'n.servicio_id'])
       .where('n.jornada_id', '=', jornadaId)
       .where('n.estado', '=', 'reportada')
+      .orderBy('n.reportado_en')
       .execute();
+    // Una devolución se resuelve en su servicio, registrando el dinero que se entregó (RF-074).
+    const porDevolver = new Set(conSaldo.filter((s) => s.saldo.startsWith('-')).map((s) => s.id));
+    const casoNovedad = (n: (typeof novedades)[number]): CasoVerificacion => {
+      const texto = n.moto ? `${n.tipo} · ${n.moto}` : n.tipo;
+      return n.codigo === 'devolucion' && n.servicio_id && porDevolver.has(n.servicio_id)
+        ? servicio(n.servicio_id, texto)
+        : { texto, enlace: `${en('/admin/gastos-novedades')}&novedad=${n.id}` };
+    };
     const operativas = novedades.filter((n) => n.codigo !== 'descuadre');
     if (operativas.length > 0) {
       const detalle = operativas.map((n) => (n.moto ? `${n.tipo} · ${n.moto}` : n.tipo));
@@ -180,7 +218,9 @@ export class VerificacionService {
         'NOVEDADES_REPORTADAS',
         `${plural(detalle.length, 'novedad', 'novedades')} sin resolver: ${detalle.join(', ')}`,
         detalle,
-        '/admin/gastos-novedades',
+        `${en('/admin/gastos-novedades')}&pestana=novedades`,
+        detalle.length,
+        operativas.map(casoNovedad),
       );
     }
     // Tanqueos sin aprobar y precio real.
@@ -199,16 +239,16 @@ export class VerificacionService {
         'TANQUEOS_SIN_APROBAR',
         `${plural(sinAprobar.length, 'tanqueo', 'tanqueos')} sin aprobar: ${[...new Set(sinAprobar)].join(', ')}`,
         sinAprobar,
-        '/admin/gasolina',
+        en('/admin/gasolina'),
       );
     }
     if (tanqueos.length > 0 && extra.precio_real_galon === null) {
       punto(
         bloqueantes,
         'PRECIO_REAL_FALTANTE',
-        'Falta el precio real del galón de hoy',
+        'Falta el precio real del galón del día',
         [],
-        '/admin/gasolina',
+        `${en('/admin/gasolina')}&pestana=compras`,
         1,
       );
     }
@@ -270,7 +310,7 @@ export class VerificacionService {
         'DESCUADRE_SIN_NOVEDAD',
         `Descuadre sin novedad en: ${sinNovedad.join(', ')}`,
         sinNovedad,
-        '/admin/caja',
+        en('/admin/caja'),
       );
     }
     if (conCaja) {
@@ -286,7 +326,7 @@ export class VerificacionService {
           'ARQUEO_INCOMPLETO',
           caja.cierreId ? `Arqueo incompleto: ${faltan.join(', ')}` : 'Falta el arqueo de la caja',
           faltan,
-          '/admin/caja',
+          en('/admin/caja'),
           Math.max(faltan.length, 1),
         );
       }
@@ -299,7 +339,11 @@ export class VerificacionService {
           'DESCUADRE_POR_APROBAR',
           `Novedad de descuadre sin aprobar por el administrador: ${porAprobar.join(', ')}`,
           porAprobar,
-          '/admin/gastos-novedades',
+          `${en('/admin/gastos-novedades')}&pestana=novedades`,
+          porAprobar.length,
+          novedades
+            .filter((n) => n.codigo === 'descuadre')
+            .map((n) => ({ ...casoNovedad(n), texto: n.tipo })),
         );
       }
     }
@@ -312,7 +356,7 @@ export class VerificacionService {
     } catch (error) {
       if (!(error instanceof ErrorNegocio)) throw error;
       errorCalculo = error.message;
-      punto(bloqueantes, 'LIQUIDACION_INVALIDA', error.message, [], '/admin/liquidaciones', 1);
+      punto(bloqueantes, 'LIQUIDACION_INVALIDA', error.message, [], en('/admin/liquidaciones'), 1);
     }
     if (calculo && calculo.excedidos.size > 0) {
       const nombres = [...calculo.excedidos].map((id) => calculo!.datos.empleados.get(id) ?? id);
@@ -321,7 +365,7 @@ export class VerificacionService {
         'AHORRO_SUPERA_NETO',
         `Ahorro mayor que el pago neto: ${nombres.join(', ')}`,
         nombres,
-        '/admin/liquidaciones',
+        en('/admin/liquidaciones'),
       );
     }
 
@@ -331,7 +375,7 @@ export class VerificacionService {
         'COMISION_SIN_REPARTIR',
         MENSAJE_SIN_REPARTIR(calculo),
         [],
-        '/admin/liquidaciones',
+        en('/admin/liquidaciones'),
         1,
       );
     }
@@ -347,7 +391,7 @@ export class VerificacionService {
           'MOTORISTAS_SIN_FIRMA',
           `${plural(sinFirma.length, 'motorista', 'motoristas')} sin firmar su día: ${sinFirma.join(', ')}`,
           sinFirma,
-          '/admin/liquidaciones',
+          en('/admin/liquidaciones'),
         );
       }
     }
@@ -368,33 +412,31 @@ export class VerificacionService {
         'DRON_SIN_REGISTRAR',
         `Los contratos suman ${pesos(dron.contratado)} de dron y hay ${pesos(dron.registrado)} registrados`,
         [],
-        '/admin/dron',
+        en('/admin/dron'),
         1,
       );
     }
     const sinAcompanante = await bd
       .selectFrom('servicio as s')
       .leftJoin('moto as m', 'm.id', 's.moto_id')
-      .select(sql<string>`coalesce(m.nombre::text, 'En fila')`.as('nombre'))
+      .select(['s.id', sql<string>`coalesce(m.nombre::text, 'En fila')`.as('nombre')])
       .where('s.jornada_id', '=', jornadaId)
       .where('s.estado', '<>', 'anulado')
       .where('s.con_menor', '=', true)
       .where('s.motorista_menor_id', 'is', null)
       .execute();
     if (sinAcompanante.length > 0) {
-      const motos = sinAcompanante.map((s) => s.nombre);
-      punto(
+      deServicios(
         advertencias,
         'MENOR_SIN_MOTORISTA',
-        `Falta indicar qué motorista acompañó al menor de edad en: ${motos.join(', ')}`,
-        motos,
-        '/admin/servicios',
+        `Falta indicar qué motorista acompañó al menor de edad en: ${sinAcompanante.map((s) => s.nombre).join(', ')}`,
+        sinAcompanante,
       );
     }
     const corregidas = await bd
       .selectFrom('servicio as s')
       .innerJoin('moto as m', 'm.id', 's.moto_id')
-      .select('m.nombre')
+      .select(['s.id', 'm.nombre'])
       .where('s.jornada_id', '=', jornadaId)
       .where('s.estado', '<>', 'anulado')
       .where((eb) =>
@@ -402,13 +444,11 @@ export class VerificacionService {
       )
       .execute();
     if (corregidas.length > 0) {
-      const motos = corregidas.map((c) => c.nombre);
-      punto(
+      deServicios(
         advertencias,
         'HORAS_CORREGIDAS',
-        `${plural(motos.length, 'servicio', 'servicios')} con horas corregidas en la revisión: ${motos.join(', ')}`,
-        motos,
-        '/admin/servicios',
+        `${plural(corregidas.length, 'servicio', 'servicios')} con horas corregidas en la revisión: ${corregidas.map((c) => c.nombre).join(', ')}`,
+        corregidas,
       );
     }
 

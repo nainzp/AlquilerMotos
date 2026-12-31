@@ -75,6 +75,7 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `PATCH /servicios/{id}/horas` | JP, ADM | `{version, salida_en?, llegada_en?, motivo (≥ 15)}` | RF-022 |
 | `POST /servicios/{id}/cambio-moto` | PLA, JP, ADM; MOT (p) | Solo `en_agua`: `{id, version, moto_id, motivo_id, nota?, a_mantenimiento?, cambiado_en?, hora_origen}`; idempotente por `id`; 409 `ESTADO_INVALIDO`, `MOTO_NO_DISPONIBLE`; 422 `MISMA_MOTO`, `MOTIVO_INVALIDO`, `HORA_INVALIDA` | RF-072 |
 | `PATCH /servicios/{id}/exceso` | JP, ADM | Solo `finalizado`: `{version, cobrar, motivo (15 a 500)}`; `cobrar: false` descarta el exceso y `true` lo vuelve a cobrar; 422 `SIN_EXCESO` | RF-073 |
+| `POST /servicios/{id}/devolucion` | ADM, o quien cobra con `autorizacion` de ADM | `{id, valor, medio_pago_id, referencia?, nota (5 a 500), autorizacion?}`; idempotente por `id`; 409 `SIN_SALDO_A_FAVOR`, `DEVOLUCION_CAMBIO` o `JORNADA_CERRADA`. Deja un pago con valor negativo y resuelve las novedades de devolución del servicio | RF-074 |
 | `POST /servicios/{id}/anular` | ADM, o cualquiera con `autorizacion` | `{version, motivo (15 a 500), autorizacion?: {usuario, contrasena}}`; anula sus pagos en cascada | RF-014 |
 | `POST /pagos` | VEN (p), PLA, JP, SEC, ADM | `{id, servicio_id | registro_dron_id, concepto, medio_pago_id, valor, referencia?, comprobante_id?, recibido?}` → pago y saldo; `cambio` si es efectivo | RF-012, RF-021 |
 | `POST /pagos/{id}/anular` | ADM, o cualquiera con `autorizacion` de ADM (3.4-3; SEC no anula por sí sola, SRS v1.3) | `{motivo, autorizacion?}` | RF-014, RN-18 |
@@ -88,7 +89,9 @@ Catálogo de endpoints de la API única. Los esquemas exactos (Zod) viven en `pa
 | `POST /compras-gasolina`, `GET`, `POST /{id}/anular` | SEC, JP, ADM | `{galones, valor, proveedor?, medio_pago_id?, soporte_id?}` | RF-024 |
 | `POST /gastos`, `GET`, `POST /gastos/{id}/anular` | PLA, JP, SEC, ADM | `{id, tipo_gasto_id, moto_id?, valor, descripcion, medio_pago_id?, soporte_id?}` | RF-026 |
 | `POST /novedades` | Playa, SEC, ADM | `{id, tipo_novedad_id, moto_id?, servicio_id?, medio_pago_id?, responsable?, descripcion, valor_ajuste?, archivos: [id] (≤ 5)}` | RF-028, RF-041 |
-| `GET /novedades` · `POST /novedades/{id}/resolver` | Resolver: JP sin ajuste, ADM con o sin ajuste; nunca quien reportó | `{decision: aprobar | rechazar, comentario}` | RF-029 |
+| `GET /novedades` · `POST /novedades/{id}/resolver` | Resolver: JP sin ajuste, ADM con o sin ajuste; nunca quien reportó | `{decision: aprobar | rechazar, comentario}`; 409 `DEVOLUCION_SIN_REGISTRAR` si falta devolver dinero. ADM resuelve sus propias devoluciones | RF-029, RF-074 |
+| `POST /novedades/{id}/autorizar` | Quien registra novedades, con `autorizacion: {usuario, contrasena}` de un JP o ADM que no la reportó | Igual que resolver; queda a nombre de quien autoriza; 403 `AUTORIZACION_INVALIDA` | RF-029 |
+| `POST /novedades/{id}/avisar` | Quien registra novedades | Avisa en la campana a los JP y ADM que pueden resolverla: `{avisados: [nombre]}`; 409 `AVISO_RECIENTE` (10 min) o `SIN_APROBADOR` | RF-029 |
 | `POST /registros-dron`, `GET`, `POST /{id}/anular` | JP, SEC, ADM | `{operador_nombre, descripcion?, valor_producido, pagos: [...]}` | RF-030 |
 
 ## 7. Liquidación

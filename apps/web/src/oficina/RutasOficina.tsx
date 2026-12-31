@@ -56,6 +56,8 @@ function ConPermiso({ modulo, children }: { modulo: string; children: ReactNode 
 }
 
 export default function RutasOficina() {
+  // Un aviso o un pendiente del cierre puede llevar a la misma pantalla con otro caso: se abre de nuevo.
+  const { key: llave } = useLocation();
   return (
     <LayoutOficina>
       <Routes>
@@ -135,7 +137,7 @@ export default function RutasOficina() {
           path="servicios"
           element={
             <ConPermiso modulo="M07">
-              <Servicios />
+              <Servicios key={llave} />
             </ConPermiso>
           }
         />
@@ -143,7 +145,7 @@ export default function RutasOficina() {
           path="gasolina"
           element={
             <ConPermiso modulo="M10">
-              <Gasolina />
+              <Gasolina key={llave} />
             </ConPermiso>
           }
         />
@@ -151,7 +153,7 @@ export default function RutasOficina() {
           path="gastos-novedades"
           element={
             <ConPermiso modulo="M12">
-              <GastosNovedades />
+              <GastosNovedades key={llave} />
             </ConPermiso>
           }
         />

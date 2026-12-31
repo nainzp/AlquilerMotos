@@ -26,8 +26,10 @@ export const MedioCaja = z.object({
   }),
   /** Tuvo pagos o egresos en la jornada: su contado es obligatorio (RF-040). */
   con_movimiento: z.boolean(),
-  /** Incluye los recargos. */
+  /** Incluye los recargos, menos lo devuelto a los clientes. */
   ingresos: Monto,
+  /** Lo devuelto a los clientes por este medio, ya restado de los ingresos (RF-074). */
+  devoluciones: Monto,
   /** Parte de los ingresos que es recargo del medio de pago. */
   recargos: Monto,
   egresos: Monto,

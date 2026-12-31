@@ -27,7 +27,9 @@ import {
   formatearHorometro,
   formatearMonto,
 } from '../../comun/formato.js';
+import { conRegreso } from '../../comun/resolucion/reglas.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
+import { HojaHorometros } from '../../playa/componentes/Horometro.js';
 import { duracion } from '../../playa/fila.js';
 import { Campo, Selector } from '../comun/Campo.js';
 import { Encabezado } from '../comun/Encabezado.js';
@@ -44,6 +46,7 @@ export default function CierreDia() {
   const toast = useToast();
   const { fecha, setFecha, hoy, jornada, cargando } = useJornadaDelDia();
   const [dialogo, setDialogo] = useState<Dialogo>(null);
+  const [horometros, setHorometros] = useState(false);
   const verificacion = useQuery({
     queryKey: ['cierre', jornada?.id],
     enabled: !!jornada,
@@ -183,6 +186,9 @@ export default function CierreDia() {
                 vacio={cerrada ? 'La jornada está cerrada' : 'Nada impide el cierre'}
                 puntos={v.bloqueantes}
                 tono="peligro"
+                {...(tienePermiso('M06', 'A')
+                  ? { resolverAqui: { HOROMETRO_PENDIENTE: () => setHorometros(true) } }
+                  : {})}
               />
               <ListaPuntos
                 titulo="Advertencias"
@@ -197,6 +203,24 @@ export default function CierreDia() {
             <Resumen v={v} />
           </div>
           <UsoMotos v={v} />
+          {horometros ? (
+            <HojaHorometros
+              titulo={`Horómetros del ${formatearFecha(v.jornada.fecha)}`}
+              jornadaId={v.jornada.id}
+              motos={v.uso_motos.map((u) => ({
+                moto_id: u.moto.id,
+                nombre: u.moto.nombre,
+                horometro: {
+                  inicial: u.horometro_inicial,
+                  inicial_foto_id: u.horometro_inicial_foto_id,
+                  final: u.horometro_final,
+                  final_foto_id: u.horometro_final_foto_id,
+                  minutos: u.minutos_horometro,
+                },
+              }))}
+              alCerrar={() => setHorometros(false)}
+            />
+          ) : null}
           {dialogo === 'firmar' || dialogo === 'aprobar' ? (
             <PanelFirma
               v={v}
@@ -324,11 +348,14 @@ function ListaPuntos({
   vacio,
   puntos,
   tono,
+  resolverAqui,
 }: {
   titulo: string;
   vacio: string;
   puntos: readonly PuntoVerificacion[];
   tono: 'peligro' | 'alerta';
+  /** Lo que se resuelve sin salir del cierre, por código. */
+  resolverAqui?: Record<string, () => void>;
 }) {
   const clases =
     tono === 'peligro'
@@ -355,12 +382,41 @@ function ListaPuntos({
                   />
                   {p.mensaje}
                 </span>
-                {p.enlace ? (
-                  <Link to={p.enlace} className="shrink-0 font-semibold underline">
+                {resolverAqui?.[p.codigo] ? (
+                  <button
+                    type="button"
+                    className="shrink-0 font-semibold underline"
+                    onClick={resolverAqui[p.codigo]}
+                  >
+                    Resolver
+                  </button>
+                ) : p.casos.length <= 1 && (p.casos[0]?.enlace ?? p.enlace) ? (
+                  <Link
+                    to={conRegreso(p.casos[0]?.enlace ?? p.enlace!)}
+                    className="shrink-0 font-semibold underline"
+                  >
                     Resolver
                   </Link>
                 ) : null}
               </div>
+              {p.casos.length > 1 ? (
+                <ul className="ml-6 mt-2 space-y-1">
+                  {p.casos.map((c, i) => (
+                    <li key={i} className="flex items-start justify-between gap-3">
+                      <span>{c.texto}</span>
+                      <Link
+                        to={conRegreso(c.enlace)}
+                        aria-label={`Resolver ${c.texto}`}
+                        className="shrink-0 font-semibold underline"
+                      >
+                        Resolver
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : p.casos[0] && !p.mensaje.includes(p.casos[0].texto) ? (
+                <p className="ml-6 mt-1">{p.casos[0].texto}</p>
+              ) : null}
             </li>
           ))}
         </ul>

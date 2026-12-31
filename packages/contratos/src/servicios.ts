@@ -112,7 +112,16 @@ export const ServicioRespuesta = z.object({
 export type ServicioRespuesta = z.infer<typeof ServicioRespuesta>;
 
 export const HitoServicio = z.object({
-  tipo: z.enum(['venta', 'pago', 'pago_anulado', 'salida', 'cambio_moto', 'llegada', 'anulacion']),
+  tipo: z.enum([
+    'venta',
+    'pago',
+    'devolucion',
+    'pago_anulado',
+    'salida',
+    'cambio_moto',
+    'llegada',
+    'anulacion',
+  ]),
   en: Instante,
   detalle: z.string().nullable(),
 });

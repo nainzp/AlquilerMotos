@@ -41,7 +41,7 @@ import {
   quienAtiende,
   VERSION_DESACTUALIZADA,
 } from './reglas.js';
-import { novedadDevolucion } from './servicios.service.js';
+import { DevolucionesService } from './devoluciones.service.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 /** Duración a partir de la cual la llegada pide confirmación (RF-020). */
@@ -125,6 +125,7 @@ export class TiempoService {
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
     private readonly cambios: CambiosLiquidacion,
+    private readonly devoluciones: DevolucionesService,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -414,7 +415,7 @@ export class TiempoService {
     // El saldo a favor es solo del alquiler: el dron no cambia con las horas.
     const saldo = saldoAlquiler(actualizado);
     if (centavos(saldo) < 0n) {
-      await novedadDevolucion(this.unidad.bd, {
+      await this.devoluciones.abrir({
         jornadaId,
         motoId: actualizado.moto_id,
         servicioId: id,

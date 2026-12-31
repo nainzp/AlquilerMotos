@@ -37,19 +37,3 @@ export function exigeMotivoPrecio(precio: string | null, sugerido: string | null
   if (!precio || !sugerido) return false;
   return Number(precio) !== Number(sugerido);
 }
-
-/**
- * RF-029: resuelve quien tiene P en M12 y no la reportó; un ajuste de valor solo lo aprueba el
- * administrador (el JP puede rechazarlo).
- */
-export function accionesNovedad(
-  usuario: { id: string; rol: Rol },
-  tieneP: boolean,
-  novedad: { estado: string; reportadoPor: string | null; valorAjuste: string },
-): { aprobar: boolean; rechazar: boolean } {
-  if (!tieneP || novedad.estado !== 'reportada' || novedad.reportadoPor === usuario.id) {
-    return { aprobar: false, rechazar: false };
-  }
-  const conAjuste = Number(novedad.valorAjuste) !== 0;
-  return { aprobar: !conAjuste || usuario.rol === 'administrador', rechazar: true };
-}

@@ -220,6 +220,18 @@ export async function dejarLista(): Promise<void> {
   for (const s of e.servicios) {
     let actual = s;
     const pagar = async () => {
+      if (Number(actual.saldo) < 0 && !['anulado', 'liquidado'].includes(actual.estado)) {
+        actual = await json<ServicioE2E>(
+          await adm.post(`/api/v1/servicios/${s.id}/devolucion`, {
+            data: {
+              id: crypto.randomUUID(),
+              valor: actual.saldo.replace('-', ''),
+              medio_pago_id: efectivo.id,
+              nota: 'Devolución de la prueba',
+            },
+          }),
+        );
+      }
       if (Number(actual.saldo) <= 0) return;
       await json(
         await jefe.post('/api/v1/pagos', {

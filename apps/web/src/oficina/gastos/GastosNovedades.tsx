@@ -1,8 +1,9 @@
 // T116 · O-07 Gastos y novedades (RF-026 a RF-029, SRS 7.4): pestañas con las columnas del SRS; las
-// novedades filtran por estado («Reportadas» por defecto), muestran miniaturas con visor y se aprueban o
-// rechazan con comentario. Quien reporta no resuelve, y un ajuste de valor solo lo aprueba el ADM.
+// novedades filtran por estado («Reportadas» por defecto), muestran miniaturas con visor y se resuelven en un
+// diálogo que dice quién puede hacerlo. `?pestana=novedades&novedad=…` abre una (cierre y avisos).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
   GastoRespuesta,
   type GastoRespuesta as Gasto,
@@ -12,6 +13,7 @@ import {
   Paginado,
 } from '@malibu/contratos';
 import { api } from '../../comun/api/cliente.js';
+import { Boton } from '../../comun/componentes/Boton.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../../comun/componentes/EstadoVacio.js';
 import { MiniaturaArchivo } from '../../comun/componentes/MiniaturaArchivo.js';
@@ -20,11 +22,13 @@ import { type Columna, Tabla, type TamanoPagina } from '../../comun/componentes/
 import { TarjetaKpi } from '../../comun/componentes/TarjetaKpi.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { formatearHora, formatearMonto } from '../../comun/formato.js';
+import { regresoAlCierre } from '../../comun/resolucion/reglas.js';
+import { ResolverNovedad } from '../../comun/resolucion/ResolverNovedad.js';
 import { useSesion, useYo } from '../../comun/sesion/ContextoSesion.js';
 import { AccionFila, Encabezado } from '../comun/Encabezado.js';
 import { consulta } from '../comun/formularios.js';
 import { Pestanas, SelectorFecha, useJornadaDelDia } from '../comun/jornada.js';
-import { accionesNovedad, MOTIVO_ANULACION, puedeAnular } from '../comun/registros.js';
+import { MOTIVO_ANULACION, puedeAnular } from '../comun/registros.js';
 import { PanelServicio } from '../servicios/PanelServicio.js';
 
 type Pestana = 'gastos' | 'novedades';
@@ -43,7 +47,12 @@ export default function GastosNovedades() {
     ...(tienePermiso('M11', 'L') ? [{ valor: 'gastos' as const, texto: 'Gastos' }] : []),
     ...(tienePermiso('M12', 'L') ? [{ valor: 'novedades' as const, texto: 'Novedades' }] : []),
   ];
-  const [pestana, setPestana] = useState<Pestana>(vistas[0]?.valor ?? 'novedades');
+  const [pestana, setPestana] = useState<Pestana>(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get('pestana') === 'novedades' || p.has('novedad')
+      ? 'novedades'
+      : (vistas[0]?.valor ?? 'novedades');
+  });
   return (
     <div className="space-y-4">
       <Encabezado
@@ -202,43 +211,18 @@ function Gastos({ jornada, hoy }: { jornada: JornadaRespuesta; hoy: string }) {
 
 function Novedades({ jornada }: { jornada: JornadaRespuesta }) {
   const { tienePermiso } = useSesion();
-  const yo = useYo();
-  const toast = useToast();
-  const consultas = useQueryClient();
+  const navegar = useNavigate();
   const [estado, setEstado] = useState<FiltroNovedad>('reportada');
   const [pagina, setPagina] = useState(1);
   const [tamano, setTamano] = useState<TamanoPagina>(25);
-  const [resolver, setResolver] = useState<{ n: Novedad; decision: 'aprobar' | 'rechazar' } | null>(
-    null,
-  );
+  const [enlazada] = useState(() => new URLSearchParams(window.location.search).get('novedad'));
+  const [abierta, setAbierta] = useState<string | null>(enlazada);
+  const regreso = regresoAlCierre(window.location.search);
   const [servicio, setServicio] = useState<string | null>(null);
   const qs = consulta({ jornada_id: jornada.id, estado, pagina, tamano });
   const listado = useQuery({
     queryKey: ['novedades', jornada.id, qs],
     queryFn: () => api.get(`/novedades${qs}`, { esquema: Paginado(NovedadRespuesta) }),
-  });
-  const resolucion = useMutation({
-    mutationFn: ({
-      n,
-      decision,
-      comentario,
-    }: {
-      n: Novedad;
-      decision: string;
-      comentario: string;
-    }) =>
-      api.post(
-        `/novedades/${n.id}/resolver`,
-        { decision, comentario },
-        { esquema: NovedadRespuesta },
-      ),
-    onSuccess: (n) => {
-      toast('exito', `Novedad ${n.estado === 'aprobada' ? 'aprobada' : 'rechazada'}`);
-      setResolver(null);
-      void consultas.invalidateQueries({ queryKey: ['novedades', jornada.id] });
-      void consultas.invalidateQueries({ queryKey: ['jornada'] });
-    },
-    onError: (e) => toast('error', e.message),
   });
 
   const columnas: Columna<Novedad>[] = [
@@ -316,37 +300,22 @@ function Novedades({ jornada }: { jornada: JornadaRespuesta }) {
     {
       clave: 'acciones',
       titulo: '',
-      celda: (n) => {
-        const a = accionesNovedad(yo, tienePermiso('M12', 'P'), {
-          estado: n.estado,
-          reportadoPor: n.reportado_por.id,
-          valorAjuste: n.valor_ajuste,
-        });
-        return (
-          <div className="flex justify-end">
-            {a.aprobar ? (
-              <AccionFila
-                icono="task_alt"
-                etiqueta="Aprobar"
-                alPulsar={() => setResolver({ n, decision: 'aprobar' })}
-              />
-            ) : null}
-            {a.rechazar ? (
-              <AccionFila
-                icono="cancel"
-                etiqueta="Rechazar"
-                peligro
-                alPulsar={() => setResolver({ n, decision: 'rechazar' })}
-              />
-            ) : null}
-          </div>
-        );
-      },
+      celda: (n) =>
+        n.estado === 'reportada' && tienePermiso('M12', 'C') ? (
+          <Boton
+            variante="secundario"
+            aria-label={`Resolver ${n.tipo.nombre}${n.moto ? ` de ${n.moto.nombre}` : ''}`}
+            onClick={() => setAbierta(n.id)}
+          >
+            Resolver
+          </Boton>
+        ) : null,
     },
   ];
 
-  const n = resolver?.n;
-  const conAjuste = n && Number(n.valor_ajuste) !== 0;
+  const novedad = listado.data?.datos.find((x) => x.id === abierta);
+  const yaResuelta =
+    enlazada !== null && abierta === enlazada && listado.isSuccess && !novedad && pagina === 1;
   return (
     <div className="space-y-3">
       <label className="flex items-center gap-2 text-sm text-slate-600">
@@ -365,6 +334,11 @@ function Novedades({ jornada }: { jornada: JornadaRespuesta }) {
           <option value="todas">Todas</option>
         </select>
       </label>
+      {yaResuelta ? (
+        <p role="status" className="rounded-lg bg-slate-100 p-3 text-sm text-slate-700">
+          Esa novedad ya fue resuelta.
+        </p>
+      ) : null}
       {listado.isLoading ? (
         <EsqueletoFilas />
       ) : (
@@ -383,28 +357,14 @@ function Novedades({ jornada }: { jornada: JornadaRespuesta }) {
           vacio={estado === 'reportada' ? 'No hay novedades por resolver' : 'No hay novedades'}
         />
       )}
-      <ModalConfirmacion
-        abierto={resolver !== null}
-        titulo={resolver?.decision === 'aprobar' ? 'Aprobar novedad' : 'Rechazar novedad'}
-        resumen={`${n?.tipo.nombre ?? ''}${n?.moto ? ` · ${n.moto.nombre}` : ''}: ${n?.descripcion ?? ''}${
-          conAjuste
-            ? resolver?.decision === 'aprobar'
-              ? ` El ajuste de ${formatearMonto(n.valor_ajuste)} se aplica al valor del servicio.`
-              : ` El ajuste de ${formatearMonto(n.valor_ajuste)} no se aplica.`
-            : ''
-        }`}
-        textoConfirmar={resolver?.decision === 'aprobar' ? 'Aprobar' : 'Rechazar'}
-        variante={resolver?.decision === 'aprobar' ? 'primario' : 'peligro'}
-        pedirMotivo
-        motivoMinimo={3}
-        etiquetaMotivo="Comentario"
-        cargando={resolucion.isPending}
-        alConfirmar={(comentario) =>
-          resolver &&
-          resolucion.mutate({ n: resolver.n, decision: resolver.decision, comentario: comentario! })
-        }
-        alCancelar={() => setResolver(null)}
-      />
+      {novedad ? (
+        <ResolverNovedad
+          key={novedad.id}
+          novedad={novedad}
+          alCerrar={() => setAbierta(null)}
+          {...(regreso ? { alResolver: () => navegar(regreso.ruta) } : {})}
+        />
+      ) : null}
       {servicio ? <PanelServicio id={servicio} alCerrar={() => setServicio(null)} /> : null}
     </div>
   );

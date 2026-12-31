@@ -33,6 +33,7 @@ export const MovimientoTablero = z.object({
   tipo: z.enum([
     'venta',
     'pago',
+    'devolucion',
     'salida',
     'llegada',
     'cambio_moto',

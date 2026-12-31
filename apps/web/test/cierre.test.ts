@@ -24,6 +24,7 @@ function medio(id: number, extra: Partial<MedioCaja> = {}, soporte = false): Med
     con_movimiento: true,
     ingresos: '100000.00',
     recargos: '0.00',
+    devoluciones: '0.00',
     egresos: '0.00',
     esperado: '100000.00',
     contado: null,

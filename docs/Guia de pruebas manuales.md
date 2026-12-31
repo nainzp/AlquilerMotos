@@ -183,7 +183,7 @@ Como `planillera`, toca **Registrar**:
 3. **Gasto**: ESCORPION II, «Otros gastos de playa», **$10.000**.
 4. **Novedad**: MELISSA I, «Daño», con una o dos fotos y una descripción corta.
 
-Como `jefe.playa`, en la oficina (http://localhost:5173/admin/gasolina): aprueba el tanqueo. Un tanqueo sin aprobar no entra en la liquidación (sale como advertencia).
+Como `jefe.playa`, en **Más → Ir a la oficina → Gasolina**: aprueba el tanqueo. Un tanqueo sin aprobar no entra en la liquidación (sale como advertencia).
 
 ### 3.4 Lo que ve cada motorista
 
@@ -238,11 +238,21 @@ Antes de cerrar, todas las motos deben estar en tierra, los servicios cobrados y
 1. **Secretaria** → **Cierre del día** → **Iniciar cierre**. Revisa «Bloqueantes» y «Advertencias».
 2. **Secretaria** → **Caja**: escribe lo contado por cada medio de pago (efectivo, Nequi…). Si coincide con lo cobrado, la diferencia es $0.
    - Prueba el descuadre: escribe $5.000 menos en efectivo. El sistema no deja seguir hasta registrar una **novedad de descuadre** con responsable, que aprueba el administrador. Después corrige el valor o deja la novedad.
-3. **Jefe de playa** (oficina, http://localhost:5173/admin/cierre) → **Firmar revisión**.
+3. **Jefe de playa** (**Más → Ir a la oficina → Cierre del día**) → **Firmar revisión**.
 4. **Secretaria** → **Firmar conciliación**.
 5. **Administrador** → **Aprobar y cerrar**. La jornada queda cerrada y bloqueada, y se generan los PDF.
 
 Si alguien firma y después se cambia un dato del día, la firma deja de valer y hay que volver a firmar.
+
+### 5.1 Devolver dinero al cliente y resolver novedades desde el cierre
+
+1. **Preparar**: cobra un alquiler con **10 minutos adicionales** ($200.000). Como `admin`, en **Servicios → Ver → Cambiar plan o moto**, deja los minutos adicionales en 0. El cliente queda con $80.000 a favor. Dale salida y llegada.
+2. Como `admin`, reporta también una novedad de tipo «Otro» desde la playa (**Ir a la playa**, abajo en el menú).
+3. En **Cierre del día**, pulsa **Resolver** en el saldo: abre ese alquiler. Pulsa **Registrar devolución**, elige por dónde salió el dinero, escribe por qué y guarda. Vuelves al cierre y el bloqueo ya no está; en **Caja**, el medio descuenta los $80.000.
+4. Pulsa **Resolver** en la otra novedad: dice que la reportaste tú y que debe aprobarla el jefe de playa. Prueba **Enviarle un aviso**.
+5. Como `jefe.playa`, en el celular: el aviso amarillo de **Playa hoy**, la campana o **Más → Por aprobar** llevan a la novedad. **Más → Ir a la oficina** abre la oficina.
+6. Vuelve a la pantalla del administrador, pulsa **Aprobar aquí con su contraseña** y escribe el usuario y la contraseña del jefe: queda aprobada a su nombre y tu sesión sigue abierta.
+7. Repite la devolución como `secretaria`: pide el usuario y la contraseña del administrador.
 
 ---
 
@@ -341,8 +351,8 @@ No tocan tu base de desarrollo: levantan su propio entorno desechable con Docker
 
 | Qué | Comando | Duración aproximada |
 |---|---|---|
-| Lint, tipos y las 660 pruebas | `pnpm verificar` | 3 a 5 min |
-| Las trece pruebas de punta a punta (flujos A, B y C, contrato, sin señal, bloqueo, reportes…) | `pnpm e2e:local` | 10 a 15 min |
+| Lint, tipos y las 761 pruebas | `pnpm verificar` | 3 a 5 min |
+| Las 17 pruebas de punta a punta (flujos A, B y C, contrato, sin señal, bloqueo, reportes…) | `pnpm e2e:local` | 10 a 15 min |
 | Carga con 20 usuarios (y con 5 años de datos) | `pnpm carga:local` y `pnpm carga:local --volumen` | 5 a 10 min cada una |
 | Rendimiento de la pantalla de playa | `pnpm lighthouse:local` | 3 a 5 min |
 
@@ -367,6 +377,7 @@ Las métricas de Prometheus (`GET /api/v1/metricas`) solo responden si pones `ME
 - [ ] Bloqueo por inactividad y cambio de usuario
 - [ ] Sin señal (rápido) y sincronización
 - [ ] Dron, precio real de la gasolina y anulación
+- [ ] Devolución al cliente, aviso y aprobación con la contraseña de otro (paso 5.1)
 - [ ] Cierre: arqueo, descuadre, tres firmas y aprobación
 - [ ] Cifras de ESCORPION II (paso 6.1)
 - [ ] Transferencias, PDF, reportes y enlace del dueño

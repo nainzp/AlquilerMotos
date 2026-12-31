@@ -2,6 +2,8 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  AutorizacionNovedad,
+  AvisoNovedad,
   ConsultaNovedades,
   NovedadEntrada,
   NovedadRespuesta,
@@ -9,11 +11,14 @@ import {
   ResolucionNovedad,
   Uuid,
 } from '@malibu/contratos';
+import { SinUnidadDeTrabajo, contextoDePeticion } from '../../bd/unidad-trabajo.js';
+import { LimiteIngreso } from '../../comun/limites.js';
 import { Permiso } from '../../comun/permisos.js';
 import type { PeticionConSesion } from '../../comun/permisos.guard.js';
 import { Respuesta } from '../../comun/respuesta.decorator.js';
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { ValidacionZod } from '../../comun/validacion.pipe.js';
+import { origen } from '../auth/auth.controller.js';
 import { NovedadesService } from './novedades.service.js';
 
 const yo = (req: PeticionConSesion) => req.usuario as UsuarioSesion;
@@ -50,7 +55,36 @@ export class NovedadesController {
     return this.novedades.listar(yo(req), req.alcance, c);
   }
 
-  /** JP sin ajuste de valor; ADM con o sin ajuste; nunca quien reportó (RF-029). */
+  /** Otra persona la resuelve con su usuario y contraseña, sin cerrar la sesión de quien la atiende. */
+  @Post(':id/autorizar')
+  @HttpCode(200)
+  @Permiso('M12', 'C')
+  @LimiteIngreso()
+  @SinUnidadDeTrabajo()
+  @Respuesta(NovedadRespuesta)
+  async autorizar(
+    @Param('id', new ValidacionZod(Uuid)) id: string,
+    @Body(new ValidacionZod(AutorizacionNovedad)) a: AutorizacionNovedad,
+    @Req() req: PeticionConSesion,
+  ) {
+    await this.novedades.exigirVisible(yo(req), req.alcance, id);
+    return this.novedades.autorizar(yo(req), id, a, origen(req), contextoDePeticion(req));
+  }
+
+  /** Aviso en la campana a quienes pueden resolverla. */
+  @Post(':id/avisar')
+  @HttpCode(200)
+  @Permiso('M12', 'C')
+  @Respuesta(AvisoNovedad)
+  async avisar(@Param('id', new ValidacionZod(Uuid)) id: string, @Req() req: PeticionConSesion) {
+    await this.novedades.exigirVisible(yo(req), req.alcance, id);
+    return this.novedades.avisar(yo(req), id);
+  }
+
+  /**
+   * JP sin ajuste de valor; ADM con o sin ajuste; nunca quien reportó (RF-029), salvo el ADM con las devoluciones
+   * (RF-074).
+   */
   @Post(':id/resolver')
   @HttpCode(200)
   @Permiso('M12', 'P')

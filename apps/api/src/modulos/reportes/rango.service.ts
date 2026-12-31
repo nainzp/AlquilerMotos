@@ -289,8 +289,10 @@ export class RangoService {
           .select([
             'p.jornada_id',
             'mp.nombre as medio',
-            // El cobro de alquiler y dron son dos filas del mismo pago.
-            sql<number>`(count(*) FILTER (WHERE p.pago_principal_id IS NULL))::int`.as('pagos'),
+            // El cobro de alquiler y dron son dos filas del mismo pago; una devolución resta, pero no es un pago.
+            sql<number>`(count(*) FILTER (WHERE p.pago_principal_id IS NULL AND p.valor > 0))::int`.as(
+              'pagos',
+            ),
             sql<string>`coalesce(sum(p.valor) FILTER (WHERE p.servicio_id IS NOT NULL), 0)::text`.as(
               'motos',
             ),

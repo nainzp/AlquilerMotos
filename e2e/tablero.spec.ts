@@ -107,7 +107,11 @@ test.describe('tablero en vivo', () => {
     ).toBeVisible();
     await campana.click();
     await jefe.getByRole('dialog', { name: 'Notificaciones' }).locator('li button').first().click();
-    await expect(jefe).toHaveURL(/\/admin\/gastos-novedades$/);
+    await expect(jefe).toHaveURL(/\/admin\/gastos-novedades\?.*novedad=/);
+    // Abre la novedad concreta, no solo la lista.
+    const hoja = jefe.getByRole('dialog', { name: /^Novedad: Otro/ });
+    await expect(hoja.getByText('Novedad de prueba para la campana')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(jefe.getByRole('button', { name: 'Notificaciones', exact: true })).toBeVisible();
   });
 });

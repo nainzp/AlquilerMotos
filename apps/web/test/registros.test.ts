@@ -5,10 +5,12 @@ import type { MedioPagoBreve, TipoGastoBreve, TipoNovedadBreve } from '@malibu/c
 import { dimensionesDestino, nombreJpeg } from '../src/comun/imagenes/comprimir.js';
 import {
   accionesNovedad,
-  exigeMotivoPrecio,
-  puedeAnular,
-  puedeAprobar,
-} from '../src/oficina/comun/registros.js';
+  conRegreso,
+  porDevolver,
+  quienAprueba,
+  regresoAlCierre,
+} from '../src/comun/resolucion/reglas.js';
+import { exigeMotivoPrecio, puedeAnular, puedeAprobar } from '../src/oficina/comun/registros.js';
 import {
   cuerpoDron,
   type FormularioDron,
@@ -261,6 +263,55 @@ describe('acciones de la oficina', () => {
       rechazar: false,
     });
     expect(accionesNovedad(YO, false, novedad)).toEqual({ aprobar: false, rechazar: false });
+  });
+
+  it('RF-074: el administrador resuelve su propia devolución, pero no otra novedad ni un ajuste suyo', () => {
+    const admin = { id: YO.id, rol: 'administrador' as const };
+    const mia = { estado: 'reportada', reportadoPor: YO.id, valorAjuste: '0.00' };
+    expect(accionesNovedad(admin, true, { ...mia, tipo: 'devolucion' }).aprobar).toBe(true);
+    expect(accionesNovedad(admin, true, { ...mia, tipo: 'dano' }).aprobar).toBe(false);
+    expect(accionesNovedad(YO, true, { ...mia, tipo: 'devolucion' }).aprobar).toBe(false);
+    expect(
+      accionesNovedad(admin, true, { ...mia, tipo: 'devolucion', valorAjuste: '-5000.00' }).aprobar,
+    ).toBe(false);
+    // El descuadre de caja, solo el administrador.
+    expect(
+      accionesNovedad(YO, true, { ...mia, reportadoPor: OTRO, tipo: 'descuadre' }).rechazar,
+    ).toBe(false);
+  });
+
+  it('RF-029: dice quién reportó y quién debe aprobar', () => {
+    const n = (id: string, codigo = 'otro', valor_ajuste = '0.00') => ({
+      reportado_por: { id, nombre: 'Admin' },
+      tipo: { ...dano, codigo, nombre: 'Otro' },
+      valor_ajuste,
+    });
+    expect(quienAprueba({ id: YO.id, rol: 'secretaria' }, n(OTRO))).toBe(
+      'La reportó Admin. Debe aprobarla el jefe de playa o un administrador.',
+    );
+    expect(quienAprueba({ id: YO.id, rol: 'administrador' }, n(YO.id))).toBe(
+      'La reportó usted. Debe aprobarla el jefe de playa u otro administrador.',
+    );
+    expect(quienAprueba(YO, n(OTRO, 'ajuste', '-5000.00'))).toBe(
+      'La reportó Admin. Debe aprobarla un administrador.',
+    );
+  });
+
+  it('RF-074: hay que devolver solo si el saldo es negativo y el servicio sigue vigente', () => {
+    expect(porDevolver({ estado: 'finalizado', saldo: '-80000.00' })).toBe('80000.00');
+    expect(porDevolver({ estado: 'finalizado', saldo: '0.00' })).toBeNull();
+    expect(porDevolver({ estado: 'anulado', saldo: '-80000.00' })).toBeNull();
+  });
+
+  it('del cierre se va al caso y se vuelve a la misma fecha', () => {
+    const enlace = conRegreso('/admin/servicios?fecha=2026-12-29&servicio=x');
+    expect(enlace).toBe('/admin/servicios?fecha=2026-12-29&servicio=x&volver=cierre');
+    expect(regresoAlCierre(enlace.slice(enlace.indexOf('?')))).toEqual({
+      ruta: '/admin/cierre?fecha=2026-12-29',
+      fecha: '2026-12-29',
+    });
+    expect(regresoAlCierre('?fecha=2026-12-29')).toBeNull();
+    expect(regresoAlCierre('?fecha=ayer&volver=cierre')).toBeNull();
   });
 
   it('RF-025: corregir el precio sugerido exige motivo', () => {

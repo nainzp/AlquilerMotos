@@ -218,26 +218,37 @@ export class AuthService {
     };
   }
 
-  /**
-   * RF-014 y RN-18: usuario y contraseña de un administrador activo y no bloqueado, digitados en el
-   * dispositivo de quien pide la anulación. Un fallo cuenta para el bloqueo de ese usuario y queda
-   * registrado aunque la operación se revierta. Devuelve el id del administrador.
-   */
+  /** RF-014 y RN-18: autorización de un administrador. Devuelve su id. */
   async autorizarAdministrador(
     datos: { usuario: string; contrasena: string },
     origen: Origen & { solicitadoPor: string },
   ): Promise<string> {
+    const admin = await this.autorizarUsuario(
+      datos,
+      origen,
+      ['administrador'],
+      'La autorización del administrador no es válida',
+    );
+    return admin.id;
+  }
+
+  /**
+   * Usuario y contraseña de una persona activa y no bloqueada, con uno de los roles, digitados en el equipo de
+   * quien pide la autorización. Un fallo cuenta para el bloqueo de ese usuario y queda registrado aunque la
+   * operación se revierta.
+   */
+  async autorizarUsuario(
+    datos: { usuario: string; contrasena: string },
+    origen: Origen & { solicitadoPor: string },
+    roles: readonly Rol[],
+    mensaje: string,
+  ): Promise<{ id: string; rol: Rol }> {
     const evento = {
       usuarioIntentado: datos.usuario,
       ip: origen.ip,
       userAgent: origen.userAgent,
     };
-    const invalida = () =>
-      new ErrorNegocio(
-        403,
-        'AUTORIZACION_INVALIDA',
-        'La autorización del administrador no es válida',
-      );
+    const invalida = () => new ErrorNegocio(403, 'AUTORIZACION_INVALIDA', mensaje);
     if ((await this.fallosRecientes(datos.usuario)) >= MAX_FALLOS) {
       await registrarEventoSeguridad(this.bd, {
         ...evento,
@@ -246,18 +257,18 @@ export class AuthService {
       });
       throw invalida();
     }
-    const admin = await this.bd
+    const quien = await this.bd
       .selectFrom('usuario')
       .select(['id', 'rol', 'activo', 'password_hash', 'bloqueado_hasta'])
       .where('usuario', '=', datos.usuario)
       .executeTakeFirst();
-    const valida = await this.contrasenas.verificar(admin?.password_hash, datos.contrasena);
-    const bloqueado = !!admin?.bloqueado_hasta && admin.bloqueado_hasta.getTime() > Date.now();
-    if (!admin || !valida || !admin.activo || bloqueado || admin.rol !== 'administrador') {
+    const valida = await this.contrasenas.verificar(quien?.password_hash, datos.contrasena);
+    const bloqueado = !!quien?.bloqueado_hasta && quien.bloqueado_hasta.getTime() > Date.now();
+    if (!quien || !valida || !quien.activo || bloqueado || !roles.includes(quien.rol)) {
       await registrarEventoSeguridad(this.bd, {
         ...evento,
         tipo: 'login_fallido',
-        usuarioId: admin?.id ?? null,
+        usuarioId: quien?.id ?? null,
         detalle: { motivo: 'autorizacion', autorizacion_para: origen.solicitadoPor },
       });
       throw invalida();
@@ -265,10 +276,10 @@ export class AuthService {
     await registrarEventoSeguridad(this.bd, {
       ...evento,
       tipo: 'autorizacion',
-      usuarioId: admin.id,
+      usuarioId: quien.id,
       detalle: { autorizacion_para: origen.solicitadoPor },
     });
-    return admin.id;
+    return { id: quien.id, rol: quien.rol };
   }
 
   async salir(usuario: UsuarioSesion): Promise<void> {

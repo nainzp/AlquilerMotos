@@ -12,8 +12,8 @@
 | Cliente | Malibú Sky — alquiler de embarcaciones |
 | Autor | Nain Zuñiga, especialista en Ingeniería de Software |
 | Estándar de referencia | IEEE 830-1998 e ISO/IEC/IEEE 29148:2018 |
-| Versión | 1.8 (borrador para validación) |
-| Fecha | 30 de diciembre de 2026 |
+| Versión | 1.9 (borrador para validación) |
+| Fecha | 31 de diciembre de 2026 |
 | Estado | En revisión. Los puntos P-A a P-L están resueltos (sección 2.8). Quedan dos detalles abiertos que no bloquean la construcción (2.8.2). |
 
 ### 0.1 Historial de versiones
@@ -29,6 +29,7 @@
 | 1.6 | 2026-12-22 | Nain Zuñiga | Las motos no se asignan a un motorista: rotan según quién esté libre, y la comisión del día se junta y se reparte en partes iguales entre los motoristas de la lista del día (F-9). Cambian S-04, RF-006, RF-007, RF-010, RF-017, RF-036, RF-064, RF-065, RN-11 y RN-24, el DDL (`jornada_motorista.en_turno`, `servicio.motorista_id` opcional), M-03 y M-11; nuevo parámetro `motorista.reparto`; se agregan CP-29 y CP-30. |
 | 1.7 | 2026-12-27 | Nain Zuñiga | Nueve ajustes pedidos por el cliente (F-10): fila de espera con reservas (RF-070), la moto se elige al marcar la salida y no al vender (RF-010, RF-016, RF-017), acompañantes que se cambian antes de la llegada y motorista que acompaña al menor (RF-067), dron cobrado con el alquiler (RF-030, RF-067, RN-10), horas y tiempo de uso por moto (RF-015, RF-047), alertas con repetición configurable y sonido más fuerte (RF-019), horómetro con foto al abrir y al cerrar (RF-071, RF-006, RF-042) y almuerzo automático por motorista (RN-26, RN-08). Cambian el DDL y la matriz de RF-054; se agregan CP-31 a CP-36. |
 | 1.8 | 2026-12-30 | Nain Zuñiga | Ajustes pedidos el 30-dic-2026 (F-11): pago combinado cuya suma es igual al saldo (RF-012), cambio de moto después de la salida y hasta la llegada, con razón de una lista configurable (RF-072, RF-056), exceso que se decide no cobrar, con nota (RF-073, RN-02), y pago de la planillera por el total de minutos del día, con la hora incompleta por fracción y repartido entre las motos según sus minutos (RN-07, RF-034, RF-055; reemplaza P-C y P-J). Los formularios no se cierran al tocar afuera y preguntan antes de descartar cambios (7.1), y el cursor queda en el nombre al llenar el contrato (M-04). Cambian el DDL y RF-054; se agregan CP-37 a CP-40. |
+| 1.9 | 2026-12-31 | Nain Zuñiga | Ajustes que salieron de cerrar un día de prueba (31-dic-2026), pendientes de confirmar con el cliente: devolución de dinero al cliente con su salida de caja, que el administrador registra sin segunda aprobación (RF-074, RN-04, 3.4-1); aviso a quien puede aprobar una novedad y aprobación con sus credenciales en el mismo equipo (RF-029); los pendientes del cierre abren cada caso y permiten volver (RF-042); «Por aprobar» e «Ir a la oficina» en la playa (M-12, M-13). Cambia el DDL de `pago`; se agregan CP-41 y CP-42. |
 
 ### 0.2 Fuentes
 
@@ -412,7 +413,7 @@ Un usuario tiene **un** rol. El administrador puede operar cualquier pantalla de
 
 ### 3.4 Reglas de acceso transversales
 
-1. **Quien opera registra, quien supervisa aprueba**: ningún usuario aprueba una novedad, un tanqueo o un cierre que él mismo registró, salvo el administrador cuando sea el único usuario con ese permiso activo, lo que queda marcado en la auditoría.
+1. **Quien opera registra, quien supervisa aprueba**: ningún usuario aprueba una novedad, un tanqueo o un cierre que él mismo registró, salvo el administrador cuando sea el único usuario con ese permiso activo, lo que queda marcado en la auditoría. Las devoluciones de dinero al cliente son la excepción: el administrador las registra y las resuelve solo (RF-074).
 2. La secretaria **prepara** el cierre (concilia); el jefe de playa **revisa y firma**; el administrador **aprueba y bloquea** (RF-043).
 3. Las anulaciones de servicios y pagos requieren rol ADM o una autorización de ADM con su contraseña en el mismo dispositivo (RF-014). Esto rige también para la secretaria: la matriz 3.3 no le da permiso de anular cobros por sí sola (v1.3).
 4. El alcance «(p)» se aplica en la API mediante filtros obligatorios por `usuario_id`, `empleado_id` o `dueno_id`; nunca solo en la interfaz.
@@ -743,6 +744,20 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Criterios de aceptación:**
   - *Dado* un alquiler de 15 minutos que volvió a los 25, *cuando* el jefe de playa decide no cobrar el exceso con su nota, *entonces* el saldo baja de $80.000 a $0 y el detalle muestra «10 min de más sin cobrar».
 
+#### RF-074 · Registrar la devolución al cliente
+- **Prioridad:** Alta · **Roles:** ADM; SEC, JP, PLA y VEN (los suyos) con autorización de ADM · **Tablas:** `pago`, `novedad` · **Pantallas:** O-05, O-07, M-06, M-13
+- **Descripción:** Cuando el cliente pagó más de lo que vale el servicio (horas corregidas, exceso sin cobro, ajuste o cambio de plan), el Sistema calcula el valor por devolver y abre una novedad de devolución con aviso al administrador. Al registrar la devolución se elige el medio por el que salió el dinero y se escribe por qué. El valor se descuenta de la caja en ese medio, el saldo del servicio queda en $0 y las novedades de devolución del servicio quedan resueltas.
+- **Validaciones:**
+  - El valor es el saldo a favor completo; si cambió mientras se llenaba el formulario, se pide revisarlo.
+  - Nota obligatoria, de 5 a 500 caracteres; referencia opcional.
+  - Exige señal y la jornada sin cerrar.
+  - Una novedad con dinero por devolver no se aprueba sin registrar la devolución.
+  - Se devuelve lo abonado al saldo; el recargo del datáfono no se devuelve (pendiente de confirmar).
+  - Se anula como un pago (RF-014) y el dinero queda otra vez por devolver.
+- **Criterios de aceptación:**
+  - *Dado* un alquiler de $120.000 por el que se pagaron $200.000, *cuando* el administrador registra la devolución por Nequi, *entonces* el saldo es $0, el esperado de Nequi baja $80.000 y la novedad queda aprobada a su nombre.
+  - *Dado* el mismo caso, *cuando* la registra la secretaria, *entonces* el Sistema pide el usuario y la contraseña de un administrador.
+
 ---
 
 ### 4.5 Gestión de gasolina
@@ -813,7 +828,8 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
 - **Prioridad:** Alta · **Roles:** JP (sin ajuste de valor), ADM (con o sin ajuste) · **Tablas:** `novedad`, `servicio` · **Pantallas:** O-07, M-09
 - **Descripción:** Aprobar o rechazar una novedad con comentario. Si se aprueba con ajuste de valor, el ajuste se suma al valor del servicio (RN-04) y modifica su saldo.
 - **Validaciones:**
-  - Quien resuelve no es quien reportó (regla 3.4-1).
+  - Quien resuelve no es quien reportó (regla 3.4-1), salvo el ADM con las devoluciones (RF-074).
+  - Quien no puede resolverla ve quién la reportó y quién debe aprobarla. Puede enviarle un aviso (uno cada 10 minutos por novedad) o pasarle el equipo para que la resuelva con su usuario y contraseña, sin cerrar la sesión abierta; queda a nombre de quien escribe sus credenciales.
   - Un ajuste de valor solo lo aprueba ADM.
   - No se cierra la caja con novedades en estado «reportada» (RF-042).
 - **Criterios de aceptación:**
@@ -959,7 +975,7 @@ Cada requerimiento indica prioridad, roles, tablas de la sección 6 y pantallas 
   - El precio real de la gasolina del día está registrado, si hubo tanqueos (RF-025).
   - Con `horometro.obligatorio = true`, todas las motos tienen el horómetro del cierre con su foto (RF-071).
 
-  Muestra una lista de verificación con enlaces a cada pendiente. Como advertencia, sin bloquear, muestra los motoristas que no han firmado (RF-065).
+  Muestra una lista de verificación. Cada pendiente abre su caso (el servicio o la novedad, en la fecha de la jornada) y, al resolverlo, se vuelve al cierre. Como advertencia, sin bloquear, muestra los motoristas que no han firmado (RF-065).
 - **Criterios de aceptación:**
   - *Dado* un servicio todavía en el agua, *cuando* la secretaria intenta iniciar el cierre, *entonces* la lista muestra «1 servicio en el agua: ESCORPION II» y el botón «Iniciar cierre» queda deshabilitado.
 
@@ -1283,7 +1299,7 @@ saldo(s) = VT(s) − Σ pagos no anulados de s
 - `valor_ajuste` es la suma de los ajustes de las novedades **aprobadas** asociadas al servicio.
 - Solo el administrador aprueba ajustes.
 - `VT(s) ≥ 0` siempre.
-- Un ajuste negativo sobre un servicio ya pagado genera un saldo a favor del cliente. Ese saldo se registra como novedad de devolución, con el pago de devolución anulado o en negativo por el medio original, y con soporte.
+- Un ajuste negativo sobre un servicio ya pagado genera un saldo a favor del cliente. Ese saldo queda como novedad de devolución y se cierra con un pago en negativo, por el medio en que se entregó el dinero y con su nota (RF-074).
 
 ### 5.3 Liquidación por moto (F-4, respuestas 1, 4 y 5; F-6, P-B a P-D y P-F)
 
@@ -2050,7 +2066,9 @@ CREATE TABLE pago (
   pago_principal_id UUID REFERENCES pago(id),                -- parte de un mismo cobro (alquiler y dron)
   concepto         concepto_pago NOT NULL,
   medio_pago_id    SMALLINT NOT NULL REFERENCES medio_pago(id),
-  valor            monto NOT NULL CHECK (valor > 0),
+  valor            monto_signo NOT NULL,                     -- negativo: devolución al cliente (RF-074)
+  nota             VARCHAR(500),                             -- por qué se devolvió
+  autorizado_por   UUID REFERENCES usuario(id),              -- ADM que autorizó la devolución
   referencia       VARCHAR(60) CHECK (referencia IS NULL OR length(referencia) >= 4),
   comprobante_id   UUID REFERENCES archivo(id),
   anulado          BOOLEAN NOT NULL DEFAULT false,
@@ -2060,6 +2078,7 @@ CREATE TABLE pago (
   dispositivo_id   UUID REFERENCES dispositivo(id),
   registrado_en    TIMESTAMPTZ NOT NULL DEFAULT now(),
   registrado_por   UUID REFERENCES usuario(id),
+  CONSTRAINT ck_pago_valor CHECK (valor > 0 OR (valor < 0 AND recargo = 0 AND length(coalesce(nota, '')) >= 5)),
   CONSTRAINT ck_pago_origen CHECK (num_nonnulls(servicio_id, registro_dron_id) = 1),
   CONSTRAINT ck_pago_concepto CHECK ((concepto = 'dron') = (registro_dron_id IS NOT NULL)),
   CONSTRAINT ck_pago_anulado CHECK (NOT anulado OR (anulado_motivo IS NOT NULL AND anulado_en IS NOT NULL))
@@ -2780,12 +2799,12 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | O-02 | Tablero | **KPIs**: Ventas del día, Servicios, Horas en el agua, Estado de caja (Cuadrada / Con diferencias / Sin arqueo). **Paneles**: ventas por moto (barras horizontales con montos a la derecha); medios de pago (barra apilada o dona con leyenda y porcentajes); motos en el agua (lista con cronómetros y alerta); alertas abiertas (novedades por resolver, tanqueos por aprobar, vencidos); actividad reciente (últimos 10 eventos). **Tiempo real**: todos los paneles. |
 | O-03 | Operación en vivo | Cuadrícula de tarjetas por moto (igual a M-02); filtros por estado; acciones según el rol; banner si hay dispositivos sin sincronizar. |
 | O-04 | Servicios | **Filtros**: fecha o rango, moto, estado, motorista, vendedor, medio de pago, «con novedad», «con saldo». **Columnas**: Hora, Moto, Cliente, Plan, Min. adicionales, Motorista, Vendedor, Salida, Llegada, Tiempo de uso, Exceso, Alquiler, Dron, Pagado, Saldo, Estado, Acciones (ver, cobrar, anular). Del día: tiempo total de uso de cada moto. **KPIs**: Servicios, Total vendido, Dron, Excesos cobrados, Saldos pendientes. Exportar a Excel. |
-| O-05 | Detalle de servicio (panel lateral) | Datos del servicio, línea de tiempo de estados con usuario y hora, pagos (medio, valor, referencia, comprobante), novedades con fotos, auditoría del registro. Acciones: cobrar, corregir hora (JP/ADM), cambiar plan o moto (antes de salir), anular (modal con motivo y autorización). |
+| O-05 | Detalle de servicio (panel lateral) | Datos del servicio, línea de tiempo de estados con usuario y hora, pagos (medio, valor, referencia, comprobante), novedades con fotos, auditoría del registro. Acciones: cobrar, registrar devolución (RF-074), corregir hora (JP/ADM), cambiar plan o moto (antes de salir), anular (modal con motivo y autorización). |
 | O-06 | Gasolina | **Pestañas** Tanqueos / Compras / Consumo por moto. **Tanqueos**: Hora, Moto, Galones, Precio fijo, Valor, Recibo, Registró, Aprobó, Estado, Acciones (aprobar, anular). **Consumo**: galones y valor a precio fijo por moto; campo «Precio real del galón hoy» con el valor sugerido (RF-025), editable por SEC y ADM con motivo; costo real y diferencia de gasolina del día y acumulada del mes. **KPIs**: Galones, Valor a precio fijo, Precio real, Diferencia de gasolina. |
-| O-07 | Gastos y novedades | **Pestañas** Gastos / Novedades. **Gastos**: Hora, Tipo, Moto, Descripción, Valor, Medio, Soporte, Registró, Acciones. **Novedades**: Hora, Tipo, Moto, Servicio, Descripción, Ajuste, Fotos (miniaturas con visor), Estado, Reportó, Acciones (aprobar, rechazar). Filtro por estado; «Reportadas» por defecto. |
+| O-07 | Gastos y novedades | **Pestañas** Gastos / Novedades. **Gastos**: Hora, Tipo, Moto, Descripción, Valor, Medio, Soporte, Registró, Acciones. **Novedades**: Hora, Tipo, Moto, Servicio, Descripción, Ajuste, Fotos (miniaturas con visor), Estado, Reportó, Acciones («Resolver»: aprobar, rechazar, avisar, aprobar con las credenciales de otra persona o registrar la devolución). Filtro por estado; «Reportadas» por defecto. |
 | O-08 | Dron | Registros del día: Operador, Descripción, Valor producido, % empresa, Empresa, Operador, Pagos. KPIs: Producido, Empresa. Formulario en modal. |
 | O-09 | Caja | Tabla por medio de pago: Medio, Ingresos, Egresos, Esperado, Contado (editable), Diferencia (con color e icono), Soporte, Novedad. Totales al pie. Panel de control de RN-15. Acciones: Guardar arqueo, Registrar descuadre. Alerta si hay saldos de servicios pendientes. |
-| O-10 | Cierre del día | Lista de verificación de RF-042 con enlaces a cada pendiente; estado de sincronización por dispositivo; resumen final (RN-15); cadena de firmas (tres pasos: firmante, fecha, hora y huella); botones «Iniciar cierre», «Firmar», «Devolver», «Aprobar y cerrar»; al cerrar, descarga del PDF del cierre. Modal de firma con contraseña y comentario. |
+| O-10 | Cierre del día | Lista de verificación de RF-042 con un enlace a cada caso y regreso al cierre; estado de sincronización por dispositivo; resumen final (RN-15); cadena de firmas (tres pasos: firmante, fecha, hora y huella); botones «Iniciar cierre», «Firmar», «Devolver», «Aprobar y cerrar»; al cerrar, descarga del PDF del cierre. Modal de firma con contraseña y comentario. |
 | O-11 | Liquidaciones | Selector de jornada y versión, con la marca «Preliminar» o «Definitiva vN». **Pestaña Por moto**: columnas de la planilla (Minutos, Venta, Empresa 20 %, Neto, Galones, Gasolina, Otros, Planillera, Almuerzo, Base, Motorista 20 %, Mantenimiento 10 %, Motorista neto, Dueño) con totales. **Pestaña Motoristas** (tabla de F-1): Funcionario, Motos, Comisión, Mantenimiento 10 %, Pago neto, Ahorro voluntario (editable por JP, SEC y ADM), Transferencia (pago neto − ahorro), Saldo de ahorro, Firma (firmado con fecha y hora, o «Pendiente»). **Pestaña Fondos**: saldo de la bolsa común del fondo de mantenimiento, con el aporte del día y el acumulado de cada moto como detalle; diferencia de gasolina del día y acumulada. **Pestaña Por beneficiario**: Tipo, Beneficiario, Valor, Delta vs. versión anterior, Cuenta (enmascarada), Estado de transferencia, Referencia, Acciones (registrar transferencia, retener). Exportar PDF y Excel; PDF por dueño. |
 | O-12 | Flota | **KPIs**: motos activas, en el agua, en mantenimiento. Tabla: Código, Nombre, Dueño, Matrícula, Tanque (gal), Horómetro, % empresa propio, Estado, Acciones. Formulario en panel lateral. |
 | O-13 | Dueños | Tabla: Nombre, Documento, Teléfono, Motos, Banco / cuenta (enmascarada), Usuario de consulta, Estado, Acciones. |
@@ -2813,7 +2832,8 @@ INSERT INTO alquiler.parametro (clave, valor, vigente_desde) VALUES
 | M-09 | Novedad | Tipo, moto o servicio, descripción, ajuste propuesto (si aplica), cámara para hasta 5 fotos con vista previa y eliminación, enviar. |
 | M-10 | Sincronización | Estado de conexión, lista de operaciones pendientes (tipo, hora, tamaño de fotos), operaciones en conflicto con acción para resolver, botón «Reintentar ahora». |
 | M-11 | Mi día | Motorista: bolsa de comisiones del día, entre cuántos se reparte y su parte (preliminar o definitiva), alquileres que atendió, mantenimiento descontado (10 %) y pago neto, campo «Ahorro voluntario de hoy» (RF-064), botón «Firmar mi día» con PIN desde que inicia el cierre y estado de la firma (RF-065), estado de la transferencia. Planillera: minutos cobrados del día, pago total y lo que aporta cada moto. Vendedor: sus ventas del día. |
-| M-12 | Más | Alto contraste, silenciar o probar el sonido en este dispositivo, cambiar PIN, versión, cerrar sesión. |
+| M-12 | Más | «Por aprobar» (JP y ADM), «Ir a la oficina» (JP y ADM), alto contraste, silenciar o probar el sonido en este dispositivo, cambiar PIN, versión, cerrar sesión. |
+| M-13 | Por aprobar | Novedades sin resolver de cualquier día, para JP y ADM; se abre desde M-02, M-12 y la campana (RF-029, RF-074). |
 
 ### 7.6 Pantallas del dueño
 
@@ -3035,6 +3055,8 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | CP-38 | Cambio de moto en el agua | Cambiar a los 5 minutos por FALLA MECÁNICA; intentarlo sin razón, a una moto ocupada y después de la llegada | Venta completa en la moto que termina; uso separado; la que falló queda en mantenimiento; los tres intentos se rechazan |
 | CP-39 | Exceso sin cobro | Exceso de 10 minutos; no cobrarlo sin nota, con nota, y volver a cobrarlo; repetir con el exceso ya pagado | Sin nota se rechaza; con nota el saldo es $0 y no entra en la liquidación; vuelve a $80.000; si estaba pagado queda la novedad de devolución |
 | CP-40 | Formas de pago combinadas | Alquiler de $120.000 con $60.000 en efectivo y $50.000 por Nequi; luego $60.000 y $60.000 | Con $110.000 no se puede confirmar («Faltan $10.000»); con $120.000 queda pagado con dos pagos |
+| CP-41 | Devolución al cliente | Pago de $200.000 y servicio que baja a $120.000; devolver como ADM, y como SEC sin y con autorización; aprobar la novedad sin devolver | El ADM la registra solo; SEC sin autorización recibe 403; el saldo queda en $0, el medio baja $80.000 y la novedad queda aprobada; sin devolver, la aprobación se rechaza |
+| CP-42 | Novedad propia del administrador | Reportarla y tratar de aprobarla; avisar dos veces; aprobarla con las credenciales del jefe de playa en el mismo equipo | No la aprueba; el jefe recibe un aviso y el segundo se rechaza por reciente; queda aprobada a nombre del jefe |
 
 ### 10.3 Criterios de salida a producción
 
@@ -3061,7 +3083,7 @@ Usuarios corrigen ──▶ Flujo B ──▶ liquidación vN+1 con delta por be
 | Alquileres y cobros | RF-010 a RF-016, RF-067 a RF-070 | RN-01, RN-03, RN-04, RN-16, RN-18, RN-25 | `servicio`, `pago`, `plan_tarifa`, `contrato`, `contrato_persona`, `contrato_plantilla`, `contrato_revision` | M-04, M-05, M-06, O-04, O-05, O-21 | CP-08, CP-10, CP-23, CP-31 a CP-33, CP-26 a CP-28, CP-40 |
 | Cronómetro | RF-017 a RF-022, RF-072, RF-073 | RN-02 | `servicio`, `jornada_moto`, `servicio_cambio_moto`, `motivo_cambio_moto` | M-02, M-05, M-06, O-03, O-05 | CP-04, CP-09, CP-13, CP-38, CP-39 |
 | Gasolina | RF-023 a RF-025 | RN-08, RN-12 | `tanqueo`, `compra_gasolina`, `jornada` (precio real) | M-07, O-06 | CP-02, CP-24 |
-| Gastos y novedades | RF-026, RF-028, RF-029 | RN-04, RN-08 | `gasto`, `novedad`, `archivo` | M-08, M-09, O-07 | CP-12, CP-15 |
+| Gastos y novedades | RF-026, RF-028, RF-029, RF-074 | RN-04, RN-08 | `gasto`, `novedad`, `pago`, `archivo` | M-08, M-09, M-13, O-05, O-07 | CP-12, CP-15, CP-41, CP-42 |
 | Dron | RF-030 | RN-10 | `registro_dron`, `pago` | O-08 | CP-20 |
 | Liquidación | RF-032 a RF-038, RF-064 a RF-066 | RN-05 a RN-11, RN-19 a RN-24 | `liquidacion_moto`, `liquidacion_beneficiario`, `jornada_motorista`, `jornada_reapertura`; vistas `v_fondo_mantenimiento`, `v_fondo_mantenimiento_aportes`, `v_ahorro_motorista`, `v_diferencia_gasolina` | O-11, O-19, M-11, D-02 | CP-01 a CP-05, CP-18, CP-25, CP-29, CP-37 |
 | Cierre de caja | RF-039 a RF-045 | RN-13 a RN-15, RN-17, RN-19 | `cierre_caja`, `cierre_caja_medio`, `firma_jornada` | O-09, O-10 | CP-06, CP-07, CP-11, CP-17 |

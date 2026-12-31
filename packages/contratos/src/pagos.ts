@@ -44,13 +44,15 @@ export const PagoRespuesta = z.object({
   registro_dron_id: Uuid.nullable(),
   concepto: ConceptoPago,
   medio_pago: z.object({ id: z.number().int(), nombre: z.string() }),
-  /** Lo que abona al saldo. */
+  /** Lo que abona al saldo; negativo si es una devolución al cliente. */
   valor: Monto,
   /** Lo que se cobró de más por el medio de pago; no abona al saldo ni entra en la liquidación. */
   recargo_pct: Pct,
   recargo: Monto,
   referencia: z.string().nullable(),
   comprobante_id: Uuid.nullable(),
+  /** Por qué se devolvió el dinero; solo en las devoluciones. */
+  nota: z.string().nullable(),
   anulado: z.boolean(),
   anulado_motivo: z.string().nullable(),
   registrado_en: Instante,
@@ -80,6 +82,31 @@ export const AnulacionPago = z.strictObject({
     .optional(),
 });
 export type AnulacionPago = z.infer<typeof AnulacionPago>;
+
+/**
+ * `POST /servicios/{id}/devolucion` (RF-074): el dinero que se le devuelve al cliente cuando pagó más de lo que
+ * vale el servicio. `valor` es el saldo a favor que vio quien la registra: si cambió, se rechaza. La registra el
+ * administrador, o quien cobra con su autorización.
+ */
+export const DevolucionCliente = z.strictObject({
+  id: Uuid,
+  valor: Positivo,
+  medio_pago_id: z.number().int().positive(),
+  referencia: z
+    .string()
+    .trim()
+    .min(4, 'Referencia de 4 a 60 caracteres')
+    .max(60)
+    .nullable()
+    .optional(),
+  nota: z
+    .string()
+    .trim()
+    .min(5, 'La nota tiene de 5 a 500 caracteres')
+    .max(500, 'La nota tiene de 5 a 500 caracteres'),
+  autorizacion: AnulacionPago.shape.autorizacion,
+});
+export type DevolucionCliente = z.infer<typeof DevolucionCliente>;
 
 export const EventoCajaActualizada = SobreEvento.extend({
   medios: z.array(z.object({ medio_pago_id: z.number().int(), esperado: Monto })),

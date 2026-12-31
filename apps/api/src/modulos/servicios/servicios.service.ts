@@ -22,6 +22,7 @@ import {
   jornadaPorId,
   type JornadaVigente,
 } from '../jornadas/jornada-actual.js';
+import { DevolucionesService } from './devoluciones.service.js';
 import { EventosOperacion } from './eventos.service.js';
 import { ServiciosLectura, restar, saldoDron } from './lectura.service.js';
 import {
@@ -64,42 +65,6 @@ export function calcularContratado(
   return { plan, minuto, ...r };
 }
 
-/** Saldo a favor del cliente: queda la devolución como novedad (RF-016, D-4). */
-export async function novedadDevolucion(
-  bd: UnidadDeTrabajo['bd'],
-  d: {
-    jornadaId: string;
-    motoId: string | null;
-    servicioId: string;
-    usuarioId: string;
-    descripcion: string;
-  },
-): Promise<void> {
-  const tipo = await bd
-    .selectFrom('tipo_novedad')
-    .select('id')
-    .where('codigo', '=', 'devolucion')
-    .executeTakeFirst();
-  if (!tipo)
-    throw new ErrorNegocio(
-      422,
-      'TIPO_NOVEDAD_INEXISTENTE',
-      'Falta el tipo de novedad «devolucion»',
-    );
-  await bd
-    .insertInto('novedad')
-    .values({
-      id: crypto.randomUUID(),
-      jornada_id: d.jornadaId,
-      tipo_novedad_id: tipo.id,
-      moto_id: d.motoId,
-      servicio_id: d.servicioId,
-      descripcion: d.descripcion.slice(0, 1000),
-      reportado_por: d.usuarioId,
-    })
-    .execute();
-}
-
 @Injectable()
 export class ServiciosService {
   constructor(
@@ -107,6 +72,7 @@ export class ServiciosService {
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
     private readonly cambios: CambiosLiquidacion,
+    private readonly devoluciones: DevolucionesService,
     @Inject(CONFIG) private readonly config: Configuracion,
   ) {}
 
@@ -326,7 +292,7 @@ export class ServiciosService {
       .executeTakeFirst();
     if (hecho.numUpdatedRows === 0n) throw VERSION_DESACTUALIZADA();
     if (centavos(saldo) < 0n) {
-      await novedadDevolucion(bd, {
+      await this.devoluciones.abrir({
         jornadaId: j.id,
         motoId,
         servicioId: id,

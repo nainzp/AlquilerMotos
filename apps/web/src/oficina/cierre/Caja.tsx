@@ -190,7 +190,14 @@ export default function Caja() {
                           <span className="ml-1 text-xs font-normal text-slate-500">(soporte)</span>
                         ) : null}
                       </td>
-                      <td className="cifra px-3 py-2 text-right">{formatearMonto(m.ingresos)}</td>
+                      <td className="cifra px-3 py-2 text-right">
+                        {formatearMonto(m.ingresos)}
+                        {Number(m.devoluciones) > 0 ? (
+                          <span className="block text-xs text-slate-500">
+                            ya descuenta {formatearMonto(m.devoluciones)} devueltos
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="cifra px-3 py-2 text-right">{formatearMonto(m.egresos)}</td>
                       <td className="cifra px-3 py-2 text-right font-semibold">
                         {formatearMonto(m.esperado)}

@@ -541,12 +541,14 @@ export interface Pago {
   anulado_en: Timestamp | null;
   anulado_motivo: string | null;
   anulado_por: string | null;
+  autorizado_por: string | null;
   comprobante_id: string | null;
   concepto: ConceptoPago;
   dispositivo_id: string | null;
   id: string;
   jornada_id: string;
   medio_pago_id: number;
+  nota: string | null;
   pago_principal_id: string | null;
   recargo: Generated<Numeric>;
   recargo_pct: Generated<Numeric>;

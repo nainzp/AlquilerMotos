@@ -3,6 +3,7 @@
 // motivo y, si el rol no anula, autorización de un administrador). Igual para anular un pago.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import {
   type MedioPagoBreve,
   PagoRespuesta,
@@ -12,12 +13,21 @@ import {
 } from '@malibu/contratos';
 import { api } from '../../comun/api/cliente.js';
 import { Boton } from '../../comun/componentes/Boton.js';
+import {
+  AUTORIZACION_VACIA,
+  type Autorizacion,
+  autorizacionCompleta,
+  CamposAutorizacion,
+  cuerpoAutorizacion,
+} from '../../comun/componentes/CamposAutorizacion.js';
 import { useCierreProtegido, useFondo } from '../../comun/componentes/cierre.js';
 import { EsqueletoFilas } from '../../comun/componentes/Esqueleto.js';
 import { Icono } from '../../comun/componentes/Icono.js';
 import { useToast } from '../../comun/componentes/Toast.js';
 import { ContratoServicio } from '../../comun/contrato/ContratoServicio.js';
 import { formatearFecha, formatearHora, formatearMonto } from '../../comun/formato.js';
+import { RegistrarDevolucion } from '../../comun/resolucion/RegistrarDevolucion.js';
+import { porDevolver } from '../../comun/resolucion/reglas.js';
 import { useSesion } from '../../comun/sesion/ContextoSesion.js';
 import { QuienAtiende } from '../../playa/componentes/QuienAtiende.js';
 import { CLAVE_JORNADA } from '../../comun/tiempo-real.js';
@@ -61,6 +71,7 @@ const HITO: Record<
 > = {
   venta: { texto: 'Venta', icono: 'shopping_cart' },
   pago: { texto: 'Pago', icono: 'payments' },
+  devolucion: { texto: 'Devolución', icono: 'undo' },
   pago_anulado: { texto: 'Pago anulado', icono: 'money_off' },
   salida: { texto: 'Salida', icono: 'directions_boat' },
   llegada: { texto: 'Llegada', icono: 'anchor' },
@@ -71,20 +82,13 @@ const HITO: Record<
 /** Cuerpo de una anulación: motivo y, si el rol no anula por sí mismo, la autorización del ADM. */
 export function cuerpoAnulacion(
   motivo: string,
-  autorizacion: { usuario: string; contrasena: string } | null,
+  autorizacion: Autorizacion | null,
   version?: number,
 ) {
   return {
     ...(version !== undefined ? { version } : {}),
     motivo: motivo.trim(),
-    ...(autorizacion
-      ? {
-          autorizacion: {
-            usuario: autorizacion.usuario.trim(),
-            contrasena: autorizacion.contrasena,
-          },
-        }
-      : {}),
+    ...(autorizacion ? { autorizacion: cuerpoAutorizacion(autorizacion) } : {}),
   };
 }
 
@@ -114,17 +118,13 @@ function ModalAnulacion({
   pideAutorizacion: boolean;
   cargando: boolean;
   error: string | null;
-  alConfirmar: (
-    motivo: string,
-    autorizacion: { usuario: string; contrasena: string } | null,
-  ) => void;
+  alConfirmar: (motivo: string, autorizacion: Autorizacion | null) => void;
   alCancelar: () => void;
 }) {
   const [motivo, setMotivo] = useState('');
-  const [usuario, setUsuario] = useState('');
-  const [contrasena, setContrasena] = useState('');
+  const [autorizacion, setAutorizacion] = useState(AUTORIZACION_VACIA);
   const valido =
-    motivo.trim().length >= 15 && (!pideAutorizacion || (usuario.trim() && contrasena));
+    motivo.trim().length >= 15 && (!pideAutorizacion || autorizacionCompleta(autorizacion));
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
       <div
@@ -152,28 +152,14 @@ function ModalAnulacion({
           <span className="text-xs text-slate-500">Mínimo 15 caracteres.</span>
         </label>
         {pideAutorizacion ? (
-          <fieldset className="mt-3 space-y-2 rounded-lg border border-slate-200 p-3">
-            <legend className="px-1 text-sm font-medium text-slate-700">
-              Autorización del administrador
-            </legend>
-            <input
-              aria-label="Usuario del administrador"
-              placeholder="Usuario"
-              autoComplete="off"
-              className="w-full rounded-lg border-campo text-sm"
-              value={usuario}
-              onChange={(e) => setUsuario(e.target.value)}
+          <div className="mt-3">
+            <CamposAutorizacion
+              titulo="Autorización del administrador"
+              de="del administrador"
+              valor={autorizacion}
+              alCambiar={setAutorizacion}
             />
-            <input
-              aria-label="Contraseña del administrador"
-              placeholder="Contraseña"
-              type="password"
-              autoComplete="off"
-              className="w-full rounded-lg border-campo text-sm"
-              value={contrasena}
-              onChange={(e) => setContrasena(e.target.value)}
-            />
-          </fieldset>
+          </div>
         ) : null}
         <div className="mt-6 flex justify-end gap-2">
           <Boton variante="secundario" onClick={alCancelar}>
@@ -183,7 +169,7 @@ function ModalAnulacion({
             variante="peligro"
             disabled={!valido}
             cargando={cargando}
-            onClick={() => alConfirmar(motivo, pideAutorizacion ? { usuario, contrasena } : null)}
+            onClick={() => alConfirmar(motivo, pideAutorizacion ? autorizacion : null)}
           >
             Anular
           </Boton>
@@ -197,10 +183,12 @@ function FormularioCobro({
   servicio,
   medios,
   alTerminar,
+  alCobrar,
 }: {
   servicio: ServicioDetalle;
   medios: readonly MedioPagoBreve[];
   alTerminar: () => void;
+  alCobrar?: (() => void) | undefined;
 }) {
   const toast = useToast();
   const consultas = useQueryClient();
@@ -225,6 +213,7 @@ function FormularioCobro({
       toast('exito', hechas.length > 1 ? 'Pagos registrados' : 'Pago registrado');
       invalidar();
       alTerminar();
+      alCobrar?.();
     },
     onError: (e) => {
       invalidar();
@@ -360,13 +349,31 @@ function CambioPlan({
 
 type Anulando = { tipo: 'servicio' } | { tipo: 'pago'; pago: PagoRespuesta };
 
-export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => void }) {
+export function PanelServicio({
+  id,
+  alCerrar,
+  alSaldar,
+}: {
+  id: string;
+  alCerrar: () => void;
+  /** El saldo quedó en $0 desde este panel. */
+  alSaldar?: (() => void) | undefined;
+}) {
   const { tienePermiso } = useSesion();
   const toast = useToast();
   const consultas = useQueryClient();
   const { data: estado } = useJornada();
   const [accion, setAccion] = useState<
-    'cobrar' | 'plan' | 'horas' | 'ampliar' | 'acompanantes' | 'retirar' | 'moto' | 'exceso' | null
+    | 'cobrar'
+    | 'plan'
+    | 'horas'
+    | 'ampliar'
+    | 'acompanantes'
+    | 'retirar'
+    | 'moto'
+    | 'exceso'
+    | 'devolver'
+    | null
   >(null);
   const [anulando, setAnulando] = useState<Anulando | null>(null);
   const [errorAnulacion, setErrorAnulacion] = useState<string | null>(null);
@@ -390,7 +397,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
       autorizacion,
     }: {
       motivo: string;
-      autorizacion: { usuario: string; contrasena: string } | null;
+      autorizacion: Autorizacion | null;
     }): Promise<unknown> =>
       anulando?.tipo === 'pago'
         ? api.post(`/pagos/${anulando.pago.id}/anular`, cuerpoAnulacion(motivo, autorizacion), {
@@ -415,6 +422,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
   const s = consulta.data;
   const abierto = s && !['anulado', 'liquidado'].includes(s.estado);
   const conSaldo = s && Number(s.saldo) > 0;
+  const devolver = s ? porDevolver(s) : null;
   const decision = s ? decisionExceso(s) : null;
   const medios = estado?.medios_pago ?? [];
 
@@ -518,6 +526,11 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                     Cobrar
                   </Boton>
                 ) : null}
+                {devolver && (tienePermiso('M08', 'N') || tienePermiso('M08', 'C')) ? (
+                  <Boton icono="undo" onClick={() => setAccion('devolver')}>
+                    Registrar devolución
+                  </Boton>
+                ) : null}
                 {tienePermiso('M07', 'C') &&
                 estado?.jornada.id === s.jornada_id &&
                 ['vendido', 'pagado', 'en_agua'].includes(s.estado) ? (
@@ -591,8 +604,37 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                 ) : null}
               </div>
             ) : null}
+            {devolver ? (
+              <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                El cliente pagó{' '}
+                <span className="cifra font-semibold">{formatearMonto(devolver)}</span> de más.
+                Entréguele el dinero y use «Registrar devolución».
+              </p>
+            ) : null}
+            {s.jornada_id === estado?.jornada.id &&
+            ['vendido', 'pagado', 'en_agua'].includes(s.estado) ? (
+              <p className="text-sm text-slate-600">
+                La salida y la llegada se marcan en{' '}
+                <Link to="/admin/operacion" className="font-semibold text-primario underline">
+                  Operación en vivo
+                </Link>
+                .
+              </p>
+            ) : null}
             {accion === 'cobrar' ? (
-              <FormularioCobro servicio={s} medios={medios} alTerminar={() => setAccion(null)} />
+              <FormularioCobro
+                servicio={s}
+                medios={medios}
+                alTerminar={() => setAccion(null)}
+                alCobrar={alSaldar}
+              />
+            ) : null}
+            {accion === 'devolver' ? (
+              <RegistrarDevolucion
+                servicioId={s.id}
+                alCerrar={() => setAccion(null)}
+                alGuardar={alSaldar}
+              />
             ) : null}
             {accion === 'ampliar' && estado ? (
               <AmpliarTiempo
@@ -656,6 +698,7 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
                   {s.pagos.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2 py-2">
                       <span className={p.anulado ? 'text-slate-500 line-through' : ''}>
+                        {Number(p.valor) < 0 ? 'Devolución · ' : ''}
                         {p.medio_pago.nombre}
                         {p.concepto === 'dron' ? ' · dron' : ''}
                         {p.referencia ? ` · ${p.referencia}` : ''} ·{' '}
@@ -730,7 +773,9 @@ export function PanelServicio({ id, alCerrar }: { id: string; alCerrar: () => vo
             titulo={anulando.tipo === 'pago' ? 'Anular pago' : 'Anular servicio'}
             resumen={
               anulando.tipo === 'pago'
-                ? `Se anula el pago de ${formatearMonto(anulando.pago.valor)} en ${anulando.pago.medio_pago.nombre}. Si queda saldo, el servicio vuelve a «vendido».`
+                ? Number(anulando.pago.valor) < 0
+                  ? `Se anula la devolución de ${formatearMonto(anulando.pago.valor.replace('-', ''))} por ${anulando.pago.medio_pago.nombre}. El dinero vuelve a contar en la caja y queda otra vez por devolver.`
+                  : `Se anula el pago de ${formatearMonto(anulando.pago.valor)} en ${anulando.pago.medio_pago.nombre}. Si queda saldo, el servicio vuelve a «vendido».`
                 : `Se anula el servicio de ${nombreServicio(s)} y sus pagos. Si se recibió dinero, se registra la devolución como novedad.`
             }
             pideAutorizacion={!tienePermiso(anulando.tipo === 'pago' ? 'M08' : 'M07', 'N')}

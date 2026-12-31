@@ -1,7 +1,7 @@
 // T097 · M-02 Playa hoy (SRS 7.3): tarjetas de las motos de la jornada con cronómetro y acción
 // contextual, filtros por estado, botón flotante «Nuevo alquiler» y estado vacío con «Abrir jornada».
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Boton } from '../comun/componentes/Boton.js';
 import { EsqueletoTarjetas } from '../comun/componentes/Esqueleto.js';
 import { EstadoVacio } from '../comun/componentes/EstadoVacio.js';
@@ -18,6 +18,7 @@ import { TarjetaMoto } from './componentes/TarjetaMoto.js';
 import { useAhora } from './hooks/useCronometro.js';
 import { useJornada, useServiciosPendientes } from './hooks/useJornada.js';
 import { useMarcas } from './hooks/useMarcas.js';
+import { usePorAprobar } from './PorAprobar.js';
 import { fila, motosLibres, usoPorMoto } from './fila.js';
 import { type FiltroMotos, pasaFiltro, tarjetasDe } from './logica.js';
 
@@ -29,6 +30,7 @@ export default function PlayaHoy() {
   const [filtro, setFiltro] = useState<FiltroMotos>('todas');
   const marcas = useMarcas();
   const pendientes = useServiciosPendientes();
+  const porAprobar = usePorAprobar().data?.total ?? 0;
   const previos = estado?.snapshot.parametros['alerta.minutos_previos'] ?? 3;
   const servicios = estado?.servicios ?? [];
   const ahora = useAhora(servicios.some((s) => s.estado === 'en_agua'));
@@ -48,6 +50,20 @@ export default function PlayaHoy() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estado, salir, motoParametro]);
 
+  const avisoAprobar =
+    porAprobar > 0 ? (
+      <Link
+        to="/playa/por-aprobar"
+        className="flex min-h-tactil items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-800"
+      >
+        <Icono nombre="report" className="!text-base" />
+        <span className="flex-1">
+          {porAprobar} {porAprobar === 1 ? 'novedad' : 'novedades'} por aprobar
+        </span>
+        <span className="underline">Ver</span>
+      </Link>
+    ) : null;
+
   if (isLoading) return <EsqueletoTarjetas />;
   if (isError) {
     return (
@@ -60,16 +76,19 @@ export default function PlayaHoy() {
   }
   if (!estado) {
     return (
-      <EstadoVacio
-        icono="wb_sunny"
-        titulo="No hay jornada abierta"
-        mensaje={
-          tienePermiso('M06', 'C')
-            ? 'Abra la jornada para registrar alquileres.'
-            : 'El jefe de playa debe abrir la jornada.'
-        }
-        accion={<BotonAbrirJornada />}
-      />
+      <>
+        {avisoAprobar}
+        <EstadoVacio
+          icono="wb_sunny"
+          titulo="No hay jornada abierta"
+          mensaje={
+            tienePermiso('M06', 'C')
+              ? 'Abra la jornada para registrar alquileres.'
+              : 'El jefe de playa debe abrir la jornada.'
+          }
+          accion={<BotonAbrirJornada />}
+        />
+      </>
     );
   }
 
@@ -88,6 +107,7 @@ export default function PlayaHoy() {
         <h1 className="text-lg font-semibold">Playa hoy</h1>
         <span className="text-sm text-slate-500">{formatearFecha(estado.jornada.fecha)}</span>
       </div>
+      {avisoAprobar}
       {veRotacion ? (
         <div className="flex flex-wrap gap-2">
           <MotoristasDelDia estado={estado} />

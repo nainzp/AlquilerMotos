@@ -12,6 +12,7 @@ import MiDia from './MiDia.js';
 import Novedad from './Novedad.js';
 import NuevoAlquiler from './NuevoAlquiler.js';
 import PlayaHoy from './PlayaHoy.js';
+import PorAprobar from './PorAprobar.js';
 import Registrar from './Registrar.js';
 import ServiciosHoy from './ServiciosHoy.js';
 import Sincronizacion from './Sincronizacion.js';
@@ -33,6 +34,7 @@ function PantallaPendiente() {
 }
 
 export default function RutasPlaya() {
+  const { key: llave } = useLocation();
   return (
     <BloqueoPin>
       <LayoutPlaya>
@@ -47,6 +49,7 @@ export default function RutasPlaya() {
           <Route path="registrar/tanqueo" element={<Tanqueo />} />
           <Route path="registrar/gasto" element={<Gasto />} />
           <Route path="registrar/novedad" element={<Novedad />} />
+          <Route path="por-aprobar" element={<PorAprobar key={llave} />} />
           <Route path="mi-dia" element={<MiDia />} />
           <Route path="sincronizacion" element={<Sincronizacion />} />
           <Route path="mas" element={<Mas />} />

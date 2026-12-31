@@ -23,8 +23,10 @@ import { nombreEmpresa, useEmpresa } from '../comun/empresa.js';
 import { fijarSilencio, sonidoSilenciado, VERSION_APP } from '../comun/preferencias.js';
 import { avisar } from '../comun/sonido.js';
 import { useSesion, useYo } from '../comun/sesion/ContextoSesion.js';
+import { puedeEntrar } from '../comun/sesion/experiencias.js';
 import { pinSinConexion } from '../offline/offline.js';
 import { useCola } from '../offline/SincronizacionPlaya.js';
+import { usePorAprobar } from './PorAprobar.js';
 import { SoloConSenal } from './componentes/SinConexion.js';
 
 /** Problema del PIN nuevo antes de enviarlo, o `null`. */
@@ -206,7 +208,8 @@ function CambiarPin() {
 
 export default function Mas() {
   const yo = useYo();
-  const { salir } = useSesion();
+  const { salir, tienePermiso } = useSesion();
+  const porAprobar = usePorAprobar().data?.total ?? 0;
   const [contraste, setContraste] = useState(altoContrasteGuardado);
   const [silencio, setSilencio] = useState(sonidoSilenciado);
   const [saliendo, setSaliendo] = useState(false);
@@ -220,6 +223,30 @@ export default function Mas() {
           {NOMBRE_ROL[yo.rol]} · {yo.usuario}
         </p>
       </div>
+      {tienePermiso('M12', 'P') ? (
+        <Link
+          to="/playa/por-aprobar"
+          className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700"
+        >
+          <Icono nombre="task_alt" />
+          <span className="flex-1">Por aprobar</span>
+          {porAprobar > 0 ? (
+            <span className="cifra rounded-full bg-amber-50 px-2 text-sm text-amber-700">
+              {porAprobar}
+            </span>
+          ) : null}
+        </Link>
+      ) : null}
+      {puedeEntrar(yo.rol, 'admin') ? (
+        <Link
+          to="/admin"
+          className="superficie flex min-h-tactil w-full items-center gap-2 p-4 text-left text-slate-700"
+        >
+          <Icono nombre="dashboard" />
+          <span className="flex-1">Ir a la oficina</span>
+          <Icono nombre="chevron_right" className="text-slate-400" />
+        </Link>
+      ) : null}
       <Ajuste
         icono="contrast"
         texto="Alto contraste"

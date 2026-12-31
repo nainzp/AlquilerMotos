@@ -1,11 +1,14 @@
 // T109 · Novedades (RF-028, RF-029, RN-04, 3.4-1): reporte con fotos y ajuste propuesto; la resuelve otro
 // usuario (JP sin ajuste, ADM con o sin ajuste). Al aprobar un ajuste, se suma al valor del servicio y
-// cambia su saldo; un saldo a favor del cliente abre una novedad de devolución.
+// cambia su saldo; un saldo a favor del cliente abre una novedad de devolución. Quien no puede resolverla le avisa a
+// quien sí, o esa persona digita su usuario y contraseña en el mismo equipo. El administrador resuelve las
+// devoluciones aunque las haya originado él (RF-074).
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type {
+  AutorizacionNovedad,
+  AvisoNovedad,
   ConsultaNovedades,
-  EventoNovedad,
   NovedadEntrada,
   NovedadRespuesta,
   Paginado,
@@ -13,7 +16,7 @@ import type {
   Rol,
 } from '@malibu/contratos';
 import { Decimal, aTexto } from '@malibu/dominio';
-import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { type ContextoAuditoria, UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
 import { exigirAlcance, SIN_VINCULO } from '../../comun/alcance.js';
 import { ErrorAcceso, ErrorNegocio } from '../../comun/errores.js';
 import { fechaLocal } from '../../comun/fecha.js';
@@ -24,9 +27,12 @@ import { exigirAdjuntos, exigirMedio, exigirRol, VEN_TODO } from '../../comun/re
 import type { UsuarioSesion } from '../../comun/sesion.js';
 import { CONFIG, type Configuracion } from '../../config.js';
 import { TiempoRealGateway } from '../../tiempo-real/tiempo-real.gateway.js';
+import { AuthService, type Origen } from '../auth/auth.service.js';
 import { jornadaActual, jornadaPorId } from '../jornadas/jornada-actual.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { PushService } from '../notificaciones/push.service.js';
+import { DevolucionesService } from '../servicios/devoluciones.service.js';
+import { emitirNovedad } from '../servicios/evento-novedad.js';
 import { EventosOperacion } from '../servicios/eventos.service.js';
 import { type FilaServicio, ServiciosLectura, restar } from '../servicios/lectura.service.js';
 import {
@@ -37,10 +43,27 @@ import {
   propiedad,
   propiedadEnPlaya,
 } from '../servicios/reglas.js';
-import { novedadDevolucion } from '../servicios/servicios.service.js';
 import { CambiosLiquidacion } from '../liquidacion/cambios.service.js';
 
 type Bd = UnidadDeTrabajo['bd'];
+
+/** Minutos que se esperan antes de repetir el aviso de una misma novedad. */
+const ESPERA_AVISO = 10;
+
+/** Quienes pueden resolver una novedad: un ajuste de valor o un descuadre, solo el administrador (RF-029). */
+const ROLES_RESUELVEN = (soloAdministrador: boolean): readonly Rol[] =>
+  soloAdministrador ? ['administrador'] : ['jefe_playa', 'administrador'];
+
+/** Dinero por devolver en el servicio de una devolución sin resolver; sin saldo a favor, `null` (RF-074). */
+const devolucionPendiente = sql<string | null>`
+  CASE WHEN tn.codigo = 'devolucion' AND n.estado = 'reportada' AND n.valor_ajuste = 0
+        AND s.estado NOT IN ('anulado', 'liquidado') THEN (
+    SELECT nullif(greatest(
+             (SELECT coalesce(sum(p.valor), 0) FROM alquiler.pago p
+               WHERE NOT p.anulado AND (p.servicio_id = s.id OR p.registro_dron_id = rd.id))
+             - s.valor_total - coalesce(rd.valor_producido, 0), 0), 0)::numeric(14,2)::text
+      FROM (SELECT 1) uno
+      LEFT JOIN alquiler.registro_dron rd ON rd.servicio_id = s.id AND NOT rd.anulado) END`;
 
 const JORNADA_CERRADA = () => new ErrorNegocio(409, 'JORNADA_CERRADA', 'La jornada está cerrada');
 
@@ -84,6 +107,7 @@ function consultaNovedades(bd: Bd) {
       'n.resuelto_por',
       'uz.nombre_completo as resuelto_nombre',
       'n.comentario_resolucion',
+      devolucionPendiente.as('devolucion_pendiente'),
     ]);
 }
 
@@ -113,6 +137,7 @@ function armarNovedad(f: FilaNovedad): NovedadRespuesta {
     resuelto_en: iso(f.resuelto_en),
     resuelto_por: f.resuelto_por ? { id: f.resuelto_por, nombre: f.resuelto_nombre } : null,
     comentario_resolucion: f.comentario_resolucion,
+    devolucion_pendiente: f.devolucion_pendiente,
   };
 }
 
@@ -123,6 +148,8 @@ export class NovedadesService {
     private readonly lectura: ServiciosLectura,
     private readonly eventos: EventosOperacion,
     private readonly cambios: CambiosLiquidacion,
+    private readonly devoluciones: DevolucionesService,
+    private readonly auth: AuthService,
     private readonly notificaciones: NotificacionesService,
     private readonly push: PushService,
     private readonly tiempoReal: TiempoRealGateway,
@@ -140,27 +167,25 @@ export class NovedadesService {
     n: NovedadRespuesta,
     usuariosExtra: readonly string[] = [],
   ): void {
-    const carga: Omit<EventoNovedad, 'evento_id' | 'emitido_en' | 'jornada_id'> = {
-      id: n.id,
-      tipo: n.tipo.codigo,
-      moto_id: n.moto?.id ?? null,
-      servicio_id: n.servicio_id,
-      estado: n.estado,
-      valor_ajuste: n.valor_ajuste,
-    };
-    const roles: readonly Rol[] =
-      n.tipo.codigo === 'descuadre'
-        ? VEN_TODO
-        : ['administrador', 'secretaria', 'jefe_playa', 'planillero'];
-    const extras = [...new Set(usuariosExtra)];
-    this.unidad.alConfirmar(() => {
-      for (const rol of roles) {
-        this.tiempoReal.emitir(evento, carga, { rol, jornadaId: n.jornada_id });
-      }
-      for (const usuarioId of extras) {
-        this.tiempoReal.emitir(evento, carga, { usuarioId, jornadaId: n.jornada_id });
-      }
-    });
+    emitirNovedad(
+      { unidad: this.unidad, tiempoReal: this.tiempoReal },
+      evento,
+      n.jornada_id,
+      {
+        id: n.id,
+        tipo: n.tipo.codigo,
+        moto_id: n.moto?.id ?? null,
+        servicio_id: n.servicio_id,
+        estado: n.estado,
+        valor_ajuste: n.valor_ajuste,
+      },
+      usuariosExtra,
+    );
+  }
+
+  /** Pantalla de la oficina con la novedad abierta. En la playa, la campana lleva a «Por aprobar». */
+  private static enlace(fecha: string, id: string): string {
+    return `/admin/gastos-novedades?fecha=${fecha}&novedad=${id}`;
   }
 
   /** El ajuste no deja el valor del servicio por debajo de $0 (RN-04). */
@@ -360,7 +385,7 @@ export class NovedadesService {
         tipo: 'novedad',
         titulo,
         cuerpo,
-        enlace: '/admin/gastos-novedades',
+        enlace: NovedadesService.enlace(j.fecha, e.id),
         datos: { novedad_id: e.id },
         jornada_id: j.id,
       });
@@ -377,26 +402,40 @@ export class NovedadesService {
     return { novedad, creado: true };
   }
 
+  /** Las novedades que el usuario puede ver: todas, o las suyas y las de sus servicios o motos. */
+  private visibles(usuario: UsuarioSesion, alcance: Alcance | undefined) {
+    const q = consultaNovedades(this.unidad.bd);
+    if (alcance !== 'propio') return q;
+    if (usuario.rol === 'dueno') {
+      return q.where('m.dueno_id', '=', usuario.duenoId ?? SIN_VINCULO);
+    }
+    const empleado = usuario.empleadoId;
+    return q.where((eb) =>
+      eb.or([
+        eb('n.reportado_por', '=', usuario.id),
+        ...(empleado
+          ? [eb('s.motorista_id', '=', empleado), eb('s.vendedor_id', '=', empleado)]
+          : []),
+      ]),
+    );
+  }
+
+  /** Quien pide el aviso o la autorización tiene que poder ver la novedad. */
+  async exigirVisible(
+    usuario: UsuarioSesion,
+    alcance: Alcance | undefined,
+    id: string,
+  ): Promise<void> {
+    const n = await this.visibles(usuario, alcance).where('n.id', '=', id).executeTakeFirst();
+    if (!n) throw noEncontrado('La novedad');
+  }
+
   async listar(
     usuario: UsuarioSesion,
     alcance: Alcance | undefined,
     c: ConsultaNovedades,
   ): Promise<Paginado<NovedadRespuesta>> {
-    let q = consultaNovedades(this.unidad.bd);
-    if (alcance === 'propio') {
-      if (usuario.rol === 'dueno') q = q.where('m.dueno_id', '=', usuario.duenoId ?? SIN_VINCULO);
-      else {
-        const empleado = usuario.empleadoId;
-        q = q.where((eb) =>
-          eb.or([
-            eb('n.reportado_por', '=', usuario.id),
-            ...(empleado
-              ? [eb('s.motorista_id', '=', empleado), eb('s.vendedor_id', '=', empleado)]
-              : []),
-          ]),
-        );
-      }
-    }
+    let q = this.visibles(usuario, alcance);
     if (c.jornada_id) q = q.where('n.jornada_id', '=', c.jornada_id);
     if (c.moto_id) q = q.where('n.moto_id', '=', c.moto_id);
     if (c.servicio_id) q = q.where('n.servicio_id', '=', c.servicio_id);
@@ -420,8 +459,86 @@ export class NovedadesService {
     };
   }
 
-  async resolver(
+  /**
+   * RF-029: la resuelve otra persona con su usuario y contraseña, en el equipo de quien la está atendiendo. Queda a
+   * nombre de quien autoriza. La contraseña se verifica fuera de la transacción.
+   */
+  async autorizar(
     usuario: UsuarioSesion,
+    id: string,
+    a: AutorizacionNovedad,
+    origen: Origen,
+    auditoria: ContextoAuditoria,
+  ): Promise<NovedadRespuesta> {
+    const quien = await this.auth.autorizarUsuario(
+      a.autorizacion,
+      { ...origen, solicitadoPor: usuario.id },
+      ROLES_RESUELVEN(false),
+      'El usuario o la contraseña no son válidos, o esa persona no aprueba novedades',
+    );
+    return this.unidad.ejecutar({ ...auditoria, motivo: a.comentario }, () =>
+      this.resolver(quien, id, a),
+    );
+  }
+
+  /** Pide a quienes pueden resolver la novedad que la revisen. Devuelve sus nombres. */
+  async avisar(usuario: UsuarioSesion, id: string): Promise<AvisoNovedad> {
+    const bd = this.unidad.bd;
+    // Dos avisos a la vez no se duplican.
+    await bd.selectFrom('novedad').select('id').where('id', '=', id).forUpdate().execute();
+    const n = await this.obtener(id);
+    if (n.estado !== 'reportada') {
+      throw new ErrorNegocio(409, 'NOVEDAD_RESUELTA', 'La novedad ya fue resuelta');
+    }
+    const reciente = await bd
+      .selectFrom('notificacion')
+      .select('id')
+      .where('tipo', '=', 'novedad_por_aprobar')
+      .where(sql<boolean>`datos->>'novedad_id' = ${id}`)
+      .where(sql<boolean>`creada_en > now() - make_interval(mins => ${ESPERA_AVISO})`)
+      .limit(1)
+      .executeTakeFirst();
+    if (reciente) {
+      throw new ErrorNegocio(
+        409,
+        'AVISO_RECIENTE',
+        `Ya se envió un aviso hace menos de ${ESPERA_AVISO} minutos`,
+      );
+    }
+    const soloAdministrador =
+      n.tipo.codigo === 'descuadre' || !new Decimal(n.valor_ajuste).isZero();
+    const destinos = await bd
+      .selectFrom('usuario')
+      .select(['id', 'nombre_completo'])
+      .where('activo', '=', true)
+      .where('rol', 'in', [...ROLES_RESUELVEN(soloAdministrador)])
+      .where('id', 'not in', [usuario.id, n.reportado_por.id])
+      .orderBy('nombre_completo')
+      .execute();
+    if (destinos.length === 0) {
+      throw new ErrorNegocio(
+        409,
+        'SIN_APROBADOR',
+        `No hay otro ${soloAdministrador ? 'administrador' : 'jefe de playa ni administrador'} activo que pueda resolverla: créelo en Usuarios`,
+      );
+    }
+    const { fecha } = await jornadaPorId(bd, n.jornada_id);
+    for (const d of destinos) {
+      await this.notificaciones.crear({
+        usuario_id: d.id,
+        tipo: 'novedad_por_aprobar',
+        titulo: `Por aprobar: ${n.tipo.nombre}${n.moto ? ` · ${n.moto.nombre}` : ''}`,
+        cuerpo: n.descripcion.slice(0, 200),
+        enlace: NovedadesService.enlace(fecha, id),
+        datos: { novedad_id: id },
+        jornada_id: n.jornada_id,
+      });
+    }
+    return { avisados: destinos.map((d) => d.nombre_completo) };
+  }
+
+  async resolver(
+    usuario: Pick<UsuarioSesion, 'id' | 'rol'>,
     id: string,
     r: ResolucionNovedad,
   ): Promise<NovedadRespuesta> {
@@ -436,8 +553,9 @@ export class NovedadesService {
         'estado',
         'valor_ajuste',
         'reportado_por',
-        sql<boolean>`EXISTS (SELECT 1 FROM alquiler.tipo_novedad t
-                       WHERE t.id = tipo_novedad_id AND t.codigo = 'descuadre')`.as('descuadre'),
+        sql<string>`(SELECT t.codigo FROM alquiler.tipo_novedad t WHERE t.id = tipo_novedad_id)`.as(
+          'tipo',
+        ),
       ])
       .where('id', '=', id)
       .forUpdate()
@@ -446,7 +564,11 @@ export class NovedadesService {
     if (n.estado !== 'reportada') {
       throw new ErrorNegocio(409, 'NOVEDAD_RESUELTA', 'La novedad ya fue resuelta');
     }
-    if (n.reportado_por === usuario.id) {
+    const ajuste = new Decimal(n.valor_ajuste);
+    // RF-074: el administrador registra las devoluciones sin segunda aprobación.
+    const devolucionPropia =
+      n.tipo === 'devolucion' && ajuste.isZero() && usuario.rol === 'administrador';
+    if (n.reportado_por === usuario.id && !devolucionPropia) {
       throw new ErrorNegocio(
         422,
         'MISMO_USUARIO',
@@ -455,13 +577,22 @@ export class NovedadesService {
     }
     const j = await jornadaPorId(bd, n.jornada_id);
     if (j.estado === 'cerrada') throw JORNADA_CERRADA();
-    if (n.descuadre && usuario.rol !== 'administrador') {
+    if (n.tipo === 'descuadre' && usuario.rol !== 'administrador') {
       throw new ErrorAcceso(
         'DESCUADRE_SOLO_ADMINISTRADOR',
         'Solo el administrador resuelve una novedad de descuadre de caja',
       );
     }
-    const ajuste = new Decimal(n.valor_ajuste);
+    if (r.decision === 'aprobar') {
+      const { devolucion_pendiente } = await this.obtener(id);
+      if (devolucion_pendiente) {
+        throw new ErrorNegocio(
+          409,
+          'DEVOLUCION_SIN_REGISTRAR',
+          `Faltan ${pesos(devolucion_pendiente)} por devolver: use «Registrar devolución» y la novedad queda resuelta`,
+        );
+      }
+    }
     const aplicaAjuste = r.decision === 'aprobar' && !ajuste.isZero();
     if (aplicaAjuste && usuario.rol !== 'administrador') {
       throw new ErrorAcceso(
@@ -501,7 +632,7 @@ export class NovedadesService {
         await bd.updateTable('servicio').set({ estado }).where('id', '=', s.id).execute();
       }
       if (centavos(saldo) < 0n) {
-        await novedadDevolucion(bd, {
+        await this.devoluciones.abrir({
           jornadaId: n.jornada_id,
           motoId: s.moto_id,
           servicioId: s.id,

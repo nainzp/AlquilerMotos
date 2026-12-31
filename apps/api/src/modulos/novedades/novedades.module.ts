@@ -1,5 +1,6 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { UnidadDeTrabajo } from '../../bd/unidad-trabajo.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { ArchivosModule } from '../archivos/archivos.module.js';
 import { ArchivosService } from '../archivos/archivos.service.js';
 import { NotificacionesModule } from '../notificaciones/notificaciones.module.js';
@@ -8,7 +9,7 @@ import { NovedadesController } from './novedades.controller.js';
 import { NovedadesService } from './novedades.service.js';
 
 @Module({
-  imports: [ServiciosModule, ArchivosModule, NotificacionesModule],
+  imports: [AuthModule, ServiciosModule, ArchivosModule, NotificacionesModule],
   controllers: [NovedadesController],
   providers: [NovedadesService],
   exports: [NovedadesService],

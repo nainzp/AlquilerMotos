@@ -88,6 +88,7 @@ export function porcionesMedios(medios: Tablero['medios_pago']): PorcionMedio[] 
 
 export const ICONO_MOVIMIENTO: Record<MovimientoTablero['tipo'], string> = {
   venta: 'shopping_cart',
+  devolucion: 'undo',
   pago: 'payments',
   salida: 'directions_boat',
   llegada: 'anchor',

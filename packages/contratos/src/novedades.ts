@@ -57,6 +57,11 @@ export const NovedadRespuesta = z.object({
   resuelto_en: Instante.nullable(),
   resuelto_por: ReferenciaUsuario.nullable(),
   comentario_resolucion: z.string().nullable(),
+  /**
+   * Dinero que aún hay que devolver al cliente en el servicio de una novedad de devolución sin resolver (RF-074), o
+   * `null` si no falta. Se resuelve registrando la devolución, no aprobando la novedad.
+   */
+  devolucion_pendiente: Monto.nullable(),
 });
 export type NovedadRespuesta = z.infer<typeof NovedadRespuesta>;
 
@@ -78,6 +83,22 @@ export const ResolucionNovedad = z.strictObject({
     .max(500, 'El comentario tiene de 3 a 500 caracteres'),
 });
 export type ResolucionNovedad = z.infer<typeof ResolucionNovedad>;
+
+/**
+ * `POST /novedades/{id}/autorizar` (RF-029): la resuelve otra persona con su usuario y contraseña en el mismo
+ * equipo, sin cerrar la sesión de quien la está atendiendo.
+ */
+export const AutorizacionNovedad = ResolucionNovedad.extend({
+  autorizacion: z.strictObject({
+    usuario: z.string().trim().min(1).max(60),
+    contrasena: z.string().min(1).max(200),
+  }),
+});
+export type AutorizacionNovedad = z.infer<typeof AutorizacionNovedad>;
+
+/** `POST /novedades/{id}/avisar`: a quiénes se les pidió resolverla. */
+export const AvisoNovedad = z.object({ avisados: z.array(z.string()) });
+export type AvisoNovedad = z.infer<typeof AvisoNovedad>;
 
 /** `novedad.creada` y `novedad.resuelta` (contracts/eventos-tiempo-real.md §3). */
 export const EventoNovedad = SobreEvento.extend({
